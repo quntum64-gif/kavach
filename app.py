@@ -2580,19 +2580,23 @@ def main() -> None:
                 """
             )
         else:
+            err_msg = fb_service.status.message or "Firebase credentials not set in env. In-memory auditing active."
             render_html(
-                """
+                f"""
                 <div style="background:#241E15; border:1px solid #B45309; border-radius:10px; padding:0.65rem 0.85rem; margin-bottom:0.75rem;">
                     <div style="display:flex; align-items:center; gap:0.4rem; font-size:0.82rem; font-weight:700; color:#FBBF24;">
                         <span style="width:8px; height:8px; border-radius:50%; background:#F59E0B; display:inline-block;"></span>
                         Local Session Mode
                     </div>
                     <div style="font-size:0.73rem; color:#E2E8F0; margin-top:0.25rem;">
-                        Firebase credentials not set in env. In-memory auditing active.
+                        {err_msg}
                     </div>
                 </div>
                 """
             )
+            if st.button("🔄 Reconnect Database", key="reconnect_db_btn", use_container_width=True):
+                st.cache_resource.clear()
+                st.rerun()
 
         persist_fb = st.checkbox(
             "Sync Records to Cloud Firestore",
