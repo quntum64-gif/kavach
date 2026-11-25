@@ -7,6 +7,7 @@ and professional forensic audits.
 from __future__ import annotations
 
 import io
+import os
 import sys
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -2508,11 +2509,62 @@ def page_about(fb_service: FirebaseService, analyst_id: str) -> None:
 
 
 # -----------------------------------------------------------------------------
+# Enterprise Admin Authentication Gate
+# -----------------------------------------------------------------------------
+def _render_login_gate(expected_user: str, expected_pass: str) -> None:
+    """Render a secure, modern admin authentication screen matching the VeriTrust AI theme."""
+    render_html(
+        """
+        <div style="max-width:440px; margin:3.5rem auto 1.2rem auto; text-align:center;">
+            <div style="width:58px; height:58px; margin:0 auto 1rem auto; border-radius:16px; background:linear-gradient(135deg, #1E5BF8 0%, #00D2FF 100%); display:flex; align-items:center; justify-content:center; box-shadow:0 8px 24px rgba(30,91,248,0.5);">
+                <span style="font-size:1.9rem;">🛡️</span>
+            </div>
+            <div style="font-size:1.65rem; font-weight:800; color:#FFFFFF; letter-spacing:-0.02em;">
+                KAVACH Enterprise Access
+            </div>
+            <div style="font-size:0.88rem; color:#94A3B8; margin-top:0.35rem; font-weight:500;">
+                Document Forensics &amp; Verification Authentication Gateway
+            </div>
+        </div>
+        """
+    )
+
+    _, col_form, _ = st.columns([1, 1.8, 1])
+    with col_form:
+        with st.form("admin_login_form"):
+            st.markdown("<div style='font-size:0.8rem; font-weight:700; color:#E2E8F0; margin-bottom:0.25rem;'>Administrator Username</div>", unsafe_allow_html=True)
+            input_user = st.text_input("Username", value=expected_user, label_visibility="collapsed")
+
+            st.markdown("<div style='font-size:0.8rem; font-weight:700; color:#E2E8F0; margin-top:0.6rem; margin-bottom:0.25rem;'>Administrator Password</div>", unsafe_allow_html=True)
+            input_pass = st.text_input("Password", type="password", placeholder="Enter secure password", label_visibility="collapsed")
+
+            st.markdown("<div style='height:0.8rem;'></div>", unsafe_allow_html=True)
+            submit = st.form_submit_button("🔐 Authenticate & Enter", use_container_width=True)
+
+            if submit:
+                if input_user.strip() == expected_user.strip() and input_pass == expected_pass:
+                    st.session_state["authenticated"] = True
+                    st.session_state["analyst_id"] = input_user.strip() or "Admin Auditor"
+                    st.success("Authentication verified! Launching forensic dashboard...")
+                    st.rerun()
+                else:
+                    st.error("Authentication failed: Invalid administrator username or password.")
+
+
+# -----------------------------------------------------------------------------
 # Main Application Entrypoint
 # -----------------------------------------------------------------------------
 def main() -> None:
     _init_session_state()
     fb_service = get_firebase_service()
+
+    admin_user_env = os.getenv("ADMIN_USERNAME", "").strip()
+    admin_pass_env = os.getenv("ADMIN_PASSWORD", "").strip()
+
+    # If ADMIN_PASSWORD is set in environment variables, enforce authentication
+    if admin_pass_env and not st.session_state.get("authenticated", False):
+        _render_login_gate(admin_user_env or "admin", admin_pass_env)
+        return
 
     with st.sidebar:
         render_html(
@@ -2612,10 +2664,16 @@ def main() -> None:
         st.markdown("<div style='height: 0.35rem;'></div>", unsafe_allow_html=True)
         analyst_id = st.text_input(
             "Auditor / Session ID",
-            value="Arpit Patil",
+            value=st.session_state.get("analyst_id", "Arpit Patil"),
             placeholder="e.g. Arpit Patil",
             help="Optional identifier recorded in Firestore collections for audit trail accountability.",
         )
+
+        if admin_pass_env and st.session_state.get("authenticated", False):
+            st.markdown("<div style='height: 0.5rem;'></div>", unsafe_allow_html=True)
+            if st.button("🔒 Sign Out (Admin)", key="admin_signout_btn", use_container_width=True):
+                st.session_state["authenticated"] = False
+                st.rerun()
 
         render_html(
             """
