@@ -667,6 +667,20 @@ render_html(
     div[data-testid="stFileUploader"] section * {
         color: #0F172A !important;
     }
+    div[data-testid="stFileUploader"] section button {
+        background-color: #EFF6FF !important;
+        color: #1D4ED8 !important;
+        border: 1px solid #93C5FD !important;
+        border-radius: 8px !important;
+        padding: 0.35rem 0.85rem !important;
+    }
+    div[data-testid="stFileUploader"] section button * {
+        color: #1D4ED8 !important;
+        font-weight: 700 !important;
+    }
+    div[data-testid="stFileUploader"] section small {
+        color: #64748B !important;
+    }
 
     /* Tabs */
     .stTabs [data-baseweb="tab-list"] {
