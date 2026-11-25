@@ -644,6 +644,30 @@ render_html(
         color: #FFFFFF !important;
     }
 
+    /* Fix Selectbox and Input controls from turning black */
+    div[data-baseweb="select"] > div {
+        background-color: #FFFFFF !important;
+        color: #0F172A !important;
+        border: 1px solid #CBD5E1 !important;
+        border-radius: 9px !important;
+    }
+    div[data-baseweb="select"] * {
+        color: #0F172A !important;
+    }
+    div[data-testid="stSelectbox"] label,
+    div[data-testid="stTextInput"] label,
+    div[data-testid="stFileUploader"] label {
+        color: #0F172A !important;
+        font-weight: 700 !important;
+    }
+    div[data-testid="stFileUploader"] section {
+        background-color: #FFFFFF !important;
+        border-color: #CBD5E1 !important;
+    }
+    div[data-testid="stFileUploader"] section * {
+        color: #0F172A !important;
+    }
+
     /* Tabs */
     .stTabs [data-baseweb="tab-list"] {
         gap: 0.5rem;
