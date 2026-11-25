@@ -10,6 +10,16 @@ import io
 import sys
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
+import types
+
+# Ensure 'core' package resolves whether modules are in ./core or in project root (cloud deployment fallback)
+if "core" not in sys.modules:
+    try:
+        import core  # noqa: F401
+    except (ModuleNotFoundError, ImportError):
+        core_pkg = types.ModuleType("core")
+        core_pkg.__path__ = ["."]
+        sys.modules["core"] = core_pkg
 
 import streamlit.runtime
 
