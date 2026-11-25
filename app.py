@@ -520,38 +520,128 @@ render_html(
     .indicator-card.medium { border-left: 5px solid var(--amber-glow); }
     .indicator-card.low { border-left: 5px solid var(--emerald-glow); }
 
-    /* Buttons */
-    .stButton > button {
-        border-radius: 10px !important;
-        font-weight: 700 !important;
-        font-size: 0.88rem !important;
-        padding: 0.55rem 1.15rem !important;
-        transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
-        border: 1px solid var(--border-subtle) !important;
+    /* Universal Button Reset (Force Light Mode Styling to Prevent Dark Mode Black Buttons) */
+    .stButton > button,
+    button[data-testid="baseButton-secondary"],
+    div[data-testid="stButton"] > button {
+        background: #FFFFFF !important;
         background-color: #FFFFFF !important;
-        color: var(--text-primary) !important;
-        letter-spacing: -0.01em !important;
+        color: #1E293B !important;
+        border: 1px solid #CBD5E1 !important;
+        border-radius: 9px !important;
+        font-weight: 700 !important;
+        font-size: 0.85rem !important;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+        padding: 0.5rem 1rem !important;
+        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
     }
-    .stButton > button:hover {
-        transform: translateY(-2px) !important;
+    .stButton > button p,
+    button[data-testid="baseButton-secondary"] p,
+    div[data-testid="stButton"] > button p,
+    .stButton > button span,
+    button[data-testid="baseButton-secondary"] span {
+        color: #1E293B !important;
+        font-weight: 700 !important;
+    }
+    .stButton > button:hover,
+    button[data-testid="baseButton-secondary"]:hover,
+    div[data-testid="stButton"] > button:hover {
+        background: #EFF6FF !important;
+        background-color: #EFF6FF !important;
         border-color: #93C5FD !important;
         color: #1D4ED8 !important;
-        background-color: #EFF6FF !important;
-        box-shadow: 0 4px 14px rgba(37, 99, 235, 0.14) !important;
+        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.12) !important;
+        transform: translateY(-1px) !important;
     }
-    .stButton > button:active {
-        transform: translateY(0px) !important;
+    .stButton > button:hover p,
+    button[data-testid="baseButton-secondary"]:hover p,
+    div[data-testid="stButton"] > button:hover p,
+    .stButton > button:hover span,
+    button[data-testid="baseButton-secondary"]:hover span {
+        color: #1D4ED8 !important;
     }
-    .stButton > button[kind="primary"] {
+    .stButton > button[kind="primary"],
+    button[data-testid="baseButton-primary"],
+    div[data-testid="stButton"] > button[kind="primary"] {
         background: linear-gradient(135deg, #1D4ED8 0%, #2563EB 100%) !important;
+        background-color: #1D4ED8 !important;
         color: #FFFFFF !important;
         border-color: #1D4ED8 !important;
         box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35) !important;
     }
-    .stButton > button[kind="primary"]:hover {
+    .stButton > button[kind="primary"] p,
+    button[data-testid="baseButton-primary"] p,
+    div[data-testid="stButton"] > button[kind="primary"] p {
+        color: #FFFFFF !important;
+    }
+    .stButton > button[kind="primary"]:hover,
+    button[data-testid="baseButton-primary"]:hover,
+    div[data-testid="stButton"] > button[kind="primary"]:hover {
         background: linear-gradient(135deg, #1E40AF 0%, #1D4ED8 100%) !important;
         box-shadow: 0 6px 22px rgba(37, 99, 235, 0.48) !important;
         transform: translateY(-2px) !important;
+        color: #FFFFFF !important;
+    }
+
+    /* Specifically target the 5 Forensic Subsystem Buttons */
+    div[class*="st-key-btn_ela"] button,
+    div[class*="st-key-btn_lap"] button,
+    div[class*="st-key-btn_orb"] button,
+    div[class*="st-key-btn_pdf"] button,
+    div[class*="st-key-btn_gst"] button {
+        background: #FFFFFF !important;
+        background-color: #FFFFFF !important;
+        color: #1E293B !important;
+        border: 1px solid #CBD5E1 !important;
+        border-radius: 9px !important;
+        font-weight: 700 !important;
+        font-size: 0.82rem !important;
+        box-shadow: 0 2px 5px rgba(15, 23, 42, 0.05) !important;
+    }
+    div[class*="st-key-btn_ela"] button p,
+    div[class*="st-key-btn_lap"] button p,
+    div[class*="st-key-btn_orb"] button p,
+    div[class*="st-key-btn_pdf"] button p,
+    div[class*="st-key-btn_gst"] button p {
+        color: #1E293B !important;
+        font-weight: 700 !important;
+    }
+    div[class*="st-key-btn_ela"] button:hover,
+    div[class*="st-key-btn_lap"] button:hover,
+    div[class*="st-key-btn_orb"] button:hover,
+    div[class*="st-key-btn_pdf"] button:hover,
+    div[class*="st-key-btn_gst"] button:hover {
+        background: #EFF6FF !important;
+        background-color: #EFF6FF !important;
+        border-color: #3B82F6 !important;
+        color: #1D4ED8 !important;
+        transform: translateY(-1px) !important;
+        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.15) !important;
+    }
+    div[class*="st-key-btn_ela"] button:hover p,
+    div[class*="st-key-btn_lap"] button:hover p,
+    div[class*="st-key-btn_orb"] button:hover p,
+    div[class*="st-key-btn_pdf"] button:hover p,
+    div[class*="st-key-btn_gst"] button:hover p {
+        color: #1D4ED8 !important;
+    }
+    div[class*="st-key-btn_ela"] button[kind="primary"],
+    div[class*="st-key-btn_lap"] button[kind="primary"],
+    div[class*="st-key-btn_orb"] button[kind="primary"],
+    div[class*="st-key-btn_pdf"] button[kind="primary"],
+    div[class*="st-key-btn_gst"] button[kind="primary"] {
+        background: linear-gradient(135deg, #1D4ED8 0%, #2563EB 100%) !important;
+        background-color: #1D4ED8 !important;
+        color: #FFFFFF !important;
+        border-color: #1D4ED8 !important;
+        box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35) !important;
+    }
+    div[class*="st-key-btn_ela"] button[kind="primary"] p,
+    div[class*="st-key-btn_lap"] button[kind="primary"] p,
+    div[class*="st-key-btn_orb"] button[kind="primary"] p,
+    div[class*="st-key-btn_pdf"] button[kind="primary"] p,
+    div[class*="st-key-btn_gst"] button[kind="primary"] p {
+        color: #FFFFFF !important;
     }
 
     /* Tabs */
