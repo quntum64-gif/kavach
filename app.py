@@ -1040,8 +1040,16 @@ render_html(
     }
 
     /* Sidebar Radio Customization to match SaaS navigation */
-    section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label div:first-child {
+    section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label > div:first-child,
+    section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] [data-baseweb="radio"] > div:first-child,
+    section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] input,
+    section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] svg {
         display: none !important;
+        opacity: 0 !important;
+        width: 0 !important;
+        height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
     }
     section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label {
         background-color: transparent !important;
@@ -1124,24 +1132,44 @@ render_html(
         font-weight: 600 !important;
     }
 
-    /* Sidebar Buttons */
-    html body section[data-testid="stSidebar"] button {
-        background-color: #1E293B !important;
-        background: #1E293B !important;
+    /* Sidebar Action Buttons (e.g. Sign Out, Reconnect) */
+    html body section[data-testid="stSidebar"] .stButton > button {
+        background-color: #13203C !important;
+        background: #13203C !important;
         color: #F8FAFC !important;
-        border: 1px solid #334155 !important;
+        border: 1px solid #23355B !important;
+        border-radius: 8px !important;
+        font-weight: 700 !important;
+        transition: all 0.2s ease !important;
     }
-    html body section[data-testid="stSidebar"] button * {
+    html body section[data-testid="stSidebar"] .stButton > button * {
         color: #F8FAFC !important;
     }
-    html body section[data-testid="stSidebar"] button:hover {
-        background-color: #2563EB !important;
-        background: #2563EB !important;
+    html body section[data-testid="stSidebar"] .stButton > button:hover {
+        background-color: #1E5BF8 !important;
+        background: #1E5BF8 !important;
         color: #FFFFFF !important;
         border-color: #3B82F6 !important;
+        box-shadow: 0 4px 14px rgba(30, 91, 248, 0.4) !important;
     }
-    html body section[data-testid="stSidebar"] button:hover * {
+    html body section[data-testid="stSidebar"] .stButton > button:hover * {
         color: #FFFFFF !important;
+    }
+
+    /* Suppress and hide any tooltip help button boxes in the sidebar */
+    section[data-testid="stSidebar"] [data-testid="stTooltipHoverTarget"],
+    section[data-testid="stSidebar"] [data-testid="stTooltipIcon"],
+    section[data-testid="stSidebar"] button[data-testid="stWidgetLabelHelp"],
+    section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] button,
+    section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] div[data-testid="stTooltipHoverTarget"] {
+        display: none !important;
+        visibility: hidden !important;
+        width: 0 !important;
+        height: 0 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        border: none !important;
+        background: transparent !important;
     }
 
     /* =========================================================================
@@ -3307,7 +3335,6 @@ def main() -> None:
             "Auditor / Session ID",
             value=st.session_state.get("analyst_id", "Arpit Patil"),
             placeholder="e.g. Arpit Patil",
-            help="Optional identifier recorded in Firestore collections for audit trail accountability.",
         )
 
         if admin_pass_env and st.session_state.get("authenticated", False):
