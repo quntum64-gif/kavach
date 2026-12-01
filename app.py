@@ -274,6 +274,8 @@ def main() -> None:
         if st.button("Logout", key="sb_logout_btn", use_container_width=True):
             st.session_state["user"] = None
             st.session_state["last_activity_ts"] = None
+            st.session_state.pop("_login_feedback", None)
+            st.session_state.pop("_last_login_nonce", None)
             st.rerun()
 
         render_html(

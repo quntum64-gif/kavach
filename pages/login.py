@@ -53,7 +53,8 @@ def _inject_fullscreen_iframe_css() -> None:
             inset: 0 !important;
             width: 100vw !important;
             height: 100vh !important;
-            z-index: 999 !important;
+            z-index: 9999 !important;
+            pointer-events: auto !important;
             border: 0 !important;
         }
         </style>

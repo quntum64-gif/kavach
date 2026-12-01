@@ -126,6 +126,8 @@ def render_topbar(
             if st.button("Logout", key=f"tb_out_{active_key}", use_container_width=True):
                 st.session_state["user"] = None
                 st.session_state["last_activity_ts"] = None
+                st.session_state.pop("_login_feedback", None)
+                st.session_state.pop("_last_login_nonce", None)
                 st.rerun()
 
     st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
