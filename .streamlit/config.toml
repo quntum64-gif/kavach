@@ -12,7 +12,7 @@ port = 8501
 [theme]
 base = "dark"
 primaryColor = "#0EA5E9"
-backgroundColor = "#050A14"
-secondaryBackgroundColor = "#0D192B"
+backgroundColor = "#060B14"
+secondaryBackgroundColor = "#0D1726"
 textColor = "#EAF2FF"
 font = "sans serif"

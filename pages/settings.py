@@ -62,5 +62,6 @@ def render(
             from services.firestore import clear_firestore_cache
 
             clear_firestore_cache()
-            st.toast("Firestore query cache cleared.", icon="🔄")
+            st.cache_data.clear()
+            st.toast("All query caches cleared.", icon="🔄")
             st.rerun()

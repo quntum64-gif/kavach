@@ -197,26 +197,35 @@ def main() -> None:
             """
         )
 
-        nav_labels = [
-            "Overview",
-            "Verify Document",
-            "Verification History",
-            "Reports",
-            "Settings",
+        nav_specs = [
+            ("Overview", ":material/dashboard:"),
+            ("Verify Document", ":material/document_scanner:"),
+            ("Verification History", ":material/history:"),
+            ("Reports", ":material/description:"),
+            ("Settings", ":material/settings:"),
         ]
         active_nav = st.session_state.get("nav_page", "Overview")
-        for label in nav_labels:
+        for label, mat_icon in nav_specs:
             is_act = active_nav == label
             slug = label.lower().replace(" ", "_")
-            if st.button(
-                label,
-                key=f"sb_nav_{slug}",
-                type="primary" if is_act else "secondary",
-                use_container_width=True,
-            ):
-                if not is_act:
-                    st.session_state["nav_page"] = label
-                    st.rerun()
+            try:
+                clicked = st.button(
+                    label,
+                    icon=mat_icon,
+                    key=f"sb_nav_{slug}",
+                    type="primary" if is_act else "secondary",
+                    use_container_width=True,
+                )
+            except TypeError:
+                clicked = st.button(
+                    label,
+                    key=f"sb_nav_{slug}",
+                    type="primary" if is_act else "secondary",
+                    use_container_width=True,
+                )
+            if clicked and not is_act:
+                st.session_state["nav_page"] = label
+                st.rerun()
 
         st.divider()
 
@@ -271,7 +280,11 @@ def main() -> None:
             f"<div style='font-size:13px; font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;'>{html.escape(analyst_id)}</div>"
             f"<div style='font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;'>{html.escape(str(role_lbl))}</div></div></div>"
         )
-        if st.button("Logout", key="sb_logout_btn", use_container_width=True):
+        try:
+            logout_clicked = st.button("Logout", icon=":material/logout:", key="sb_logout_btn", use_container_width=True)
+        except TypeError:
+            logout_clicked = st.button("Logout", key="sb_logout_btn", use_container_width=True)
+        if logout_clicked:
             st.session_state["user"] = None
             st.session_state["last_activity_ts"] = None
             st.session_state.pop("_login_feedback", None)

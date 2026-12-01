@@ -132,7 +132,7 @@ def _render_activity_and_donut(records: List[Dict[str, Any]], is_dark: bool) -> 
                 "<div style='font-size:12px; color:var(--muted); margin-bottom:6px;'>Calibrated verdict split</div>"
             )
             if not records:
-                render_empty_state("activity", "No scans yet", "Run a scan to inspect status distribution.")
+                render_empty_state("activity", "No scans yet", "Run a scan to inspect status distribution.", bordered=False)
             else:
                 auth_c = sum(1 for r in records if int(r.get("risk_score", 0) or 0) <= 30)
                 rev_c = sum(1 for r in records if 30 < int(r.get("risk_score", 0) or 0) <= 65)
@@ -249,6 +249,7 @@ def _render_recent_and_indicators(records: List[Dict[str, Any]]) -> None:
                     "layers",
                     "No documents scanned yet",
                     "Upload an invoice, bank statement, UPI screenshot, marksheet, salary slip, or ID to begin.",
+                    bordered=False,
                 )
                 if st.button("Scan First Document", type="primary", key="ov_empty_scan"):
                     st.session_state["nav_page"] = "Verify Document"
@@ -302,7 +303,7 @@ def _render_recent_and_indicators(records: List[Dict[str, Any]]) -> None:
                 page_rows = filtered[(cur_page - 1) * page_size : cur_page * page_size]
 
                 if not page_rows:
-                    render_empty_state("search", "No matching scans", "Adjust your search query or verdict filter.")
+                    render_empty_state("search", "No matching scans", "Adjust your search query or verdict filter.", bordered=False)
                 else:
                     df_rows = []
                     row_ids: List[str] = []
@@ -375,7 +376,7 @@ def _render_recent_and_indicators(records: List[Dict[str, Any]]) -> None:
             )
             ranked = _collect_top_indicators(records)
             if not ranked:
-                render_empty_state("shield-check", "No risk checks triggered", "Failed/warning rule checks will appear here.")
+                render_empty_state("shield-check", "No risk checks triggered", "Failed/warning rule checks will appear here.", bordered=False)
             else:
                 max_c = max(c for _, c, _ in ranked)
                 rows_html = ""
@@ -411,7 +412,7 @@ def _render_type_risk_and_feed(records: List[Dict[str, Any]], is_dark: bool) -> 
                 "<div style='font-size:12px; color:var(--muted); margin-bottom:8px;'>Average heuristic anomaly score by template</div>"
             )
             if not records:
-                render_empty_state("activity", "No type metrics yet", "Scan documents to compare risk across templates.")
+                render_empty_state("activity", "No type metrics yet", "Scan documents to compare risk across templates.", bordered=False)
             else:
                 df_t = pd.DataFrame(
                     [{"type": str(r.get("document_type") or "Document"), "score": float(r.get("risk_score", 0) or 0)} for r in records]
@@ -442,7 +443,7 @@ def _render_type_risk_and_feed(records: List[Dict[str, Any]], is_dark: bool) -> 
                 "<div style='font-size:12px; color:var(--muted); margin-bottom:12px;'>Latest verification events</div>"
             )
             if not records:
-                render_empty_state("history", "No recent activity", "Latest scans with relative timestamps will stream here.")
+                render_empty_state("history", "No recent activity", "Latest scans with relative timestamps will stream here.", bordered=False)
             else:
                 feed_html = ""
                 for rec in records[:5]:

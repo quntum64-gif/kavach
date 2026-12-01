@@ -1,4 +1,4 @@
-"""Reusable Enterprise SaaS UI components for DocuShield AI."""
+"""Reusable Enterprise SaaS UI components using st.container(border=True) uniformly."""
 
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ def render_topbar(
     active_key: str,
     admin_configured: bool = False,
 ) -> None:
-    """Render a single slim enterprise top bar: breadcrumb + global search | theme + bell + avatar."""
+    """Render one slim enterprise top bar: breadcrumb + global search | theme + bell + avatar."""
     is_dark = st.session_state.get("ui_theme", "dark") == "dark"
     flagged = [r for r in records if int(r.get("risk_score", 0) or 0) > 65]
     review_cnt = sum(1 for r in records if 30 < int(r.get("risk_score", 0) or 0) <= 65)
@@ -64,7 +64,7 @@ def render_topbar(
     )
     with col_crumb:
         render_html(
-            f"<div style='font-size:12px; color:var(--muted); font-weight:500; letter-spacing:0.01em;'>"
+            f"<div style='font-size:12px; color:var(--muted); font-weight:500;'>"
             f"Dashboard &rsaquo; <span style='color:var(--text); font-weight:600;'>{esc(section_name)}</span></div>"
         )
 
@@ -142,10 +142,10 @@ def render_kpi_card(
     icon_color: str,
     spark_values: List[int],
 ) -> None:
-    """Render an equal-height SaaS KPI card with count-up numeral, delta pill, and sparkline."""
-    render_html(
-        f"""
-        <div class="ds-kpi">
+    """Render an equal-height SaaS KPI card inside st.container(border=True)."""
+    with st.container(border=True):
+        render_html(
+            f"""
             <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
                 <div>
                     <div class="ds-kpi-label">{esc(label)}</div>
@@ -159,9 +159,8 @@ def render_kpi_card(
                 <span class="ds-pill {delta_tone}">{esc(delta)}</span>
                 {sparkline_svg(spark_values, icon_color)}
             </div>
-        </div>
-        """
-    )
+            """
+        )
 
 
 def render_verdict_card(
@@ -172,7 +171,7 @@ def render_verdict_card(
     summary: str,
     duplicate_hit: bool = False,
 ) -> None:
-    """Render designed verdict card with calibrated 0-100 risk ring, pill, and likelihood guidance."""
+    """Render designed verdict card inside st.container(border=True) with 0-100 risk ring & pill."""
     if score <= 30:
         verdict_label, tone, ring_col = "Likely Authentic", "success", "#34D399"
     elif score <= 65:
@@ -187,11 +186,11 @@ def render_verdict_card(
         if duplicate_hit
         else ""
     )
-    t_icon = lucide_svg(doc_type_icon(doc_type), 14, "#8A94A6")
+    t_icon = lucide_svg(doc_type_icon(doc_type), 14, "#8FA3BF")
 
-    render_html(
-        f"""
-        <div class="ds-card" style="margin-bottom:16px;">
+    with st.container(border=True):
+        render_html(
+            f"""
             <div style="display:flex; align-items:center; gap:20px; flex-wrap:wrap;">
                 <div style="position:relative; width:92px; height:92px; flex-shrink:0;" aria-label="Risk score ring">
                     <svg width="92" height="92" viewBox="0 0 96 96">
@@ -220,9 +219,8 @@ def render_verdict_card(
             <div style="margin-top:16px; padding:10px 14px; border-radius:10px; background:var(--surface-2); font-size:12px; color:var(--muted);">
                 {esc(SHORT_DISCLAIMER)}
             </div>
-        </div>
-        """
-    )
+            """
+        )
 
 
 def render_extracted_details_grid(
@@ -248,6 +246,7 @@ def render_extracted_details_grid(
             "search",
             "No structured fields detected",
             "Upload a sharper, uncropped scan or switch the selected document template.",
+            bordered=False,
         )
     else:
         items_html = ""
@@ -272,29 +271,31 @@ def render_extracted_details_grid(
         render_html(f"<div style='display:flex; flex-wrap:wrap; gap:6px; margin-top:12px;'>{chips}</div>")
 
 
-def render_empty_state(icon_name: str, title: str, subtitle: str) -> None:
-    """Render restrained empty-state placeholder."""
-    render_html(
-        f"""
-        <div class="ds-card" style="text-align:center; padding:32px 20px;">
-            <div style="width:40px; height:40px; border-radius:10px; margin:0 auto 12px auto; background:var(--surface-2); display:flex; align-items:center; justify-content:center;">
-                {lucide_svg(icon_name, 18, "#0EA5E9")}
-            </div>
-            <div style="font-size:15px; font-weight:600; color:var(--text);">{esc(title)}</div>
-            <p style="font-size:13px; color:var(--muted); max-width:440px; margin:6px auto 0 auto;">{esc(subtitle)}</p>
-        </div>
-        """
+def render_empty_state(icon_name: str, title: str, subtitle: str, bordered: bool = True) -> None:
+    """Render restrained empty-state placeholder cleanly (optional outer border)."""
+    inner = (
+        f'<div style="text-align:center; padding:24px 12px;">'
+        f'<div style="width:40px; height:40px; border-radius:10px; margin:0 auto 12px auto; background:var(--surface-2); display:flex; align-items:center; justify-content:center;">'
+        f'{lucide_svg(icon_name, 18, "#0EA5E9")}'
+        f'</div>'
+        f'<div style="font-size:15px; font-weight:600; color:var(--text);">{esc(title)}</div>'
+        f'<p style="font-size:13px; color:var(--muted); max-width:440px; margin:6px auto 0 auto;">{esc(subtitle)}</p>'
+        f'</div>'
     )
+    if bordered:
+        with st.container(border=True):
+            render_html(inner)
+    else:
+        render_html(inner)
 
 
 def render_skeleton_loader() -> None:
-    """Render subtle shimmering skeleton cards during backend warm-up."""
-    render_html(
-        """
-        <div class="ds-card" style="margin-bottom:16px;">
+    """Render subtle shimmering skeleton cards inside st.container(border=True)."""
+    with st.container(border=True):
+        render_html(
+            """
             <div class="ds-skeleton" style="width:32%; margin-bottom:12px;"></div>
             <div class="ds-skeleton" style="width:88%; margin-bottom:8px;"></div>
             <div class="ds-skeleton" style="width:62%;"></div>
-        </div>
-        """
-    )
+            """
+        )

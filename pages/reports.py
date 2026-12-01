@@ -276,6 +276,7 @@ def render(
                 "database",
                 "Archived Cloud Firestore Record",
                 "Visual ELA bitmaps are only kept in-session unless Cloud Storage artifact archiving was enabled at scan time.",
+                bordered=False,
             )
             st.caption(f"Timestamp: `{str(rec.get('upload_timestamp') or '')[:19].replace('T', ' ')}`")
 
