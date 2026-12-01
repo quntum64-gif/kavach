@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DocuShield AI — Sign In</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <style>
+    :root {
+      --bg-0: #050A14;
+      --bg-1: #0B1B2E;
+      --surface: rgba(13, 25, 43, 0.62);
+      --border: rgba(148, 197, 255, 0.14);
+      --text: #EAF2FF;
+      --muted: #8FA3BF;
+      --primary: #0EA5E9;
+      --primary-2: #22D3EE;
+      --accent: #34D399;
+      --warning: #F5B94C;
+      --danger: #FB7185;
+      --brand-gold: #F5C451;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow-x: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 32% 48%, rgba(14, 165, 233, 0.18) 0%, rgba(11, 27, 46, 0) 52%),
+        radial-gradient(ellipse at center, transparent 48%, rgba(3, 7, 15, 0.72) 100%),
+        linear-gradient(145deg, var(--bg-0) 0%, var(--bg-1) 100%);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    @property --border-angle {
+      syntax: "<angle>";
+      initial-value: 0deg;
+      inherits: false;
+    }
+
+    /* Fullscreen 3D Canvas & CSS Fallback */
+    #gl-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    #css-fallback {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 60vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1;
+      pointer-events: none;
+      transition: opacity 400ms ease;
+    }
+    .fallback-shield {
+      position: relative;
+      width: 170px;
+      height: 196px;
+      border-radius: 26px;
+      background: rgba(13, 25, 43, 0.65);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      animation: dsFloat 4s ease-in-out infinite;
+    }
+    .fallback-beam {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--primary-2), transparent);
+      animation: dsScanY 2.4s ease-in-out infinite;
+    }
+
+    /* Layout Shell: Left 60% Scene Stage, Right 40% Floating 3D Card */
+    .viewport-layout {
+      position: relative;
+      z-index: 5;
+      min-height: 100vh;
+      width: 100%;
+      display: grid;
+      grid-template-columns: 3fr 2fr;
+      align-items: center;
+      padding: 24px 40px;
+      gap: 24px;
+    }
+
+    .scene-overlay {
+      height: calc(100vh - 48px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      pointer-events: none;
+      padding: 12px 8px;
+    }
+    .scene-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      width: fit-content;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(13, 25, 43, 0.72);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      backdrop-filter: blur(10px);
+    }
+    .scene-pill-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+    .scene-footer-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      opacity: 0.85;
+    }
+
+    /* Perspective Container & 3D Tilt Glass Card */
+    .card-stage {
+      perspective: 1200px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+    }
+
+    .auth-card-shell {
+      position: relative;
+      width: 100%;
+      max-width: 440px;
+      border-radius: 20px;
+      padding: 1px;
+      background: conic-gradient(
+        from var(--border-angle),
+        rgba(14, 165, 233, 0.55) 0deg,
+        rgba(34, 211, 238, 0.25) 90deg,
+        rgba(52, 211, 153, 0.45) 180deg,
+        rgba(148, 197, 255, 0.12) 270deg,
+        rgba(14, 165, 233, 0.55) 360deg
+      );
+      animation: dsBorderSpin 9s linear infinite, dsCardEntry 700ms cubic-bezier(.2, .8, .2, 1) both;
+      transform-style: preserve-3d;
+      will-change: transform;
+      box-shadow:
+        0 24px 64px -12px rgba(0, 0, 0, 0.65),
+        0 4px 16px rgba(14, 165, 233, 0.12);
+    }
+    .auth-card-shell.flipping {
+      animation: dsCardFlipY 400ms cubic-bezier(.4, 0, .2, 1);
+    }
+    .auth-card-shell.shake {
+      animation: dsCardShake 420ms cubic-bezier(.36, .07, .19, .97);
+    }
+
+    .auth-card {
+      position: relative;
+      width: 100%;
+      border-radius: 19px;
+      background: var(--surface);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      padding: 28px 28px 22px 28px;
+      overflow: hidden;
+      transform-style: preserve-3d;
+    }
+
+    /* Cursor-tracking specular light sheen */
+    .card-specular {
+      position: absolute;
+      inset: 0;
+      border-radius: 19px;
+      pointer-events: none;
+      background: radial-gradient(
+        340px circle at var(--mx, 50%) var(--my, 20%),
+        rgba(34, 211, 238, 0.10),
+        transparent 60%
+      );
+      z-index: 0;
+    }
+    .card-layer {
+      position: relative;
+      z-index: 1;
+      transform-style: preserve-3d;
+    }
+    .z-logo { transform: translateZ(16px); }
+    .z-tabs { transform: translateZ(14px); }
+    .z-fields { transform: translateZ(20px); }
+    .z-cta { transform: translateZ(26px); }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .brand-badge {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-2) 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 6px 18px rgba(14, 165, 233, 0.35);
+    }
+    .brand-name { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; color: var(--text); }
+    .brand-tag { font-size: 12px; color: var(--muted); }
+
+    /* Segmented Auth Switcher with Sliding Pill */
+    .seg-wrap {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: rgba(5, 10, 20, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      margin-bottom: 18px;
+    }
+    .seg-indicator {
+      position: absolute;
+      top: 4px;
+      bottom: 4px;
+      left: 4px;
+      width: calc(50% - 4px);
+      border-radius: 9px;
+      background: rgba(14, 165, 233, 0.18);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      transition: transform 240ms cubic-bezier(.2, .8, .2, 1);
+      pointer-events: none;
+    }
+    .seg-wrap[data-mode="signup"] .seg-indicator {
+      transform: translateX(100%);
+    }
+    .seg-btn {
+      position: relative;
+      z-index: 1;
+      height: 36px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: color 180ms ease;
+    }
+    .seg-btn.active { color: var(--text); }
+
+    .card-heading { font-size: 20px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+    .card-sub { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
+
+    /* Staggered 48px Floating-Label Inputs with Left Icons */
+    .field-group {
+      position: relative;
+      margin-bottom: 14px;
+      animation: dsFieldIn 360ms ease-out both;
+    }
+    .field-group:nth-child(1) { animation-delay: 60ms; }
+    .field-group:nth-child(2) { animation-delay: 120ms; }
+    .field-group:nth-child(3) { animation-delay: 180ms; }
+
+    .field-icon {
+      position: absolute;
+      left: 14px;
+      top: 16px;
+      color: var(--muted);
+      pointer-events: none;
+      transition: color 180ms ease;
+    }
+    .field-input {
+      width: 100%;
+      height: 48px;
+      padding: 18px 42px 6px 40px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(5, 10, 20, 0.72);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
+    }
+    .field-input:focus {
+      border-color: var(--primary-2);
+      box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.22);
+      background: rgba(5, 10, 20, 0.90);
+    }
+    .field-input:focus ~ .field-icon { color: var(--primary-2); }
+
+    .field-label {
+      position: absolute;
+      left: 40px;
+      top: 15px;
+      font-size: 13px;
+      color: var(--muted);
+      pointer-events: none;
+      transition: transform 160ms ease, font-size 160ms ease, color 160ms ease, top 160ms ease;
+    }
+    .field-input:focus + .field-label,
+    .field-input:not(:placeholder-shown) + .field-label {
+      top: 6px;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--primary-2);
+    }
+
+    .eye-toggle {
+      position: absolute;
+      right: 10px;
+      top: 10px;
+      width: 28px;
+      height: 28px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .eye-toggle:hover { color: var(--text); background: rgba(148, 197, 255, 0.08); }
+
+    .field-err {
+      font-size: 11px;
+      color: var(--danger);
+      margin-top: 4px;
+      min-height: 14px;
+    }
+
+    /* Strength Meter */
+    .strength-bar-bg {
+      height: 4px;
+      border-radius: 99px;
+      background: rgba(148, 197, 255, 0.12);
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .strength-bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 99px;
+      transition: width 220ms ease, background 220ms ease;
+    }
+    .strength-label { font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+    /* Auxiliary Row */
+    .aux-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 4px 0 16px 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .rem-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .rem-label input { accent-color: var(--primary); width: 14px; height: 14px; }
+    .link-btn {
+      border: none;
+      background: transparent;
+      color: var(--primary-2);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+    .link-btn:hover { text-decoration: underline; }
+
+    /* Primary 48px Gradient CTA with Shine Sweep + Press-down */
+    .cta-btn {
+      position: relative;
+      overflow: hidden;
+      width: 100%;
+      height: 48px;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(90deg, var(--primary) 0%, var(--primary-2) 100%);
+      color: #03111E;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 10px 24px -6px rgba(14, 165, 233, 0.45);
+      transition: transform 140ms ease, box-shadow 180ms ease, background 220ms ease;
+    }
+    .cta-btn::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -120%;
+      width: 70%;
+      height: 100%;
+      background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.38), transparent);
+      transition: left 480ms ease;
+    }
+    .cta-btn:hover::after { left: 140%; }
+    .cta-btn:active { transform: translateZ(-6px) scale(0.985); }
+    .cta-btn:disabled { opacity: 0.72; cursor: wait; }
+    .cta-btn.success {
+      background: linear-gradient(90deg, #10B981 0%, var(--accent) 100%);
+      color: #03150E;
+    }
+
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(3, 17, 30, 0.28);
+      border-top-color: #03111E;
+      animation: dsSpin 650ms linear infinite;
+    }
+
+    /* Global Alert Banner */
+    .alert-box {
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      margin-bottom: 12px;
+      display: none;
+      line-height: 1.45;
+    }
+    .alert-box.show { display: block; }
+    .alert-box.error { background: rgba(251, 113, 133, 0.14); border: 1px solid rgba(251, 113, 133, 0.35); color: #FECDD3; }
+    .alert-box.info { background: rgba(14, 165, 233, 0.14); border: 1px solid rgba(14, 165, 233, 0.32); color: #BAE6FD; }
+    .alert-box.neutral { background: rgba(148, 197, 255, 0.08); border: 1px solid var(--border); color: var(--muted); }
+
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 14px 0;
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .divider::before, .divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .sec-btn {
+      width: 100%;
+      height: 42px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: rgba(5, 10, 20, 0.55);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      margin-bottom: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: border-color 160ms ease, background 160ms ease;
+    }
+    .sec-btn:hover { border-color: rgba(34, 211, 238, 0.45); background: rgba(14, 165, 233, 0.08); }
+
+    /* Quantum Coders Footer Attribution */
+    .qc-footer {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      text-align: center;
+    }
+    .qc-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .qc-brand strong { color: var(--brand-gold); font-weight: 600; }
+    .atom-svg { animation: dsAtomSpin 12s linear infinite; transform-origin: center; }
+    .privacy-note { font-size: 11px; color: var(--muted); opacity: 0.78; margin-top: 5px; line-height: 1.35; }
+
+    .hidden { display: none !important; }
+
+    /* Keyframes */
+    @keyframes dsBorderSpin { to { --border-angle: 360deg; } }
+    @keyframes dsCardEntry {
+      from { opacity: 0; transform: rotateX(14deg) translateZ(-120px); }
+      to { opacity: 1; transform: rotateX(0deg) translateZ(0px); }
+    }
+    @keyframes dsCardFlipY {
+      0% { transform: rotateY(0deg); }
+      50% { transform: rotateY(90deg) scale(0.97); }
+      100% { transform: rotateY(0deg); }
+    }
+    @keyframes dsCardShake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-8px); }
+      40%, 80% { transform: translateX(8px); }
+    }
+    @keyframes dsFieldIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes dsSpin { to { transform: rotate(360deg); } }
+    @keyframes dsAtomSpin { to { transform: rotate(360deg); } }
+    @keyframes dsFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+    @keyframes dsScanY { 0%, 100% { top: 12%; } 50% { top: 86%; } }
+
+    @media (max-width: 1024px) {
+      .viewport-layout { padding: 20px 24px; grid-template-columns: 1.15fr 1fr; }
+    }
+    @media (max-width: 768px) {
+      .viewport-layout { grid-template-columns: 1fr; padding: 16px; }
+      .scene-overlay { display: none; }
+      #css-fallback { width: 100vw; opacity: 0.32; }
+      .auth-card { padding: 22px 20px 18px 20px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .auth-card-shell, .field-group, .fallback-shield, .fallback-beam, .atom-svg {
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Immediate CSS Shield Fallback -->
+  <div id="css-fallback" aria-hidden="true">
+    <div class="fallback-shield">
+      <div class="fallback-beam"></div>
+      <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="#22D3EE" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="rgba(14,165,233,0.12)" />
+        <path d="m9 12 2 2 4-4" stroke="#34D399" stroke-width="2" />
+      </svg>
+    </div>
+  </div>
+
+  <!-- Three.js Full-Viewport Canvas -->
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="viewport-layout">
+    <!-- Left 60% Overlay Captions -->
+    <section class="scene-overlay" aria-hidden="true">
+      <div class="scene-pill">
+        <span class="scene-pill-dot"></span>
+        DocuShield AI &middot; Enterprise Forensics
+      </div>
+      <div class="scene-footer-brand">
+        <svg class="atom-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F5C451" stroke-width="1.8">
+          <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(30 12 12)" />
+          <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(150 12 12)" />
+          <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(90 12 12)" />
+          <circle cx="12" cy="12" r="2" fill="#F5C451" />
+        </svg>
+        <span>Powered by Quantum Coders</span>
+      </div>
+    </section>
+
+    <!-- Right 40% Floating 3D Glass Card -->
+    <section class="card-stage">
+      <div id="card-shell" class="auth-card-shell">
+        <div id="card-body" class="auth-card">
+          <div class="card-specular" id="card-specular"></div>
+
+          <div class="card-layer z-logo brand-row">
+            <div class="brand-badge">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <path d="m9 12 2 2 4-4" />
+              </svg>
+            </div>
+            <div>
+              <div class="brand-name">DocuShield AI</div>
+              <div class="brand-tag">Detect. Verify. Protect.</div>
+            </div>
+          </div>
+
+          <div id="seg-wrap" class="card-layer z-tabs seg-wrap" data-mode="signin">
+            <div class="seg-indicator"></div>
+            <button type="button" id="tab-signin" class="seg-btn active" aria-label="Switch to Sign in">Sign in</button>
+            <button type="button" id="tab-signup" class="seg-btn" aria-label="Switch to Create account">Create account</button>
+          </div>
+
+          <div id="heading-title" class="card-heading">Welcome back</div>
+          <div id="heading-sub" class="card-sub">Sign in to inspect documents and forensic logs.</div>
+
+          <!-- Neutral admin notice if auth not configured + accessible live error alert -->
+          <div id="neutral-notice" class="alert-box neutral">
+            Sign-in is being set up. Please contact the administrator.
+          </div>
+          <div id="auth-alert" class="alert-box" role="alert" aria-live="polite"></div>
+
+          <form id="auth-form" class="card-layer z-fields" novalidate>
+            <div id="name-wrap" class="field-group hidden">
+              <input id="inp-name" class="field-input" type="text" placeholder=" " autocomplete="name" aria-label="Full name" />
+              <label class="field-label" for="inp-name">Full name</label>
+              <svg class="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
+              </svg>
+              <div id="err-name" class="field-err"></div>
+            </div>
+
+            <div class="field-group">
+              <input id="inp-email" class="field-input" type="email" placeholder=" " autocomplete="email" aria-label="Email address" />
+              <label class="field-label" for="inp-email">Email address</label>
+              <svg class="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect width="20" height="16" x="2" y="4" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+              </svg>
+              <div id="err-email" class="field-err"></div>
+            </div>
+
+            <div id="pass-wrap" class="field-group">
+              <input id="inp-pass" class="field-input" type="password" placeholder=" " autocomplete="current-password" aria-label="Password" />
+              <label class="field-label" for="inp-pass">Password</label>
+              <svg class="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect width="18" height="11" x="3" y="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
+              <button type="button" id="btn-eye" class="eye-toggle" aria-label="Toggle password visibility">
+                <svg id="eye-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" />
+                </svg>
+              </button>
+              <div id="strength-wrap" class="hidden">
+                <div class="strength-bar-bg"><div id="strength-fill" class="strength-bar-fill"></div></div>
+                <div id="strength-text" class="strength-label">Minimum 8 characters</div>
+              </div>
+              <div id="err-pass" class="field-err"></div>
+            </div>
+
+            <div id="aux-row" class="aux-row">
+              <label class="rem-label">
+                <input type="checkbox" id="chk-rem" aria-label="Remember my email" /> Remember me
+              </label>
+              <button type="button" id="btn-forgot" class="link-btn">Forgot password?</button>
+            </div>
+
+            <div id="reset-back-row" class="aux-row hidden">
+              <span></span>
+              <button type="button" id="btn-back-signin" class="link-btn">Back to sign in</button>
+            </div>
+
+            <div class="card-layer z-cta">
+              <button id="cta-btn" class="cta-btn" type="submit" aria-label="Submit authentication form">
+                <span id="cta-label">Sign in</span>
+              </button>
+            </div>
+          </form>
+
+          <div id="alt-divider" class="divider hidden">or</div>
+          <button id="btn-google" type="button" class="sec-btn hidden" aria-label="Continue with Google">
+            <svg width="15" height="15" viewBox="0 0 24 24"><path fill="#EAF2FF" d="M21.35 11.1H12v3.2h5.35c-.25 1.4-1.5 4.1-5.35 4.1-3.2 0-5.85-2.65-5.85-5.9S8.8 6.6 12 6.6c1.85 0 3.05.75 3.75 1.45l2.55-2.45C16.65 4.05 14.5 3 12 3 7.05 3 3 7.05 3 12s4.05 9 9 9c5.2 0 8.65-3.65 8.65-8.8 0-.6-.05-1.05-.1-1.1z"/></svg>
+            Continue with Google
+          </button>
+          <button id="btn-demo" type="button" class="sec-btn hidden" aria-label="Continue as demo user">
+            Continue as demo user (read-only)
+          </button>
+
+          <div class="qc-footer">
+            <div class="qc-brand">
+              <svg class="atom-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#F5C451" stroke-width="1.8">
+                <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(30 12 12)" />
+                <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(150 12 12)" />
+                <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(90 12 12)" />
+                <circle cx="12" cy="12" r="2" fill="#F5C451" />
+              </svg>
+              <span>Powered by <strong>Quantum Coders</strong></span>
+            </div>
+            <div class="privacy-note">Encrypted sessions &middot; Strict PII masking on all forensic audits</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. Inline Bidirectional Streamlit Component Protocol + Auth State
+    // =========================================================================
+    (function () {
+      function sendToStreamlit(type, data) {
+        window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, data || {}), "*");
+      }
+      function setFrameHeight() {
+        sendToStreamlit("streamlit:setFrameHeight", { height: Math.max(window.innerHeight, 680) });
+      }
+      function setComponentValue(val) {
+        sendToStreamlit("streamlit:setComponentValue", { value: val, dataType: "json" });
+      }
+
+      var state = {
+        mode: "signin", // "signin" | "signup" | "reset"
+        submitting: false,
+        lastNonceHandled: "",
+        failCount: 0,
+        lockUntil: 0,
+        threeCtrl: null
+      };
+
+      var shell = document.getElementById("card-shell");
+      var cardBody = document.getElementById("card-body");
+      var specular = document.getElementById("card-specular");
+      var segWrap = document.getElementById("seg-wrap");
+      var tabSignin = document.getElementById("tab-signin");
+      var tabSignup = document.getElementById("tab-signup");
+      var nameWrap = document.getElementById("name-wrap");
+      var passWrap = document.getElementById("pass-wrap");
+      var auxRow = document.getElementById("aux-row");
+      var resetBackRow = document.getElementById("reset-back-row");
+      var strengthWrap = document.getElementById("strength-wrap");
+      var strengthFill = document.getElementById("strength-fill");
+      var strengthText = document.getElementById("strength-text");
+      var hTitle = document.getElementById("heading-title");
+      var hSub = document.getElementById("heading-sub");
+      var inpName = document.getElementById("inp-name");
+      var inpEmail = document.getElementById("inp-email");
+      var inpPass = document.getElementById("inp-pass");
+      var chkRem = document.getElementById("chk-rem");
+      var errName = document.getElementById("err-name");
+      var errEmail = document.getElementById("err-email");
+      var errPass = document.getElementById("err-pass");
+      var ctaBtn = document.getElementById("cta-btn");
+      var ctaLabel = document.getElementById("cta-label");
+      var alertBox = document.getElementById("auth-alert");
+      var neutralNotice = document.getElementById("neutral-notice");
+      var altDivider = document.getElementById("alt-divider");
+      var btnGoogle = document.getElementById("btn-google");
+      var btnDemo = document.getElementById("btn-demo");
+      var btnEye = document.getElementById("btn-eye");
+
+      function showAlert(kind, msg) {
+        alertBox.className = "alert-box show " + kind;
+        alertBox.textContent = msg;
+      }
+      function clearAlert() {
+        alertBox.className = "alert-box";
+        alertBox.textContent = "";
+      }
+      function setLoading(on) {
+        state.submitting = on;
+        ctaBtn.disabled = on;
+        if (on) {
+          ctaBtn.classList.remove("success");
+          ctaBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span><span>Verifying...</span>';
+        } else {
+          ctaBtn.classList.remove("success");
+          var txt = state.mode === "signup" ? "Create account" : (state.mode === "reset" ? "Send reset link" : "Sign in");
+          ctaBtn.innerHTML = '<span id="cta-label">' + txt + '</span>';
+        }
+      }
+
+      function switchMode(nextMode, doFlip) {
+        clearAlert();
+        errName.textContent = "";
+        errEmail.textContent = "";
+        errPass.textContent = "";
+        state.mode = nextMode;
+
+        if (doFlip && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          shell.classList.remove("flipping");
+          void shell.offsetWidth;
+          shell.classList.add("flipping");
+        }
+
+        segWrap.setAttribute("data-mode", nextMode === "signup" ? "signup" : "signin");
+        tabSignin.classList.toggle("active", nextMode !== "signup");
+        tabSignup.classList.toggle("active", nextMode === "signup");
+        segWrap.classList.toggle("hidden", nextMode === "reset");
+
+        if (nextMode === "signup") {
+          nameWrap.classList.remove("hidden");
+          passWrap.classList.remove("hidden");
+          strengthWrap.classList.remove("hidden");
+          auxRow.classList.add("hidden");
+          resetBackRow.classList.add("hidden");
+          inpPass.setAttribute("autocomplete", "new-password");
+          hTitle.textContent = "Create account";
+          hSub.textContent = "Provision your DocuShield AI forensic workspace.";
+        } else if (nextMode === "reset") {
+          nameWrap.classList.add("hidden");
+          passWrap.classList.add("hidden");
+          strengthWrap.classList.add("hidden");
+          auxRow.classList.add("hidden");
+          resetBackRow.classList.remove("hidden");
+          hTitle.textContent = "Reset password";
+          hSub.textContent = "Enter your email to receive a reset link.";
+        } else {
+          nameWrap.classList.add("hidden");
+          passWrap.classList.remove("hidden");
+          strengthWrap.classList.add("hidden");
+          auxRow.classList.remove("hidden");
+          resetBackRow.classList.add("hidden");
+          inpPass.setAttribute("autocomplete", "current-password");
+          hTitle.textContent = "Welcome back";
+          hSub.textContent = "Sign in to inspect documents and forensic logs.";
+        }
+        setLoading(false);
+      }
+
+      tabSignin.addEventListener("click", function () { if (state.mode !== "signin") switchMode("signin", true); });
+      tabSignup.addEventListener("click", function () { if (state.mode !== "signup") switchMode("signup", true); });
+      document.getElementById("btn-forgot").addEventListener("click", function () { switchMode("reset", false); });
+      document.getElementById("btn-back-signin").addEventListener("click", function () { switchMode("signin", false); });
+
+      btnEye.addEventListener("click", function () {
+        var isPw = inpPass.type === "password";
+        inpPass.type = isPw ? "text" : "password";
+      });
+
+      // Live password strength meter on Sign-up
+      inpPass.addEventListener("input", function () {
+        if (state.mode !== "signup") return;
+        var v = inpPass.value || "";
+        var score = 0;
+        if (v.length >= 8) score++;
+        if (/[A-Z]/.test(v) && /[a-z]/.test(v)) score++;
+        if (/\d/.test(v)) score++;
+        if (/[^A-Za-z0-9]/.test(v)) score++;
+        var widths = ["15%", "35%", "60%", "82%", "100%"];
+        var cols = ["#FB7185", "#FB7185", "#F5B94C", "#22D3EE", "#34D399"];
+        var labels = ["Too short", "Weak", "Fair", "Good", "Strong"];
+        strengthFill.style.width = v.length ? widths[score] : "0%";
+        strengthFill.style.background = cols[score];
+        strengthText.textContent = v.length ? "Strength: " + labels[score] : "Minimum 8 characters";
+      });
+
+      function validEmail(e) {
+        return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((e || "").trim());
+      }
+
+      document.getElementById("auth-form").addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        if (state.submitting) return;
+        clearAlert();
+        errName.textContent = "";
+        errEmail.textContent = "";
+        errPass.textContent = "";
+
+        var now = Date.now();
+        if (now < state.lockUntil) {
+          var rem = Math.ceil((state.lockUntil - now) / 1000);
+          showAlert("error", "Too many failed attempts. Please wait " + rem + "s before retrying.");
+          return;
+        }
+
+        var nameVal = (inpName.value || "").trim();
+        var emailVal = (inpEmail.value || "").trim();
+        var passVal = inpPass.value || "";
+        var ok = true;
+
+        if (state.mode === "signup" && nameVal.length < 2) {
+          errName.textContent = "Please enter your full name.";
+          ok = false;
+        }
+        if (!validEmail(emailVal)) {
+          errEmail.textContent = "Please enter a valid email address.";
+          ok = false;
+        }
+        if (state.mode !== "reset") {
+          var minLen = state.mode === "signup" ? 8 : 1;
+          if (passVal.length < minLen) {
+            errPass.textContent = state.mode === "signup" ? "Password must be at least 8 characters." : "Please enter your password.";
+            ok = false;
+          }
+        }
+        if (!ok) {
+          shell.classList.remove("shake");
+          void shell.offsetWidth;
+          shell.classList.add("shake");
+          return;
+        }
+
+        var nonce = "n_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+        setLoading(true);
+        setComponentValue({
+          mode: state.mode,
+          name: nameVal,
+          email: emailVal,
+          password: passVal,
+          remember: Boolean(chkRem.checked),
+          nonce: nonce
+        });
+      });
+
+      btnDemo.addEventListener("click", function () {
+        if (state.submitting) return;
+        setLoading(true);
+        setComponentValue({
+          mode: "demo",
+          nonce: "demo_" + Date.now()
+        });
+      });
+
+      btnGoogle.addEventListener("click", function () {
+        if (state.submitting) return;
+        setComponentValue({ mode: "google", nonce: "g_" + Date.now() });
+      });
+
+      // Card 3D cursor tilt + specular tracking
+      var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      var isTouch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+      if (!reducedMotion && !isTouch) {
+        var tRx = 0, tRy = 0, cRx = 0, cRy = 0;
+        cardBody.addEventListener("mousemove", function (e) {
+          var r = cardBody.getBoundingClientRect();
+          var nx = (e.clientX - r.left) / r.width;
+          var ny = (e.clientY - r.top) / r.height;
+          tRy = (nx - 0.5) * 14; // +/- 7 deg Y tilt
+          tRx = (0.5 - ny) * 14; // +/- 7 deg X tilt
+          specular.style.setProperty("--mx", Math.round(nx * 100) + "%");
+          specular.style.setProperty("--my", Math.round(ny * 100) + "%");
+        });
+        cardBody.addEventListener("mouseleave", function () { tRx = 0; tRy = 0; });
+        (function tiltTick() {
+          cRx += (tRx - cRx) * 0.10;
+          cRy += (tRy - cRy) * 0.10;
+          shell.style.transform = "rotateX(" + cRx.toFixed(2) + "deg) rotateY(" + cRy.toFixed(2) + "deg)";
+          requestAnimationFrame(tiltTick);
+        })();
+      }
+
+      // Listen for Python render args & auth results
+      window.addEventListener("message", function (event) {
+        if (!event.data || event.data.type !== "streamlit:render") return;
+        var args = event.data.args || {};
+
+        neutralNotice.style.display = args.auth_configured ? "none" : "block";
+        var showGoogle = Boolean(args.google_enabled);
+        var showDemo = Boolean(args.demo_enabled);
+        btnGoogle.classList.toggle("hidden", !showGoogle);
+        btnDemo.classList.toggle("hidden", !showDemo);
+        altDivider.classList.toggle("hidden", !(showGoogle || showDemo));
+
+        if (args.remembered_email && !inpEmail.value) {
+          inpEmail.value = args.remembered_email;
+          chkRem.checked = true;
+        }
+        if (args.session_expired_notice && !args.result_status) {
+          showAlert("info", "Your session timed out due to inactivity. Please sign in again.");
+        }
+
+        var rNonce = args.result_nonce || "";
+        if (rNonce && rNonce !== state.lastNonceHandled) {
+          state.lastNonceHandled = rNonce;
+          if (args.result_status === "success") {
+            state.failCount = 0;
+            ctaBtn.classList.add("success");
+            ctaBtn.innerHTML = '<span>&#10003; Authenticated</span>';
+            if (window.__threeLogin && typeof window.__threeLogin.playSuccess === "function" && !reducedMotion) {
+              window.__threeLogin.playSuccess();
+            }
+            setTimeout(function () {
+              setComponentValue({ mode: "complete_transition", nonce: "done_" + rNonce });
+            }, reducedMotion ? 180 : 900);
+          } else if (args.result_status === "reset_sent") {
+            setLoading(false);
+            showAlert("info", args.result_message || "Password reset email sent.");
+          } else if (args.result_status === "error") {
+            setLoading(false);
+            state.failCount += 1;
+            if (state.failCount >= 5) {
+              state.lockUntil = Date.now() + 60000;
+            }
+            shell.classList.remove("shake");
+            void shell.offsetWidth;
+            shell.classList.add("shake");
+            showAlert("error", args.result_message || "Incorrect email or password.");
+            if (window.__threeLogin && typeof window.__threeLogin.flashError === "function") {
+              window.__threeLogin.flashError();
+            }
+          }
+        }
+        setFrameHeight();
+      });
+
+      window.addEventListener("resize", setFrameHeight);
+      sendToStreamlit("streamlit:componentReady", { apiVersion: 1 });
+      setFrameHeight();
+    })();
+  </script>
+
+  <!-- 2. Deferred Three.js r160 Scene (runs strictly after window load, never blocks initial paint) -->
+  <script type="module">
+    window.addEventListener("load", async function () {
+      var isMobile = window.innerWidth < 768;
+      var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      var isTouch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+      var canvas = document.getElementById("gl-canvas");
+      if (isMobile || !canvas) return;
+
+      var glCheck = null;
+      try { glCheck = canvas.getContext("webgl2") || canvas.getContext("webgl"); } catch (e) {}
+      if (!glCheck) return;
+
+      try {
+        var THREE = await import("three");
+        var RoomMod = await import("three/addons/environments/RoomEnvironment.js");
+        var BoxMod = await import("three/addons/geometries/RoundedBoxGeometry.js");
+
+        var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        renderer.setSize(window.innerWidth, window.innerHeight, false);
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.08;
+
+        var pmrem = new THREE.PMREMGenerator(renderer);
+        var roomEnv = new RoomMod.RoomEnvironment();
+        var envRT = pmrem.fromScene(roomEnv, 0.04);
+
+        var scene = new THREE.Scene();
+        scene.environment = envRT.texture;
+        scene.fog = new THREE.FogExp2(0x050A14, 0.042);
+
+        var camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 60);
+        camera.position.set(0, 0, 7.6);
+
+        // Anchor the focal assembly left-of-center (~left 60%) so the 3D card frames right 40%
+        var heroAnchor = new THREE.Group();
+        heroAnchor.position.x = window.innerWidth >= 900 ? -1.75 : -0.95;
+        scene.add(heroAnchor);
+
+        // Lighting: cool white key, cyan rim, emerald fill
+        var keyLight = new THREE.DirectionalLight(0xeaf2ff, 2.2);
+        keyLight.position.set(4, 5, 5);
+        scene.add(keyLight);
+        var cyanRim = new THREE.PointLight(0x22d3ee, 5.5, 18);
+        cyanRim.position.set(-4.2, 1.8, 3.2);
+        heroAnchor.add(cyanRim);
+        var emeraldFill = new THREE.PointLight(0x34d399, 3.2, 16);
+        emeraldFill.position.set(3.2, -2.5, 2.6);
+        heroAnchor.add(emeraldFill);
+
+        // 1. Extruded Solid Metallic/Glass Shield (bevelSegments=4)
+        var sShape = new THREE.Shape();
+        sShape.moveTo(0, 1.52);
+        sShape.bezierCurveTo(0.84, 1.44, 1.22, 1.16, 1.22, 1.16);
+        sShape.lineTo(1.18, 0.06);
+        sShape.bezierCurveTo(1.12, -0.84, 0.45, -1.42, 0, -1.70);
+        sShape.bezierCurveTo(-0.45, -1.42, -1.12, -0.84, -1.18, 0.06);
+        sShape.lineTo(-1.22, 1.16);
+        sShape.bezierCurveTo(-1.22, 1.16, -0.84, 1.44, 0, 1.52);
+
+        var shieldGeo = new THREE.ExtrudeGeometry(sShape, {
+          depth: 0.28,
+          bevelEnabled: true,
+          bevelThickness: 0.08,
+          bevelSize: 0.06,
+          bevelSegments: 4
+        });
+        shieldGeo.center();
+
+        var shieldMat = new THREE.MeshPhysicalMaterial({
+          color: 0x0b1f36,
+          metalness: 0.9,
+          roughness: 0.25,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.1,
+          envMapIntensity: 1.2,
+          emissive: 0x062038,
+          emissiveIntensity: 0.4
+        });
+        var shieldGroup = new THREE.Group();
+        var shieldMesh = new THREE.Mesh(shieldGeo, shieldMat);
+        shieldGroup.add(shieldMesh);
+
+        // Glowing cyan inner check-mark emblem
+        var chkShape = new THREE.Shape();
+        chkShape.moveTo(-0.46, 0.04);
+        chkShape.lineTo(-0.14, -0.32);
+        chkShape.lineTo(0.50, 0.40);
+        chkShape.lineTo(0.38, 0.52);
+        chkShape.lineTo(-0.14, -0.08);
+        chkShape.lineTo(-0.34, 0.16);
+        chkShape.closePath();
+
+        var chkGeo = new THREE.ExtrudeGeometry(chkShape, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.015, bevelSegments: 2 });
+        chkGeo.center();
+        var chkMat = new THREE.MeshStandardMaterial({
+          color: 0x22d3ee,
+          emissive: 0x22d3ee,
+          emissiveIntensity: 1.4,
+          roughness: 0.2
+        });
+        var chkMesh = new THREE.Mesh(chkGeo, chkMat);
+        chkMesh.position.set(0, 0.05, 0.23);
+        shieldGroup.add(chkMesh);
+        heroAnchor.add(shieldGroup);
+
+        // 2. Two Emissive Cyan Orbit Torus Rings
+        var ring1Geo = new THREE.TorusGeometry(2.15, 0.016, 12, 96);
+        var ring2Geo = new THREE.TorusGeometry(2.58, 0.013, 12, 96);
+        var ringMat = new THREE.MeshStandardMaterial({
+          color: 0x0ea5e9,
+          emissive: 0x22d3ee,
+          emissiveIntensity: 1.1,
+          transparent: true,
+          opacity: 0.68
+        });
+        var ring1 = new THREE.Mesh(ring1Geo, ringMat);
+        ring1.rotation.set(1.15, 0.35, 0);
+        var ring2 = new THREE.Mesh(ring2Geo, ringMat);
+        ring2.rotation.set(-0.85, 0.72, 0.2);
+        heroAnchor.add(ring1, ring2);
+
+        // 3. Gradient Scanning Beam Plane + Leading Edge Line + Moving PointLight + Particle Burst
+        var beamCanvas = document.createElement("canvas");
+        beamCanvas.width = 64;
+        beamCanvas.height = 128;
+        var bCtx = beamCanvas.getContext("2d");
+        var bGrad = bCtx.createLinearGradient(0, 0, 0, 128);
+        bGrad.addColorStop(0.0, "rgba(34, 211, 238, 0.0)");
+        bGrad.addColorStop(0.75, "rgba(14, 165, 233, 0.22)");
+        bGrad.addColorStop(0.96, "rgba(34, 211, 238, 0.92)");
+        bGrad.addColorStop(1.0, "rgba(255, 255, 255, 0.0)");
+        bCtx.fillStyle = bGrad;
+        bCtx.fillRect(0, 0, 64, 128);
+        var beamTex = new THREE.CanvasTexture(beamCanvas);
+
+        var beamPlaneGeo = new THREE.PlaneGeometry(3.2, 0.85);
+        var beamPlaneMat = new THREE.MeshBasicMaterial({
+          map: beamTex,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide
+        });
+        var beamGroup = new THREE.Group();
+        var beamPlane = new THREE.Mesh(beamPlaneGeo, beamPlaneMat);
+        beamPlane.position.y = 0.42;
+        beamGroup.add(beamPlane);
+
+        var edgeGeo = new THREE.PlaneGeometry(3.25, 0.025);
+        var edgeMat = new THREE.MeshBasicMaterial({ color: 0xeaf2ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending });
+        var edgeLine = new THREE.Mesh(edgeGeo, edgeMat);
+        beamGroup.add(edgeLine);
+
+        var scanLight = new THREE.PointLight(0x22d3ee, 4.5, 4.5);
+        scanLight.position.set(0, 0, 0.9);
+        beamGroup.add(scanLight);
+
+        // Tiny leading-edge spark particles
+        var burstCount = 28;
+        var burstPos = new Float32Array(burstCount * 3);
+        for (var bi = 0; bi < burstCount; bi++) {
+          burstPos[bi * 3] = (Math.random() - 0.5) * 2.6;
+          burstPos[bi * 3 + 1] = (Math.random() - 0.5) * 0.14;
+          burstPos[bi * 3 + 2] = (Math.random() - 0.5) * 0.35;
+        }
+        var burstGeo = new THREE.BufferGeometry();
+        burstGeo.setAttribute("position", new THREE.BufferAttribute(burstPos, 3));
+        var burstMat = new THREE.PointsMaterial({ color: 0x22d3ee, size: 0.06, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+        beamGroup.add(new THREE.Points(burstGeo, burstMat));
+        beamGroup.position.z = 0.45;
+        heroAnchor.add(beamGroup);
+
+        // 4. Floating Document Cards (RoundedBoxGeometry + dynamic canvas status flip)
+        function createDocTexture(title, status) {
+          var c = document.createElement("canvas");
+          c.width = 256;
+          c.height = 320;
+          var ctx = c.getContext("2d");
+          ctx.fillStyle = "#0B1B2E";
+          ctx.fillRect(0, 0, 256, 320);
+          ctx.strokeStyle = "rgba(148,197,255,0.28)";
+          ctx.lineWidth = 4;
+          ctx.strokeRect(4, 4, 248, 312);
+
+          ctx.fillStyle = "#0EA5E9";
+          ctx.fillRect(20, 22, 110, 12);
+          ctx.fillStyle = "#EAF2FF";
+          ctx.font = "bold 18px Inter, sans-serif";
+          ctx.fillText(title, 20, 60);
+
+          ctx.fillStyle = "rgba(143,163,191,0.38)";
+          for (var li = 0; li < 6; li++) {
+            ctx.fillRect(20, 86 + li * 24, li % 2 === 0 ? 200 : 165, 8);
+          }
+
+          // Signature line
+          ctx.strokeStyle = "#22D3EE";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(22, 265);
+          ctx.bezierCurveTo(50, 248, 70, 276, 115, 256);
+          ctx.stroke();
+
+          // Stamp corner
+          if (status === "verified") {
+            ctx.fillStyle = "rgba(52, 211, 153, 0.22)";
+            ctx.fillRect(142, 252, 92, 34);
+            ctx.strokeStyle = "#34D399";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(142, 252, 92, 34);
+            ctx.fillStyle = "#34D399";
+            ctx.font = "bold 13px Inter, sans-serif";
+            ctx.fillText("✓ VERIFIED", 150, 274);
+          } else {
+            ctx.fillStyle = "rgba(14, 165, 233, 0.22)";
+            ctx.fillRect(142, 252, 92, 34);
+            ctx.strokeStyle = "#22D3EE";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(142, 252, 92, 34);
+            ctx.fillStyle = "#22D3EE";
+            ctx.font = "bold 12px Inter, sans-serif";
+            ctx.fillText("SCANNING", 154, 274);
+          }
+          return new THREE.CanvasTexture(c);
+        }
+
+        var docBoxGeo = new BoxMod.RoundedBoxGeometry(0.92, 1.18, 0.045, 3, 0.04);
+        var docConfigs = [
+          { title: "INVOICE #904", radius: 2.35, y0: 0.95, speed: 0.32, angle: 0.3 },
+          { title: "BANK STMT", radius: 2.65, y0: -0.75, speed: 0.26, angle: 2.1 },
+          { title: "UPI RECEIPT", radius: 2.15, y0: 0.15, speed: 0.38, angle: 3.9 },
+          { title: "MARKSHEET", radius: 2.55, y0: -0.15, speed: 0.24, angle: 5.2 }
+        ];
+        var floatingDocs = docConfigs.map(function (cfg) {
+          var texScan = createDocTexture(cfg.title, "scanning");
+          var texOk = createDocTexture(cfg.title, "verified");
+          var mat = new THREE.MeshPhysicalMaterial({
+            map: texScan,
+            roughness: 0.35,
+            metalness: 0.2,
+            transparent: true,
+            opacity: 0.94,
+            envMapIntensity: 0.9
+          });
+          var mesh = new THREE.Mesh(docBoxGeo, mat);
+          heroAnchor.add(mesh);
+          return { mesh: mesh, mat: mat, texScan: texScan, texOk: texOk, cfg: cfg, verified: false };
+        });
+
+        // 5. 200 Upward Drifting Additive Sprite Particles (no lines)
+        var spCanvas = document.createElement("canvas");
+        spCanvas.width = 32;
+        spCanvas.height = 32;
+        var sCtx = spCanvas.getContext("2d");
+        var sGrad = sCtx.createRadialGradient(16, 16, 0, 16, 16, 16);
+        sGrad.addColorStop(0, "rgba(34, 211, 238, 1)");
+        sGrad.addColorStop(0.5, "rgba(14, 165, 233, 0.4)");
+        sGrad.addColorStop(1, "rgba(5, 10, 20, 0)");
+        sCtx.fillStyle = sGrad;
+        sCtx.fillRect(0, 0, 32, 32);
+        var spriteTex = new THREE.CanvasTexture(spCanvas);
+
+        var pCount = 200;
+        var pPos = new Float32Array(pCount * 3);
+        var pSpeed = new Float32Array(pCount);
+        for (var pi = 0; pi < pCount; pi++) {
+          pPos[pi * 3] = (Math.random() - 0.5) * 14;
+          pPos[pi * 3 + 1] = (Math.random() - 0.5) * 9;
+          pPos[pi * 3 + 2] = -0.5 - Math.random() * 6.5;
+          pSpeed[pi] = 0.004 + Math.random() * 0.008;
+        }
+        var pGeo = new THREE.BufferGeometry();
+        pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3));
+        var pMat = new THREE.PointsMaterial({
+          map: spriteTex,
+          size: 0.11,
+          transparent: true,
+          opacity: 0.72,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        scene.add(new THREE.Points(pGeo, pMat));
+
+        // Hide CSS fallback smoothly now WebGL is active
+        var fb = document.getElementById("css-fallback");
+        if (fb) fb.style.opacity = "0";
+
+        // Parallax & Auth Transition Controllers
+        var mx = 0, my = 0;
+        if (!isTouch) {
+          window.addEventListener("mousemove", function (e) {
+            mx = (e.clientX / window.innerWidth - 0.5) * 0.85; // ~ +/- 6 deg
+            my = (e.clientY / window.innerHeight - 0.5) * 0.65;
+          });
+        }
+
+        var successMode = false;
+        var successTimer = 0;
+        var errFlashTimer = 0;
+        window.__threeLogin = {
+          playSuccess: function () {
+            successMode = true;
+            successTimer = 0;
+            shieldMat.emissive.setHex(0x10b981);
+            shieldMat.emissiveIntensity = 0.9;
+            chkMat.color.setHex(0x34d399);
+            chkMat.emissive.setHex(0x34d399);
+          },
+          flashError: function () {
+            errFlashTimer = 0.45;
+            shieldMat.emissive.setHex(0xfb7185);
+            shieldMat.emissiveIntensity = 1.1;
+          }
+        };
+
+        window.addEventListener("resize", function () {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight, false);
+          heroAnchor.position.x = window.innerWidth >= 900 ? -1.75 : -0.95;
+        });
+
+        if (reduced) {
+          renderer.render(scene, camera);
+          return;
+        }
+
+        var rafId = null;
+        var paused = false;
+        var elapsed = 0;
+        var lastT = performance.now();
+
+        function animate(now) {
+          if (paused) return;
+          rafId = requestAnimationFrame(animate);
+          var dt = Math.min(0.05, (now - lastT) / 1000);
+          lastT = now;
+          elapsed += dt;
+
+          // Error flash decay
+          if (errFlashTimer > 0) {
+            errFlashTimer -= dt;
+            if (errFlashTimer <= 0) {
+              shieldMat.emissive.setHex(0x062038);
+              shieldMat.emissiveIntensity = 0.4;
+            }
+          }
+
+          // Shield ~0.15 rad/s rotation + gentle sine float + pointer tilt
+          shieldGroup.rotation.y += dt * (successMode ? 1.1 : 0.15);
+          shieldGroup.rotation.x += (my * 0.16 - shieldGroup.rotation.x) * 0.06;
+          shieldGroup.position.y = Math.sin(elapsed * 1.1) * 0.12;
+
+          ring1.rotation.z += dt * 0.25;
+          ring2.rotation.x += dt * 0.18;
+
+          // Scanning beam sweep top <-> bottom
+          var beamSpeed = successMode ? 4.8 : 1.45;
+          var beamY = Math.sin(elapsed * beamSpeed) * 1.48;
+          beamGroup.position.y = beamY;
+
+          // Floating orbiting documents + beam stamp flip
+          for (var di = 0; di < floatingDocs.length; di++) {
+            var d = floatingDocs[di];
+            var ang = d.cfg.angle + elapsed * d.cfg.speed;
+            d.mesh.position.x = Math.cos(ang) * d.cfg.radius;
+            d.mesh.position.z = Math.sin(ang) * d.cfg.radius * 0.55 - 0.5;
+            d.mesh.position.y = d.cfg.y0 + Math.sin(elapsed * 1.3 + di) * 0.18;
+            d.mesh.lookAt(0, d.mesh.position.y, 6);
+
+            if (!d.verified && Math.abs(beamY - d.mesh.position.y) < 0.28) {
+              d.verified = true;
+              d.mat.map = d.texOk;
+              d.mat.needsUpdate = true;
+            }
+          }
+
+          // Upward drifting particles
+          var pAttr = pGeo.attributes.position;
+          for (var pi = 0; pi < pCount; pi++) {
+            pPos[pi * 3 + 1] += pSpeed[pi];
+            if (pPos[pi * 3 + 1] > 4.6) pPos[pi * 3 + 1] = -4.6;
+          }
+          pAttr.needsUpdate = true;
+
+          // Camera parallax OR 900ms success dolly into shield
+          if (successMode) {
+            successTimer = Math.min(1, successTimer + dt / 0.9);
+            camera.position.z += (2.4 - camera.position.z) * 0.08;
+            camera.position.x += (heroAnchor.position.x - camera.position.x) * 0.08;
+          } else {
+            camera.position.x += (mx - camera.position.x) * 0.05;
+            camera.position.y += (-my - camera.position.y) * 0.05;
+          }
+          camera.lookAt(successMode ? heroAnchor.position.x : 0, 0, 0);
+
+          renderer.render(scene, camera);
+        }
+
+        document.addEventListener("visibilitychange", function () {
+          if (document.hidden) {
+            paused = true;
+            if (rafId) cancelAnimationFrame(rafId);
+          } else {
+            paused = false;
+            lastT = performance.now();
+            animate(lastT);
+          }
+        });
+
+        window.addEventListener("beforeunload", function () {
+          if (rafId) cancelAnimationFrame(rafId);
+          shieldGeo.dispose(); shieldMat.dispose();
+          chkGeo.dispose(); chkMat.dispose();
+          ring1Geo.dispose(); ring2Geo.dispose(); ringMat.dispose();
+          beamPlaneGeo.dispose(); beamPlaneMat.dispose(); beamTex.dispose();
+          edgeGeo.dispose(); edgeMat.dispose();
+          burstGeo.dispose(); burstMat.dispose();
+          docBoxGeo.dispose();
+          floatingDocs.forEach(function (fd) { fd.texScan.dispose(); fd.texOk.dispose(); fd.mat.dispose(); });
+          pGeo.dispose(); pMat.dispose(); spriteTex.dispose();
+          envRT.dispose(); pmrem.dispose(); renderer.dispose();
+        });
+
+        requestAnimationFrame(animate);
+      } catch (err) {
+        // Silent graceful fallback: CSS animated shield remains visible
+      }
+    });
+  </script>
+</body>
+</html>

@@ -30,9 +30,9 @@ if __name__ == "__main__" and not streamlit.runtime.exists():
 _FAVICON_SVG = (
     "data:image/svg+xml,"
     "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' "
-    "stroke='%236366F1' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E"
+    "stroke='%230EA5E9' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E"
     "%3Cpath d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'/%3E"
-    "%3Cpath d='m9 12 2 2 4-4' stroke='%2310B981'/%3E%3C/svg%3E"
+    "%3Cpath d='m9 12 2 2 4-4' stroke='%2334D399'/%3E%3C/svg%3E"
 )
 
 st.set_page_config(
@@ -49,6 +49,7 @@ from pages.reports import render as render_reports  # noqa: E402
 from pages.settings import render as render_settings  # noqa: E402
 from pages.verification_history import render as render_history  # noqa: E402
 from pages.verify_document import render as render_verify  # noqa: E402
+from services.auth import check_and_touch_inactivity  # noqa: E402
 from services.firestore import (  # noqa: E402
     clear_firestore_cache,
     fetch_recent_analyses_cached,
@@ -152,11 +153,11 @@ def main() -> None:
     is_dark = st.session_state.get("ui_theme", "dark") == "dark"
     inject_theme_css(is_dark)
 
-    # STRICT AUTH GATE: Dashboard is unreachable without st.session_state["user"]
-    user = st.session_state.get("user")
-    if not user:
+    # STRICT AUTH GATE + Inactivity Auto-Logout
+    if check_and_touch_inactivity() or not st.session_state.get("user"):
         render_login()
         return
+    user = st.session_state["user"]
 
     is_demo = bool(user.get("is_demo", False))
     analyst_id = str(user.get("display_name") or st.session_state.get("analyst_id") or "Analyst")
@@ -185,7 +186,7 @@ def main() -> None:
         render_html(
             f"""
             <div style="display:flex; align-items:center; gap:10px; padding:4px 4px 16px 4px;">
-                <div style="width:32px; height:32px; border-radius:9px; background:#6366F1; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+                <div style="width:32px; height:32px; border-radius:9px; background:#0EA5E9; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
                     {shield_svg}
                 </div>
                 <div>
@@ -261,7 +262,7 @@ def main() -> None:
 
         st.divider()
 
-        user_svg = lucide_svg("user", size=14, color="#6366F1")
+        user_svg = lucide_svg("user", size=14, color="#0EA5E9")
         role_lbl = "Read-only Demo" if is_demo else (user.get("email") or "Authenticated")
         render_html(
             f"<div style='display:flex; align-items:center; gap:10px; padding:10px; border-radius:10px; background:var(--surface); border:1px solid var(--border); margin-bottom:8px;'>"
@@ -272,11 +273,12 @@ def main() -> None:
         )
         if st.button("Logout", key="sb_logout_btn", use_container_width=True):
             st.session_state["user"] = None
+            st.session_state["last_activity_ts"] = None
             st.rerun()
 
         render_html(
             "<div style='font-size:11px; color:var(--muted); text-align:center; margin-top:14px; letter-spacing:0.03em;'>"
-            "Powered by <span style='color:var(--text); font-weight:600;'>ARPIT AND AMUL</span></div>"
+            "Powered by <span style='color:#F5C451; font-weight:600;'>Quantum Coders</span></div>"
         )
 
     # Page Routing

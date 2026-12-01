@@ -80,7 +80,7 @@ def render(
             render_html(
                 f"<div style='padding:12px 14px; border-radius:12px; border:1px solid {border_col}; background:{bg_col}; margin-bottom:6px; min-height:76px;'>"
                 f"<div style='display:flex; align-items:center; gap:7px; font-size:13px; font-weight:600; color:var(--text);'>"
-                f"{lucide_svg(icon_name, 14, '#6366F1' if is_sel else '#8A94A6')} {html.escape(dtype)}</div>"
+                f"{lucide_svg(icon_name, 14, '#0EA5E9' if is_sel else '#8FA3BF')} {html.escape(dtype)}</div>"
                 f"<div style='font-size:11px; color:var(--muted); margin-top:4px; line-height:1.35;'>{html.escape(desc)}</div>"
                 "</div>"
             )

@@ -17,24 +17,26 @@ def inject_theme_css(is_dark: bool) -> None:
     """Inject Stripe/Linear/Vercel-grade dark & light CSS variables and layout styling."""
     if is_dark:
         tokens = """
-        --bg: #0B0F19;
-        --surface: #111827;
-        --surface-2: #151C2C;
-        --border: rgba(255, 255, 255, 0.07);
-        --border-strong: rgba(255, 255, 255, 0.14);
-        --text: #F1F5F9;
-        --muted: #8A94A6;
-        --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px -8px rgba(0, 0, 0, 0.45);
-        --shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.4), 0 12px 28px -8px rgba(0, 0, 0, 0.55);
-        --df-bg: #111827;
-        --df-alt: #151C2C;
-        --df-header: #151C2C;
+        --bg: #050A14;
+        --bg-1: #0B1B2E;
+        --surface: #0D192B;
+        --surface-2: #12233B;
+        --border: rgba(148, 197, 255, 0.14);
+        --border-strong: rgba(148, 197, 255, 0.24);
+        --text: #EAF2FF;
+        --muted: #8FA3BF;
+        --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.40), 0 8px 24px -8px rgba(0, 0, 0, 0.50);
+        --shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.45), 0 12px 28px -8px rgba(0, 0, 0, 0.60);
+        --df-bg: #0D192B;
+        --df-alt: #12233B;
+        --df-header: #12233B;
         """
     else:
         tokens = """
         --bg: #F6F7FB;
+        --bg-1: #FFFFFF;
         --surface: #FFFFFF;
-        --surface-2: #F8FAFC;
+        --surface-2: #F1F5F9;
         --border: #E5E7EB;
         --border-strong: #CBD5E1;
         --text: #0F172A;
@@ -59,17 +61,19 @@ def inject_theme_css(is_dark: bool) -> None:
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
         <style>
         :root {{
-            --primary: #6366F1;
-            --primary-hover: #4F46E5;
-            --primary-soft: rgba(99, 102, 241, 0.12);
-            --success: #10B981;
-            --success-soft: rgba(16, 185, 129, 0.12);
-            --warning: #F59E0B;
-            --warning-soft: rgba(245, 158, 11, 0.12);
-            --danger: #F43F5E;
-            --danger-soft: rgba(244, 63, 94, 0.12);
-            --info: #38BDF8;
-            --info-soft: rgba(56, 189, 248, 0.12);
+            --primary: #0EA5E9;
+            --primary-hover: #0284C7;
+            --primary-2: #22D3EE;
+            --primary-soft: rgba(14, 165, 233, 0.14);
+            --success: #34D399;
+            --success-soft: rgba(52, 211, 153, 0.14);
+            --warning: #F5B94C;
+            --warning-soft: rgba(245, 185, 76, 0.14);
+            --danger: #FB7185;
+            --danger-soft: rgba(251, 113, 133, 0.14);
+            --info: #22D3EE;
+            --info-soft: rgba(34, 211, 238, 0.14);
+            --brand-gold: #F5C451;
             {tokens}
         }}
 

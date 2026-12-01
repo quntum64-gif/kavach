@@ -102,9 +102,9 @@ def _render_activity_and_donut(records: List[Dict[str, Any]], is_dark: bool) -> 
                     y=[total_by_day[d] for d in day_buckets],
                     name="Total Scans",
                     mode="lines+markers",
-                    line={"color": "#6366F1", "width": 2.2},
+                    line={"color": "#0EA5E9", "width": 2.2},
                     fill="tozeroy",
-                    fillcolor="rgba(99,102,241,0.12)",
+                    fillcolor="rgba(14,165,233,0.12)",
                     marker={"size": 4},
                 )
             )
@@ -114,7 +114,7 @@ def _render_activity_and_donut(records: List[Dict[str, Any]], is_dark: bool) -> 
                     y=[susp_by_day[d] for d in day_buckets],
                     name="Suspicious (>65)",
                     mode="lines",
-                    line={"color": "#F43F5E", "width": 1.8, "dash": "dot"},
+                    line={"color": "#FB7185", "width": 1.8, "dash": "dot"},
                 )
             )
             fig_area.update_layout(
@@ -149,8 +149,8 @@ def _render_activity_and_donut(records: List[Dict[str, Any]], is_dark: bool) -> 
                                 hole=0.70,
                                 sort=False,
                                 marker={
-                                    "colors": ["#10B981", "#F59E0B", "#F43F5E"],
-                                    "line": {"color": "#111827" if is_dark else "#FFFFFF", "width": 2},
+                                    "colors": ["#34D399", "#F5B94C", "#FB7185"],
+                                    "line": {"color": "#0D192B" if is_dark else "#FFFFFF", "width": 2},
                                 },
                                 textinfo="none",
                                 hovertemplate="<b>%{label}</b><br>%{value} scans (%{percent})<extra></extra>",
@@ -172,7 +172,7 @@ def _render_activity_and_donut(records: List[Dict[str, Any]], is_dark: bool) -> 
                                 "x": 0.5,
                                 "y": 0.5,
                                 "showarrow": False,
-                                "font": {"color": "#F1F5F9" if is_dark else "#0F172A"},
+                                "font": {"color": "#EAF2FF" if is_dark else "#0F172A"},
                             }
                         ],
                     )
@@ -180,9 +180,9 @@ def _render_activity_and_donut(records: List[Dict[str, Any]], is_dark: bool) -> 
 
                 with c_leg:
                     items = [
-                        ("Authentic", auth_c, "#10B981"),
-                        ("Needs Review", rev_c, "#F59E0B"),
-                        ("Suspicious", susp_c, "#F43F5E"),
+                        ("Authentic", auth_c, "#34D399"),
+                        ("Needs Review", rev_c, "#F5B94C"),
+                        ("Suspicious", susp_c, "#FB7185"),
                     ]
                     leg_html = "<div style='display:flex; flex-direction:column; gap:12px;'>"
                     for lbl, cnt, col in items:
@@ -381,7 +381,7 @@ def _render_recent_and_indicators(records: List[Dict[str, Any]]) -> None:
                 rows_html = ""
                 for label, cnt, sev in ranked:
                     pct = int((cnt / max(1, max_c)) * 100)
-                    bar_col = "#F43F5E" if sev in ("Critical", "High") else ("#F59E0B" if sev == "Medium" else "#6366F1")
+                    bar_col = "#FB7185" if sev in ("Critical", "High") else ("#F5B94C" if sev == "Medium" else "#0EA5E9")
                     esc_lbl = html.escape(label)
                     rows_html += (
                         "<div style='margin-bottom:12px;'>"
@@ -417,7 +417,7 @@ def _render_type_risk_and_feed(records: List[Dict[str, Any]], is_dark: bool) -> 
                     [{"type": str(r.get("document_type") or "Document"), "score": float(r.get("risk_score", 0) or 0)} for r in records]
                 )
                 grp = df_t.groupby("type", as_index=False)["score"].mean().sort_values("score")
-                colors = ["#10B981" if s <= 30 else ("#F59E0B" if s <= 65 else "#F43F5E") for s in grp["score"]]
+                colors = ["#34D399" if s <= 30 else ("#F5B94C" if s <= 65 else "#FB7185") for s in grp["score"]]
                 fig_bar = go.Figure(
                     go.Bar(
                         x=grp["score"].round(1),
@@ -505,7 +505,7 @@ def render(
             f"{total} total" if total else "No scans",
             "info",
             "file-text",
-            "#38BDF8",
+            "#22D3EE",
             [1, 2, 2, 3, max(1, total)],
         )
     with k2:
@@ -515,7 +515,7 @@ def render(
             f"{round((auth_cnt / total) * 100)}% of scans" if total else "Score 0–30",
             "success",
             "check-circle-2",
-            "#10B981",
+            "#34D399",
             [1, 2, 1, 3, max(0, auth_cnt)],
         )
     with k3:
@@ -525,7 +525,7 @@ def render(
             f"{round((rev_cnt / total) * 100)}% of scans" if total else "Score 31–65",
             "warning",
             "alert-triangle",
-            "#F59E0B",
+            "#F5B94C",
             [0, 1, 2, 1, max(0, rev_cnt)],
         )
     with k4:
@@ -535,7 +535,7 @@ def render(
             f"{round((susp_cnt / total) * 100)}% of scans" if total else "Score 66–100",
             "danger",
             "shield-alert",
-            "#F43F5E",
+            "#FB7185",
             [0, 0, 1, 0, max(0, susp_cnt)],
         )
     with k5:
@@ -545,7 +545,7 @@ def render(
             "Out of 100" if avg_score is not None else "No data",
             "primary" if (avg_score or 0) <= 30 else ("warning" if (avg_score or 0) <= 65 else "danger"),
             "activity",
-            "#6366F1",
+            "#0EA5E9",
             [20, 18, 25, int(avg_score or 12)],
         )
 

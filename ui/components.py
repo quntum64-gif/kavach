@@ -40,10 +40,10 @@ def format_relative_time(ts: Any) -> str:
 def render_verdict_pill(score: int) -> str:
     """Return subtle tinted pill HTML (soft background + solid text color) for 3 calibrated tiers."""
     if score <= 30:
-        return f'<span class="ds-pill success">{lucide_svg("check-circle-2", 12, "#10B981")} Authentic</span>'
+        return f'<span class="ds-pill success">{lucide_svg("check-circle-2", 12, "#34D399")} Authentic</span>'
     if score <= 65:
-        return f'<span class="ds-pill warning">{lucide_svg("alert-triangle", 12, "#F59E0B")} Needs Review</span>'
-    return f'<span class="ds-pill danger">{lucide_svg("shield-alert", 12, "#F43F5E")} Suspicious</span>'
+        return f'<span class="ds-pill warning">{lucide_svg("alert-triangle", 12, "#F5B94C")} Needs Review</span>'
+    return f'<span class="ds-pill danger">{lucide_svg("shield-alert", 12, "#FB7185")} Suspicious</span>'
 
 
 def render_topbar(
@@ -125,7 +125,7 @@ def render_topbar(
                 st.rerun()
             if st.button("Logout", key=f"tb_out_{active_key}", use_container_width=True):
                 st.session_state["user"] = None
-                st.session_state["authenticated"] = False
+                st.session_state["last_activity_ts"] = None
                 st.rerun()
 
     st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
@@ -172,16 +172,16 @@ def render_verdict_card(
 ) -> None:
     """Render designed verdict card with calibrated 0-100 risk ring, pill, and likelihood guidance."""
     if score <= 30:
-        verdict_label, tone, ring_col = "Likely Authentic", "success", "#10B981"
+        verdict_label, tone, ring_col = "Likely Authentic", "success", "#34D399"
     elif score <= 65:
-        verdict_label, tone, ring_col = "Needs Review", "warning", "#F59E0B"
+        verdict_label, tone, ring_col = "Needs Review", "warning", "#F5B94C"
     else:
-        verdict_label, tone, ring_col = "Likely Suspicious", "danger", "#F43F5E"
+        verdict_label, tone, ring_col = "Likely Suspicious", "danger", "#FB7185"
 
     circumference = 251.2
     dash_offset = round(circumference * (1.0 - (max(0, min(100, score)) / 100.0)), 2)
     dup_chip = (
-        f'<span class="ds-pill primary">{lucide_svg("database", 12, "#6366F1")} Duplicate Hash Match</span>'
+        f'<span class="ds-pill primary">{lucide_svg("database", 12, "#0EA5E9")} Duplicate Hash Match</span>'
         if duplicate_hit
         else ""
     )
@@ -276,7 +276,7 @@ def render_empty_state(icon_name: str, title: str, subtitle: str) -> None:
         f"""
         <div class="ds-card" style="text-align:center; padding:32px 20px;">
             <div style="width:40px; height:40px; border-radius:10px; margin:0 auto 12px auto; background:var(--surface-2); display:flex; align-items:center; justify-content:center;">
-                {lucide_svg(icon_name, 18, "#6366F1")}
+                {lucide_svg(icon_name, 18, "#0EA5E9")}
             </div>
             <div style="font-size:15px; font-weight:600; color:var(--text);">{esc(title)}</div>
             <p style="font-size:13px; color:var(--muted); max-width:440px; margin:6px auto 0 auto;">{esc(subtitle)}</p>

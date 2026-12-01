@@ -153,6 +153,10 @@ def generate_pdf_report(
     pdf.set_fill_color(239, 246, 255)
     pdf.set_font("Helvetica", "I", 8.5)
     pdf.multi_cell(0, 4.8, _safe_latin1(FORENSIC_DISCLAIMER), fill=True)
+    pdf.ln(3)
+    pdf.set_font("Helvetica", "B", 8.5)
+    pdf.set_text_color(100, 116, 139)
+    pdf.cell(0, 5, _safe_latin1("DocuShield AI - Powered by Quantum Coders"), align="C")
 
     raw_out = pdf.output()
     return bytes(raw_out)

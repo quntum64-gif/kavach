@@ -125,7 +125,7 @@ def render_report_body(
             for chk in out.consistency_checks:
                 ic_k = "check-circle-2" if chk.status == "pass" else ("alert-triangle" if chk.status == "warning" else "x-circle")
                 tone = "success" if chk.status == "pass" else ("warning" if chk.status == "warning" else "danger")
-                col_h = "#10B981" if chk.status == "pass" else ("#F59E0B" if chk.status == "warning" else "#F43F5E")
+                col_h = "#34D399" if chk.status == "pass" else ("#F5B94C" if chk.status == "warning" else "#FB7185")
                 ic = lucide_svg(ic_k, 15, col_h)
                 render_html(
                     f"<div style='display:flex; gap:10px; align-items:flex-start; padding:10px 12px; margin-bottom:8px; border-radius:10px; background:var(--surface-2); border:1px solid var(--border);'>"
@@ -139,7 +139,7 @@ def render_report_body(
                 )
             for ind in out.tampering.indicators:
                 tone = "danger" if ind.severity == "High" else "warning"
-                col_h = "#F43F5E" if ind.severity == "High" else "#F59E0B"
+                col_h = "#FB7185" if ind.severity == "High" else "#F5B94C"
                 ic = lucide_svg("alert-triangle", 15, col_h)
                 render_html(
                     f"<div style='display:flex; gap:10px; align-items:flex-start; padding:10px 12px; margin-bottom:8px; border-radius:10px; background:var(--surface-2); border:1px solid var(--border);'>"

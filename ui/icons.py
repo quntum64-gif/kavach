@@ -100,7 +100,7 @@ def doc_type_icon(doc_type: str) -> str:
     return "file-text"
 
 
-def sparkline_svg(values: List[int], color: str = "#6366F1") -> str:
+def sparkline_svg(values: List[int], color: str = "#0EA5E9") -> str:
     """Render a compact 2px trend sparkline SVG."""
     pts = values if values and len(values) >= 2 else [1, 2, 2, 3, 2, 4]
     max_v = max(pts) if max(pts) > 0 else 1
