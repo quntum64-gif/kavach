@@ -1,9 +1,8 @@
-"""DocuShield AI (KAVACH) – Thin Enterprise Streamlit Entrypoint."""
+"""DocuShield AI (KAVACH) – Enterprise Streamlit Entrypoint gated by st.session_state['user']."""
 
 from __future__ import annotations
 
 import html
-import os
 import sys
 import time
 import types
@@ -60,38 +59,26 @@ from ui.icons import lucide_svg  # noqa: E402
 from ui.theme import inject_theme_css, render_html  # noqa: E402
 
 
-def _read_secret(key: str, default: str = "") -> str:
-    """Resolve configuration strictly from st.secrets or environment variables."""
-    val = os.getenv(key, "").strip()
-    if val:
-        return val
-    try:
-        if key in st.secrets:
-            return str(st.secrets[key]).strip()
-    except Exception:
-        pass
-    return default
-
-
 def _init_session_state() -> None:
     defaults = {
+        "user": None,
         "nav_page": "Overview",
         "ui_theme": "dark",
         "analyst_id": "Arpit Patil",
-        "authenticated": False,
         "session_results": [],
         "last_analysis": None,
         "selected_report_doc_id": None,
         "selected_doc_type": "Auto-detect",
         "global_search": "",
+        "classification_cache": {},
     }
     for k, v in defaults.items():
         if k not in st.session_state:
             st.session_state[k] = v
 
 
-def _merge_records(fb_records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Combine live Firestore records with local session results without duplicates."""
+def _merge_records(fb_records: List[Dict[str, Any]], is_demo: bool = False) -> List[Dict[str, Any]]:
+    """Combine live Firestore records (or demo read-only samples) with local session results."""
     merged: List[Dict[str, Any]] = []
     seen = set()
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -99,6 +86,14 @@ def _merge_records(fb_records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         did = item.get("document_id")
         if did and did not in seen:
             seen.add(did)
+            out = item.get("output")
+            indicators_list: List[Dict[str, Any]] = []
+            if out is not None:
+                for chk in getattr(out, "consistency_checks", []):
+                    if chk.status in ("fail", "warning"):
+                        indicators_list.append({"name": chk.check_name, "severity": chk.severity})
+                for ind in getattr(out.tampering, "indicators", []):
+                    indicators_list.append({"name": ind.title, "severity": ind.severity})
             merged.append(
                 {
                     "document_id": did,
@@ -107,9 +102,43 @@ def _merge_records(fb_records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                     "risk_score": item.get("risk_score", 0),
                     "risk_level": item.get("risk_level"),
                     "verdict": item.get("verdict"),
+                    "triggered_indicators": indicators_list,
                     "upload_timestamp": item.get("upload_timestamp") or now_iso,
                 }
             )
+    if is_demo and not merged:
+        return [
+            {
+                "document_id": "DEMO-2026-001",
+                "filename": "sample_clean_invoice.pdf",
+                "document_type": "Business Invoice",
+                "risk_score": 8,
+                "verdict": "Likely Authentic",
+                "triggered_indicators": [],
+                "upload_timestamp": now_iso,
+            },
+            {
+                "document_id": "DEMO-2026-002",
+                "filename": "sample_bank_statement.pdf",
+                "document_type": "Bank Statement",
+                "risk_score": 44,
+                "verdict": "Needs Review",
+                "triggered_indicators": [{"name": "PDF CreationDate vs ModDate Discrepancy", "severity": "Medium"}],
+                "upload_timestamp": now_iso,
+            },
+            {
+                "document_id": "DEMO-2026-003",
+                "filename": "sample_tampered_upi.png",
+                "document_type": "Payment / UPI Screenshot",
+                "risk_score": 82,
+                "verdict": "Likely Suspicious",
+                "triggered_indicators": [
+                    {"name": "12-Digit UTR / RRN Validation", "severity": "High"},
+                    {"name": "Localized Compression ELA Spike", "severity": "High"},
+                ],
+                "upload_timestamp": now_iso,
+            },
+        ]
     for rec in fb_records:
         did = rec.get("document_id")
         if did and did not in seen:
@@ -123,13 +152,17 @@ def main() -> None:
     is_dark = st.session_state.get("ui_theme", "dark") == "dark"
     inject_theme_css(is_dark)
 
-    admin_user = _read_secret("ADMIN_USERNAME", "admin")
-    admin_pass = _read_secret("ADMIN_PASSWORD", "")
-    if admin_pass and not st.session_state.get("authenticated", False):
-        render_login(admin_user or "admin", admin_pass)
+    # STRICT AUTH GATE: Dashboard is unreachable without st.session_state["user"]
+    user = st.session_state.get("user")
+    if not user:
+        render_login()
         return
 
-    # Backend warm-up + graceful >3s cold-start banner
+    is_demo = bool(user.get("is_demo", False))
+    analyst_id = str(user.get("display_name") or st.session_state.get("analyst_id") or "Analyst")
+    st.session_state["analyst_id"] = analyst_id
+
+    # Backend warm-up + graceful >3s cold-start message
     warmup_slot = st.empty()
     t0 = time.monotonic()
     fb_service = get_firestore_service()
@@ -137,7 +170,7 @@ def main() -> None:
         warmup_slot.info("Waking up server & establishing Firestore connection...")
 
     fb_records: List[Dict[str, Any]] = []
-    if fb_service.is_connected:
+    if fb_service.is_connected and not is_demo:
         if not st.session_state.get("_warm_loaded"):
             with warmup_slot:
                 render_skeleton_loader()
@@ -145,7 +178,7 @@ def main() -> None:
         st.session_state["_warm_loaded"] = True
     warmup_slot.empty()
 
-    all_records = _merge_records(fb_records)
+    all_records = _merge_records(fb_records, is_demo=is_demo)
 
     with st.sidebar:
         shield_svg = lucide_svg("shield-check", size=18, color="#FFFFFF")
@@ -163,7 +196,6 @@ def main() -> None:
             """
         )
 
-        # Icon + Label inline inside a single nav button (styled cleanly via ui/theme.py)
         nav_labels = [
             "Overview",
             "Verify Document",
@@ -187,69 +219,78 @@ def main() -> None:
 
         st.divider()
 
-        # Compact Firestore sync chip
-        if fb_service.is_connected:
-            proj = html.escape(fb_service.status.project_id or "Cloud")
-            render_html(
-                f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:10px; background:var(--surface); border:1px solid var(--border); margin-bottom:10px;'>"
-                f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--success);'>{lucide_svg('database', 13, '#10B981')} Firestore</span>"
-                f"<span style='font-size:11px; color:var(--muted);'>{proj}</span></div>"
-            )
-        else:
+        if is_demo:
             render_html(
                 f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:10px; background:var(--surface); border:1px solid var(--border); margin-bottom:8px;'>"
-                f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--warning);'>{lucide_svg('database', 13, '#F59E0B')} Local Session</span>"
-                f"<span style='font-size:11px; color:var(--muted);'>Offline</span></div>"
+                f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--info);'>{lucide_svg('database', 13, '#38BDF8')} Demo Mode</span>"
+                f"<span style='font-size:11px; color:var(--muted);'>Read-only</span></div>"
             )
-            if st.button("Reconnect Firestore", key="sb_reconnect", use_container_width=True):
-                st.cache_resource.clear()
-                clear_firestore_cache()
-                st.rerun()
+            sync_fb = False
+            upload_storage = False
+        else:
+            if fb_service.is_connected:
+                proj = html.escape(fb_service.status.project_id or "Cloud")
+                render_html(
+                    f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:10px; background:var(--surface); border:1px solid var(--border); margin-bottom:10px;'>"
+                    f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--success);'>{lucide_svg('database', 13, '#10B981')} Firestore</span>"
+                    f"<span style='font-size:11px; color:var(--muted);'>{proj}</span></div>"
+                )
+            else:
+                render_html(
+                    f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:10px; background:var(--surface); border:1px solid var(--border); margin-bottom:8px;'>"
+                    f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--warning);'>{lucide_svg('database', 13, '#F59E0B')} Local Session</span>"
+                    f"<span style='font-size:11px; color:var(--muted);'>Offline</span></div>"
+                )
+                if st.button("Reconnect Firestore", key="sb_reconnect", use_container_width=True):
+                    st.cache_resource.clear()
+                    clear_firestore_cache()
+                    st.rerun()
 
-        sync_fb = st.checkbox(
-            "Sync to Firestore",
-            value=fb_service.is_connected,
-            disabled=not fb_service.is_connected,
-            key="sb_sync_fb",
-        )
-        upload_storage = st.checkbox(
-            "Archive Artifacts to Storage",
-            value=False,
-            disabled=not (fb_service.is_connected and fb_service.status.storage_enabled),
-            key="sb_upload_storage",
-        )
+            sync_fb = st.checkbox(
+                "Sync to Firestore",
+                value=fb_service.is_connected,
+                disabled=not fb_service.is_connected,
+                key="sb_sync_fb",
+            )
+            upload_storage = st.checkbox(
+                "Archive Artifacts to Storage",
+                value=False,
+                disabled=not (fb_service.is_connected and fb_service.status.storage_enabled),
+                key="sb_upload_storage",
+            )
 
         st.divider()
-        analyst_id = st.text_input(
-            "Analyst Session",
-            value=st.session_state.get("analyst_id", "Arpit Patil"),
-            key="sb_analyst_input",
-        )
-        st.session_state["analyst_id"] = analyst_id
 
         user_svg = lucide_svg("user", size=14, color="#6366F1")
+        role_lbl = "Read-only Demo" if is_demo else (user.get("email") or "Authenticated")
         render_html(
-            f"<div style='display:flex; align-items:center; gap:10px; padding:10px; border-radius:10px; background:var(--surface); border:1px solid var(--border); margin-top:6px;'>"
-            f"<div style='width:28px; height:28px; border-radius:7px; background:var(--primary-soft); display:flex; align-items:center; justify-content:center;'>{user_svg}</div>"
-            f"<div style='min-width:0;'><div style='font-size:13px; font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;'>{html.escape(analyst_id or 'Analyst')}</div>"
-            f"<div style='font-size:11px; color:var(--muted);'>Forensic Operator</div></div></div>"
+            f"<div style='display:flex; align-items:center; gap:10px; padding:10px; border-radius:10px; background:var(--surface); border:1px solid var(--border); margin-bottom:8px;'>"
+            f"<div style='width:28px; height:28px; border-radius:7px; background:var(--primary-soft); display:flex; align-items:center; justify-content:center; flex-shrink:0;'>{user_svg}</div>"
+            f"<div style='min-width:0; flex:1;'>"
+            f"<div style='font-size:13px; font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;'>{html.escape(analyst_id)}</div>"
+            f"<div style='font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;'>{html.escape(str(role_lbl))}</div></div></div>"
+        )
+        if st.button("Logout", key="sb_logout_btn", use_container_width=True):
+            st.session_state["user"] = None
+            st.rerun()
+
+        render_html(
             "<div style='font-size:11px; color:var(--muted); text-align:center; margin-top:14px; letter-spacing:0.03em;'>"
             "Powered by <span style='color:var(--text); font-weight:600;'>ARPIT AND AMUL</span></div>"
         )
 
     # Page Routing
     page = st.session_state.get("nav_page", "Overview")
-    admin_configured = bool(admin_pass)
     if page == "Overview":
-        render_overview(all_records, fb_service.is_connected, analyst_id, is_dark, admin_configured)
+        render_overview(all_records, fb_service.is_connected and not is_demo, analyst_id, is_dark, True)
     elif page == "Verify Document":
-        render_verify(all_records, fb_service, sync_fb, upload_storage, analyst_id, admin_configured)
+        render_verify(all_records, fb_service, sync_fb, upload_storage, analyst_id, True)
     elif page == "Verification History":
-        render_history(all_records, fb_service.is_connected, analyst_id, admin_configured)
+        render_history(all_records, fb_service.is_connected and not is_demo, analyst_id, True)
     elif page == "Reports":
-        render_reports(all_records, fb_service, sync_fb, upload_storage, analyst_id, admin_configured)
+        render_reports(all_records, fb_service, sync_fb, upload_storage, analyst_id, True)
     else:
-        render_settings(all_records, fb_service, analyst_id, admin_configured)
+        render_settings(all_records, fb_service, analyst_id, True)
 
 
 if __name__ == "__main__":

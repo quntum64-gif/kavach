@@ -40,13 +40,39 @@ def render_report_body(
             duplicate_hit=bool(out.cached_match),
         )
 
+    # Detected classification badge + 1-click Override bar
+    from core.config import DOCUMENT_TYPES
+
+    conf_pct = int(round(out.classification_confidence * 100))
+    c_cls_l, c_cls_m, c_cls_r = st.columns([2.2, 1.3, 0.8], vertical_alignment="center")
+    c_cls_l.markdown(
+        f"<div style='font-size:13px; color:var(--muted);'>"
+        f"Classified as <strong style='color:var(--text);'>{html.escape(out.document_type)}</strong> "
+        f"<span class='ds-pill primary' style='margin-left:6px;'>{conf_pct}% confidence</span></div>",
+        unsafe_allow_html=True,
+    )
+    override_opts = [t for t in DOCUMENT_TYPES if t != "Auto-detect"]
+    default_ov = override_opts.index(out.document_type) if out.document_type in override_opts else 0
+    picked_ov = c_cls_m.selectbox(
+        "Override Type",
+        override_opts,
+        index=default_ov,
+        key=f"{key_prefix}_ov_sel_{out.document_id}",
+        label_visibility="collapsed",
+    )
+    if c_cls_r.button("Override", key=f"{key_prefix}_ov_btn_{out.document_id}", use_container_width=True):
+        st.session_state["selected_doc_type"] = picked_ov
+        st.session_state["trigger_rescan_type"] = picked_ov
+        st.session_state["trigger_rescan"] = True
+        st.session_state["nav_page"] = "Verify Document"
+        st.rerun()
+
     if out.classification_unsure and out.suggested_type:
         c_warn, c_fix = st.columns([2.6, 1.0], vertical_alignment="center")
         c_warn.warning(
-            f"Document classification uncertainty (confidence {int(out.classification_confidence * 100)}%). "
-            f"Best signal match: **{out.suggested_type}**."
+            f"Classification confidence is moderate ({conf_pct}%). Suggested match: **{out.suggested_type}**."
         )
-        if c_fix.button(f"Switch to {out.suggested_type}", key=f"{key_prefix}_switch_type_{out.document_id}", use_container_width=True):
+        if c_fix.button(f"Use {out.suggested_type}", key=f"{key_prefix}_switch_type_{out.document_id}", use_container_width=True):
             st.session_state["selected_doc_type"] = out.suggested_type
             st.session_state["trigger_rescan_type"] = out.suggested_type
             st.session_state["trigger_rescan"] = True

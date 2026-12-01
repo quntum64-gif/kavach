@@ -33,6 +33,9 @@ from utils.hashing import compute_perceptual_dhash, compute_sha256
 from utils.image_quality import assess_image_quality
 
 
+_SHA256_TYPE_CACHE: Dict[str, str] = {}
+
+
 @dataclass
 class AnalysisOutput:
     document_id: str
@@ -90,26 +93,6 @@ def analyze_document(
         fields = fut_ocr.result()
         tampering = detect_tampering(loaded_doc, fields.ocr_tokens)
 
-    # Automatic document-type classification before extraction/validation
-    clf = detector_registry.classify(fields.raw_text, loaded_doc)
-    is_auto = not document_type or document_type.strip().lower() == "auto-detect"
-    if is_auto:
-        resolved_type = clf.predicted_type
-        classification_confidence = clf.confidence
-        classification_unsure = clf.is_unsure
-        suggested_type = clf.predicted_type
-    else:
-        resolved_type = document_type
-        suggested_type = clf.predicted_type
-        req_det = detector_registry.get(resolved_type)
-        canonical_req = req_det.document_type if req_det else resolved_type
-        req_score = clf.scores.get(canonical_req, 0.0)
-        best_score = clf.scores.get(clf.predicted_type, 0.0)
-        # Flag type mismatch when manual selection conflicts strongly with text signals
-        type_mismatch = canonical_req != clf.predicted_type and (best_score - req_score) >= 2.5
-        classification_confidence = clf.confidence if not type_mismatch else max(0.2, round(1.0 - clf.confidence, 2))
-        classification_unsure = type_mismatch
-
     # Query Firestore for SHA-256 cached duplicate, invoice duplicates, UTR reuse, and dHash clones
     cached_match: Optional[Dict[str, Any]] = None
     dup_invoices: List[Dict[str, Any]] = []
@@ -123,6 +106,39 @@ def analyze_document(
         if fields.invoice_number:
             dup_invoices = firebase_service.find_duplicate_invoices(fields.invoice_number)
         similar_hashes = find_similar_by_dhash(firebase_service, perceptual_dhash)
+
+    # Deterministic pre-extraction document-type classification + SHA-256 type cache
+    clf = detector_registry.classify(fields.raw_text, loaded_doc)
+    is_auto = not document_type or document_type.strip().lower() == "auto-detect"
+    if is_auto:
+        cached_type = _SHA256_TYPE_CACHE.get(sha256_hash) or (
+            cached_match.get("document_type") if cached_match else None
+        )
+        if cached_type and detector_registry.get(cached_type) is not None:
+            resolved_type = cached_type
+            classification_confidence = max(clf.confidence, 0.90)
+            classification_unsure = False
+        else:
+            resolved_type = clf.predicted_type
+            classification_confidence = clf.confidence
+            classification_unsure = clf.is_unsure
+        suggested_type = clf.predicted_type
+    else:
+        resolved_type = document_type
+        suggested_type = clf.predicted_type
+        req_det = detector_registry.get(resolved_type)
+        canonical_req = req_det.document_type if req_det else resolved_type
+        req_score = clf.scores.get(canonical_req, 0.0)
+        best_score = clf.scores.get(clf.predicted_type, 0.0)
+        type_mismatch = canonical_req != clf.predicted_type and (best_score - req_score) >= 2.5
+        classification_confidence = clf.confidence if not type_mismatch else max(0.2, round(1.0 - clf.confidence, 2))
+        classification_unsure = type_mismatch
+        # Remember explicit non-mismatching or manual user override for this SHA-256
+        if not type_mismatch and len(_SHA256_TYPE_CACHE) < 512:
+            _SHA256_TYPE_CACHE[sha256_hash] = resolved_type
+
+    if is_auto and len(_SHA256_TYPE_CACHE) < 512:
+        _SHA256_TYPE_CACHE[sha256_hash] = resolved_type
 
     # Route through matching pluggable detector (or fallback to standard consistency checks)
     detector = detector_registry.get(resolved_type)
@@ -196,7 +212,15 @@ def analyze_document(
     fb_msg = "Firebase persistence disabled or not configured."
     if firebase_service and persist_to_firebase:
         now_iso = datetime.now(timezone.utc).isoformat()
-        masked_info = build_masked_audit_metadata({**fields.to_safe_dict(), **detector_fields})
+        masked_info = build_masked_audit_metadata(detector_fields)
+        triggered_indicators = [
+            {"name": c.check_name, "severity": c.severity}
+            for c in checks
+            if c.status in ("fail", "warning")
+        ] + [
+            {"name": ind.title, "severity": ind.severity}
+            for ind in tampering.indicators
+        ]
         doc_record = {
             "document_id": document_id,
             "filename": validation.sanitized_filename,
@@ -205,9 +229,10 @@ def analyze_document(
             "size_bytes": validation.size_bytes,
             "sha256_hash": sha256_hash,
             "perceptual_dhash": perceptual_dhash,
-            "utr_number": detector_fields.get("utr_number") or utr_candidate,
+            "utr_number": detector_fields.get("12-Digit UTR / RRN") or utr_candidate,
             "upload_timestamp": now_iso,
             "extracted_info": masked_info,
+            "triggered_indicators": triggered_indicators,
             "risk_score": risk.score,
             "risk_level": risk.level,
             "verdict": risk.verdict,

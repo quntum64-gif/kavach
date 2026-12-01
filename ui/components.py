@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html as html_lib
+from datetime import datetime, timezone
 from typing import Any, Dict, List
 
 import streamlit as st
@@ -14,6 +15,26 @@ from ui.theme import render_html
 
 def esc(text: Any) -> str:
     return html_lib.escape(str(text or ""))
+
+
+def format_relative_time(ts: Any) -> str:
+    """Format an ISO timestamp or datetime into concise relative age (e.g. '5m ago')."""
+    if not ts:
+        return "Just now"
+    try:
+        dt = ts if isinstance(ts, datetime) else datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        secs = max(0, int((datetime.now(timezone.utc) - dt).total_seconds()))
+        if secs < 60:
+            return "Just now"
+        if secs < 3600:
+            return f"{secs // 60}m ago"
+        if secs < 86400:
+            return f"{secs // 3600}h ago"
+        return f"{secs // 86400}d ago"
+    except Exception:
+        return str(ts)[:16]
 
 
 def render_verdict_pill(score: int) -> str:
@@ -87,18 +108,25 @@ def render_topbar(
                         st.rerun()
 
     with col_avatar:
-        short_name = (analyst_id.strip() or "Analyst").split()[0][:12]
+        user_obj = st.session_state.get("user") or {}
+        disp = user_obj.get("display_name") or analyst_id.strip() or "Analyst"
+        short_name = str(disp).split()[0][:12]
         with st.popover(f"👤 {short_name}", use_container_width=True):
-            st.markdown(f"**{analyst_id.strip() or 'Forensic Analyst'}**")
-            st.caption("Firestore Sync: Connected" if fb_connected else "Firestore Sync: Local Session")
+            st.markdown(f"**{disp}**")
+            if user_obj.get("email"):
+                st.caption(str(user_obj["email"]))
+            if user_obj.get("is_demo"):
+                st.caption("Mode: Demo User (Read-only)")
+            else:
+                st.caption("Firestore: Connected" if fb_connected else "Firestore: Local Session")
             st.divider()
             if st.button("Workspace Settings", key=f"tb_set_{active_key}", use_container_width=True):
                 st.session_state["nav_page"] = "Settings"
                 st.rerun()
-            if admin_configured and st.session_state.get("authenticated", False):
-                if st.button("Sign Out", key=f"tb_out_{active_key}", use_container_width=True):
-                    st.session_state["authenticated"] = False
-                    st.rerun()
+            if st.button("Logout", key=f"tb_out_{active_key}", use_container_width=True):
+                st.session_state["user"] = None
+                st.session_state["authenticated"] = False
+                st.rerun()
 
     st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
 

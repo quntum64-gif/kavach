@@ -51,9 +51,9 @@ def _load_image(validation: ValidationResult, file_bytes: bytes) -> LoadedDocume
         with Image.open(io.BytesIO(file_bytes)) as img:
             img = ImageOps.exif_transpose(img)
             rgb = img.convert("RGB")
-            # Cap oversized smartphone scans to 1500px max side for fast CV & OCR without accuracy loss
-            if max(rgb.size) > 1500:
-                rgb.thumbnail((1500, 1500), Image.Resampling.LANCZOS)
+            # Cap oversized camera/phone scans to 2000px max side for crisp ELA & fast memory handling
+            if max(rgb.size) > 2000:
+                rgb.thumbnail((2000, 2000), Image.Resampling.LANCZOS)
             arr = np.array(rgb, dtype=np.uint8)
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise DocumentLoadError(f"Malformed or corrupted image file: {exc}") from exc

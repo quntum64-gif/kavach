@@ -73,14 +73,18 @@ def inject_theme_css(is_dark: bool) -> None:
             {tokens}
         }}
 
-        /* Global Base Typography & 8px Grid */
+        /* Global Base Typography & 8px Spacing Grid */
         html, body, .stApp, [data-testid="stAppViewContainer"], .main {{
             background-color: var(--bg) !important;
             color: var(--text) !important;
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
             font-size: 14px;
             line-height: 1.5;
+            overflow-x: hidden !important;
             -webkit-font-smoothing: antialiased;
+        }}
+        .stMarkdown p, .stMarkdown span, .stMarkdown li, label, h1, h2, h3, h4 {{
+            color: var(--text);
         }}
 
         /* Hide Streamlit chrome cleanly */
@@ -219,7 +223,7 @@ def inject_theme_css(is_dark: bool) -> None:
         }}
 
         /* ==============================================================
-           CARDS, KPIs, PILLS & CONTAINERS
+           CARDS, KPIs, PILLS & CONTAINERS (zero clipped heights)
            ============================================================== */
         .ds-card,
         [data-testid="stVerticalBlockBorderWrapper"] {{
@@ -227,8 +231,18 @@ def inject_theme_css(is_dark: bool) -> None:
             border: 1px solid var(--border) !important;
             border-radius: 14px !important;
             box-shadow: var(--shadow-card) !important;
+            height: auto !important;
+            min-height: 0 !important;
+            overflow: visible !important;
             transition: transform 180ms ease, box-shadow 180ms ease !important;
             animation: dsFadeUp 220ms ease-out both;
+        }}
+        [data-testid="stVerticalBlockBorderWrapper"] {{
+            padding: 20px 24px !important;
+        }}
+        [data-testid="stVerticalBlockBorderWrapper"] > div {{
+            height: auto !important;
+            overflow: visible !important;
         }}
         .ds-card {{
             padding: 20px 24px;
@@ -243,7 +257,8 @@ def inject_theme_css(is_dark: bool) -> None:
             border-radius: 14px;
             padding: 20px;
             min-height: 136px;
-            height: 100%;
+            height: auto;
+            overflow: visible;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
@@ -397,13 +412,25 @@ def inject_theme_css(is_dark: bool) -> None:
         html body [data-testid="stTextInput"] input:focus {{
             border-color: var(--primary) !important;
         }}
-        html body [data-baseweb="select"] > div {{
-            background-color: var(--surface) !important;
+        /* Unified Dropdown Select Boxes (NO detached arrow box) */
+        html body div[data-baseweb="select"] > div {{
+            background-color: var(--surface-2) !important;
             border: 1px solid var(--border) !important;
             border-radius: 10px !important;
+            min-height: 40px !important;
+            height: 40px !important;
             color: var(--text) !important;
+            box-shadow: none !important;
         }}
-        html body [data-baseweb="select"] *,
+        html body div[data-baseweb="select"] > div > div,
+        html body div[data-baseweb="select"] span,
+        html body div[data-baseweb="select"] input,
+        html body div[data-baseweb="select"] svg {{
+            background-color: transparent !important;
+            border: none !important;
+            color: var(--text) !important;
+            fill: var(--muted) !important;
+        }}
         html body [data-baseweb="popover"],
         html body [data-baseweb="menu"],
         html body li[data-baseweb="menu-item"] {{
@@ -467,10 +494,26 @@ def inject_theme_css(is_dark: bool) -> None:
         section[data-testid="stSidebar"] button[data-testid="stWidgetLabelHelp"] {{
             display: none !important;
         }}
+        @media (max-width: 1024px) {{
+            .main .block-container,
+            div[data-testid="stMainBlockContainer"] {{
+                padding: 1.25rem 1rem !important;
+            }}
+            [data-testid="stVerticalBlockBorderWrapper"] {{
+                padding: 16px !important;
+            }}
+        }}
         @media (max-width: 768px) {{
             .main .block-container,
             div[data-testid="stMainBlockContainer"] {{
-                padding: 1rem 12px !important;
+                padding: 0.75rem 12px !important;
+            }}
+            [data-testid="stHorizontalBlock"] {{
+                flex-wrap: wrap !important;
+            }}
+            .ds-kpi {{
+                min-height: 118px;
+                padding: 16px;
             }}
         }}
         </style>
