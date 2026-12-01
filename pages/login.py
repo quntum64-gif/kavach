@@ -38,6 +38,7 @@ def render_login(admin_user: str, admin_pass: str) -> None:
                 </div>
                 <div style="margin-top:24px; padding-top:14px; border-top:1px solid var(--border); font-size:12px; color:var(--muted);">
                     {SHORT_DISCLAIMER}
+                    <div style="margin-top:10px; font-size:11px; letter-spacing:0.03em;">Powered by <span style="color:var(--text); font-weight:600;">ARPIT AND AMUL</span></div>
                 </div>
             </div>
             """

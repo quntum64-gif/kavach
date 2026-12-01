@@ -233,6 +233,8 @@ def main() -> None:
             f"<div style='width:28px; height:28px; border-radius:7px; background:var(--primary-soft); display:flex; align-items:center; justify-content:center;'>{user_svg}</div>"
             f"<div style='min-width:0;'><div style='font-size:13px; font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;'>{html.escape(analyst_id or 'Analyst')}</div>"
             f"<div style='font-size:11px; color:var(--muted);'>Forensic Operator</div></div></div>"
+            "<div style='font-size:11px; color:var(--muted); text-align:center; margin-top:14px; letter-spacing:0.03em;'>"
+            "Powered by <span style='color:var(--text); font-weight:600;'>ARPIT AND AMUL</span></div>"
         )
 
     # Page Routing
