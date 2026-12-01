@@ -21,7 +21,7 @@
     :root {
       --bg-0: #050A14;
       --bg-1: #0B1B2E;
-      --surface: rgba(13, 25, 43, 0.78);
+      --surface: rgba(13, 25, 43, 0.72);
       --border: rgba(148, 197, 255, 0.16);
       --text: #EAF2FF;
       --muted: #8FA3BF;
@@ -42,9 +42,9 @@
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       color: var(--text);
       background:
-        radial-gradient(circle at 50% 45%, rgba(14, 165, 233, 0.22) 0%, rgba(11, 27, 46, 0) 55%),
-        radial-gradient(ellipse at center, transparent 45%, rgba(3, 7, 15, 0.78) 100%),
-        linear-gradient(145deg, var(--bg-0) 0%, var(--bg-1) 100%);
+        radial-gradient(circle at 28% 50%, rgba(34, 211, 238, 0.22) 0%, rgba(14, 165, 233, 0.08) 28%, rgba(5, 10, 20, 0) 60%),
+        radial-gradient(ellipse at center, transparent 48%, rgba(3, 7, 15, 0.72) 100%),
+        linear-gradient(135deg, var(--bg-0) 0%, var(--bg-1) 100%);
       -webkit-font-smoothing: antialiased;
     }
 
@@ -64,30 +64,54 @@
       pointer-events: none;
     }
 
-    /* CSS Fallback Shield (visible before WebGL init & on mobile/no-WebGL) */
+    /* Left-side CSS Animated Vault Shield Fallback (before WebGL & mobile) */
     #css-fallback {
       position: fixed;
-      inset: 0;
+      top: 0;
+      left: 0;
+      width: 56vw;
+      height: 100vh;
       display: flex;
       align-items: center;
       justify-content: center;
       z-index: 1;
       pointer-events: none;
-      opacity: 0.38;
       transition: opacity 400ms ease;
     }
-    .fallback-shield {
+    .fallback-vault {
       position: relative;
       width: 240px;
-      height: 270px;
-      border-radius: 36px;
-      background: rgba(13, 25, 43, 0.45);
-      border: 1px solid rgba(34, 211, 238, 0.28);
+      height: 240px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .fallback-ring-1, .fallback-ring-2 {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 1.5px dashed rgba(34, 211, 238, 0.35);
+      animation: dsAtomSpin 16s linear infinite;
+    }
+    .fallback-ring-2 {
+      inset: 24px;
+      border-style: solid;
+      border-color: rgba(52, 211, 153, 0.32) transparent rgba(14, 165, 233, 0.45) transparent;
+      animation: dsAtomSpin 10s linear infinite reverse;
+    }
+    .fallback-core {
+      position: relative;
+      width: 128px;
+      height: 146px;
+      border-radius: 24px;
+      background: rgba(13, 25, 43, 0.76);
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      box-shadow: 0 20px 50px rgba(14, 165, 233, 0.25);
       display: flex;
       align-items: center;
       justify-content: center;
       overflow: hidden;
-      animation: dsFloat 4.2s ease-in-out infinite;
+      animation: dsFloat 4s ease-in-out infinite;
     }
     .fallback-beam {
       position: absolute;
@@ -95,24 +119,40 @@
       right: 0;
       height: 2px;
       background: linear-gradient(90deg, transparent, var(--primary-2), transparent);
-      animation: dsScanY 2.5s ease-in-out infinite;
+      animation: dsScanY 2.2s ease-in-out infinite;
     }
 
-    /* Corner Scene Chrome */
-    .corner-top-left {
-      position: fixed;
-      top: 22px;
-      left: 26px;
-      z-index: 4;
+    /* Split-Screen Layout: Unobstructed 3D Animation LEFT (55%) | Clean Glass Login Card RIGHT (45%) */
+    .split-layout {
+      position: relative;
+      z-index: 10;
+      min-height: 100vh;
+      width: 100%;
+      max-width: 1400px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1.22fr 1fr;
+      align-items: center;
+      padding: 24px 40px;
+      gap: 32px;
+    }
+
+    .scene-stage {
+      height: calc(100vh - 48px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
       pointer-events: none;
+      padding: 8px 0;
     }
     .scene-pill {
       display: inline-flex;
       align-items: center;
       gap: 8px;
+      width: fit-content;
       padding: 6px 14px;
       border-radius: 999px;
-      background: rgba(13, 25, 43, 0.74);
+      background: rgba(13, 25, 43, 0.72);
       border: 1px solid var(--border);
       font-size: 12px;
       font-weight: 600;
@@ -125,58 +165,69 @@
       border-radius: 50%;
       background: var(--accent);
     }
-    .corner-bottom-left {
-      position: fixed;
-      bottom: 20px;
-      left: 26px;
-      z-index: 4;
+    .scene-bottom {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .scene-headline {
+      font-size: 26px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      line-height: 1.25;
+      max-width: 440px;
+    }
+    .scene-headline span {
+      background: linear-gradient(90deg, var(--primary-2), var(--accent));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .scene-caption {
+      font-size: 13px;
+      color: var(--muted);
+      max-width: 420px;
+      line-height: 1.5;
+    }
+    .scene-qc {
       display: inline-flex;
       align-items: center;
       gap: 8px;
+      margin-top: 6px;
       font-size: 12px;
       color: var(--muted);
-      opacity: 0.88;
-      pointer-events: none;
     }
 
-    /* CENTERED Login Container */
-    .center-stage {
-      position: relative;
-      z-index: 10;
-      min-height: 100vh;
-      width: 100%;
+    /* Right Auth Card Centered in Column */
+    .card-stage {
       display: flex;
-      align-items: center;
       justify-content: center;
-      padding: 24px 16px;
-      perspective: 1200px;
+      align-items: center;
+      width: 100%;
     }
 
     .auth-card-shell {
       position: relative;
       width: 100%;
-      max-width: 430px;
+      max-width: 420px;
       border-radius: 20px;
       padding: 1px;
       background: conic-gradient(
         from var(--border-angle),
-        rgba(14, 165, 233, 0.60) 0deg,
+        rgba(14, 165, 233, 0.65) 0deg,
         rgba(34, 211, 238, 0.28) 90deg,
-        rgba(52, 211, 153, 0.48) 180deg,
+        rgba(52, 211, 153, 0.50) 180deg,
         rgba(148, 197, 255, 0.14) 270deg,
-        rgba(14, 165, 233, 0.60) 360deg
+        rgba(14, 165, 233, 0.65) 360deg
       );
       animation: dsBorderSpin 9s linear infinite, dsCardEntry 620ms cubic-bezier(.2, .8, .2, 1) forwards;
       box-shadow:
         0 28px 70px -12px rgba(0, 0, 0, 0.72),
         0 4px 20px rgba(14, 165, 233, 0.16);
     }
-    .auth-card-shell.flipping {
-      animation: dsCardFlipY 360ms cubic-bezier(.4, 0, .2, 1);
-    }
-    .auth-card-shell.shake {
-      animation: dsCardShake 400ms cubic-bezier(.36, .07, .19, .97);
-    }
+    .auth-card-shell.flipping { animation: dsCardFlipY 360ms cubic-bezier(.4, 0, .2, 1); }
+    .auth-card-shell.shake { animation: dsCardShake 400ms cubic-bezier(.36, .07, .19, .97); }
 
     .auth-card {
       position: relative;
@@ -185,7 +236,7 @@
       background: var(--surface);
       backdrop-filter: blur(20px);
       -webkit-backdrop-filter: blur(20px);
-      padding: 28px 28px 22px 28px;
+      padding: 26px 26px 20px 26px;
     }
 
     .card-specular {
@@ -200,16 +251,13 @@
       );
       z-index: 0;
     }
-    .card-content {
-      position: relative;
-      z-index: 2;
-    }
+    .card-content { position: relative; z-index: 2; }
 
     .brand-row {
       display: flex;
       align-items: center;
       gap: 12px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
     .brand-badge {
       width: 38px;
@@ -225,7 +273,7 @@
     .brand-name { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; color: var(--text); }
     .brand-tag { font-size: 12px; color: var(--muted); }
 
-    /* Segmented Auth Switcher with Sliding Indicator */
+    /* Segmented Auth Switcher */
     .seg-wrap {
       position: relative;
       display: grid;
@@ -234,7 +282,7 @@
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 4px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
     .seg-indicator {
       position: absolute;
@@ -248,9 +296,7 @@
       transition: transform 220ms cubic-bezier(.2, .8, .2, 1);
       pointer-events: none;
     }
-    .seg-wrap[data-mode="signup"] .seg-indicator {
-      transform: translateX(100%);
-    }
+    .seg-wrap[data-mode="signup"] .seg-indicator { transform: translateX(100%); }
     .seg-btn {
       position: relative;
       z-index: 2;
@@ -267,13 +313,10 @@
     .seg-btn.active { color: var(--text); }
 
     .card-heading { font-size: 20px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
-    .card-sub { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
+    .card-sub { font-size: 13px; color: var(--muted); margin-bottom: 14px; }
 
-    /* 48px Floating-Label Inputs */
-    .field-group {
-      position: relative;
-      margin-bottom: 14px;
-    }
+    /* 48px Dark Glass Floating-Label Inputs (NEVER white autofill!) */
+    .field-group { position: relative; margin-bottom: 12px; }
     .field-icon {
       position: absolute;
       left: 14px;
@@ -288,17 +331,26 @@
       padding: 18px 42px 6px 40px;
       border-radius: 12px;
       border: 1px solid var(--border);
-      background: rgba(5, 10, 20, 0.78);
-      color: var(--text);
+      background-color: #081222 !important;
+      color: #EAF2FF !important;
+      caret-color: #22D3EE;
       font-family: inherit;
       font-size: 14px;
       outline: none;
-      transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
+      transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+    }
+    .field-input:-webkit-autofill,
+    .field-input:-webkit-autofill:hover,
+    .field-input:-webkit-autofill:focus {
+      -webkit-box-shadow: 0 0 0 60px #081222 inset !important;
+      -webkit-text-fill-color: #EAF2FF !important;
+      border-color: rgba(34, 211, 238, 0.35) !important;
+      transition: background-color 5000s ease-in-out 0s;
     }
     .field-input:focus {
       border-color: var(--primary-2);
       box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.22);
-      background: rgba(5, 10, 20, 0.94);
+      background-color: #050D1A !important;
     }
     .field-input:focus ~ .field-icon { color: var(--primary-2); }
 
@@ -339,45 +391,27 @@
     }
     .eye-toggle:hover { color: var(--text); background: rgba(148, 197, 255, 0.10); }
 
-    .field-err {
-      font-size: 11px;
-      color: var(--danger);
-      margin-top: 4px;
-      min-height: 14px;
-    }
+    .field-err { font-size: 11px; color: var(--danger); margin-top: 3px; min-height: 13px; }
 
-    /* Strength Meter */
     .strength-bar-bg {
       height: 4px;
       border-radius: 99px;
       background: rgba(148, 197, 255, 0.12);
       overflow: hidden;
-      margin-top: 6px;
+      margin-top: 5px;
     }
-    .strength-bar-fill {
-      height: 100%;
-      width: 0%;
-      border-radius: 99px;
-      transition: width 220ms ease, background 220ms ease;
-    }
+    .strength-bar-fill { height: 100%; width: 0%; border-radius: 99px; transition: width 220ms ease, background 220ms ease; }
     .strength-label { font-size: 11px; color: var(--muted); margin-top: 3px; }
 
-    /* Auxiliary Row */
     .aux-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin: 4px 0 16px 0;
+      margin: 2px 0 14px 0;
       font-size: 12px;
       color: var(--muted);
     }
-    .rem-label {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      cursor: pointer;
-      user-select: none;
-    }
+    .rem-label { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; user-select: none; }
     .rem-label input { accent-color: var(--primary); width: 14px; height: 14px; cursor: pointer; }
     .link-btn {
       border: none;
@@ -440,7 +474,6 @@
       animation: dsSpin 650ms linear infinite;
     }
 
-    /* Alert Banners */
     .alert-box {
       padding: 10px 12px;
       border-radius: 10px;
@@ -452,24 +485,18 @@
     .alert-box.show { display: block; }
     .alert-box.error { background: rgba(251, 113, 133, 0.14); border: 1px solid rgba(251, 113, 133, 0.35); color: #FECDD3; }
     .alert-box.info { background: rgba(14, 165, 233, 0.14); border: 1px solid rgba(14, 165, 233, 0.32); color: #BAE6FD; }
-    .alert-box.neutral { background: rgba(148, 197, 255, 0.08); border: 1px solid var(--border); color: var(--muted); }
 
     .divider {
       display: flex;
       align-items: center;
       gap: 10px;
-      margin: 14px 0;
+      margin: 12px 0;
       font-size: 11px;
       color: var(--muted);
       text-transform: uppercase;
       letter-spacing: 0.06em;
     }
-    .divider::before, .divider::after {
-      content: "";
-      flex: 1;
-      height: 1px;
-      background: var(--border);
-    }
+    .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 
     .sec-btn {
       width: 100%;
@@ -491,23 +518,11 @@
     }
     .sec-btn:hover { border-color: rgba(34, 211, 238, 0.45); background: rgba(14, 165, 233, 0.10); }
 
-    /* Quantum Coders Footer */
-    .qc-footer {
-      margin-top: 14px;
-      padding-top: 12px;
-      border-top: 1px solid var(--border);
-      text-align: center;
-    }
-    .qc-brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 11px;
-      color: var(--muted);
-    }
+    .qc-footer { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); text-align: center; }
+    .qc-brand { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
     .qc-brand strong { color: var(--brand-gold); font-weight: 600; }
     .atom-svg { animation: dsAtomSpin 12s linear infinite; transform-origin: center; }
-    .privacy-note { font-size: 11px; color: var(--muted); opacity: 0.78; margin-top: 5px; line-height: 1.35; }
+    .privacy-note { font-size: 11px; color: var(--muted); opacity: 0.78; margin-top: 4px; }
 
     .hidden { display: none !important; }
 
@@ -531,13 +546,19 @@
     @keyframes dsFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
     @keyframes dsScanY { 0%, 100% { top: 12%; } 50% { top: 86%; } }
 
+    @media (max-width: 1024px) {
+      .split-layout { padding: 18px 24px; grid-template-columns: 1.05fr 1fr; gap: 20px; }
+      .scene-headline { font-size: 22px; }
+    }
     @media (max-width: 768px) {
-      .corner-top-left, .corner-bottom-left { display: none; }
+      .split-layout { grid-template-columns: 1fr; padding: 16px; }
+      .scene-stage { display: none; }
+      #css-fallback { width: 100vw; opacity: 0.30; }
       #gl-canvas { display: none; }
       .auth-card { padding: 22px 20px 18px 20px; }
     }
     @media (prefers-reduced-motion: reduce) {
-      .auth-card-shell, .fallback-shield, .fallback-beam, .atom-svg {
+      .auth-card-shell, .fallback-core, .fallback-ring-1, .fallback-ring-2, .fallback-beam, .atom-svg {
         animation: none !important;
       }
     }
@@ -545,150 +566,161 @@
 </head>
 <body>
   <div id="css-fallback" aria-hidden="true">
-    <div class="fallback-shield">
-      <div class="fallback-beam"></div>
-      <svg width="88" height="88" viewBox="0 0 24 24" fill="none" stroke="#22D3EE" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="rgba(14,165,233,0.12)" />
-        <path d="m9 12 2 2 4-4" stroke="#34D399" stroke-width="2" />
-      </svg>
+    <div class="fallback-vault">
+      <div class="fallback-ring-1"></div>
+      <div class="fallback-ring-2"></div>
+      <div class="fallback-core">
+        <div class="fallback-beam"></div>
+        <svg width="74" height="74" viewBox="0 0 24 24" fill="none" stroke="#22D3EE" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="rgba(14,165,233,0.14)" />
+          <path d="m9 12 2 2 4-4" stroke="#34D399" stroke-width="2" />
+        </svg>
+      </div>
     </div>
   </div>
 
   <canvas id="gl-canvas" aria-hidden="true"></canvas>
 
-  <div class="corner-top-left" aria-hidden="true">
-    <div class="scene-pill">
-      <span class="scene-pill-dot"></span>
-      DocuShield AI &middot; Enterprise Forensics
-    </div>
-  </div>
+  <main class="split-layout">
+    <!-- Left 55% Unobstructed 3D Holographic Vault Showcase -->
+    <section class="scene-stage" aria-hidden="true">
+      <div class="scene-pill">
+        <span class="scene-pill-dot"></span>
+        DocuShield AI &middot; Enterprise Forensics Engine
+      </div>
 
-  <div class="corner-bottom-left" aria-hidden="true">
-    <svg class="atom-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F5C451" stroke-width="1.8">
-      <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(30 12 12)" />
-      <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(150 12 12)" />
-      <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(90 12 12)" />
-      <circle cx="12" cy="12" r="2" fill="#F5C451" />
-    </svg>
-    <span>Powered by Quantum Coders</span>
-  </div>
+      <div class="scene-bottom">
+        <h2 class="scene-headline">Defend Against <span>Document Tampering</span> in Real Time</h2>
+        <p class="scene-caption">
+          Multi-layer pixel ELA, copy-move forensics, Verhoeff &amp; GSTIN checksums, and PII-masked Cloud Firestore audits.
+        </p>
+        <div class="scene-qc">
+          <svg class="atom-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F5C451" stroke-width="1.8">
+            <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(30 12 12)" />
+            <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(150 12 12)" />
+            <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(90 12 12)" />
+            <circle cx="12" cy="12" r="2" fill="#F5C451" />
+          </svg>
+          <span>Powered by Quantum Coders</span>
+        </div>
+      </div>
+    </section>
 
-  <!-- Centered Login Card -->
-  <main class="center-stage">
-    <div id="card-shell" class="auth-card-shell">
-      <div id="card-body" class="auth-card">
-        <div class="card-specular" id="card-specular"></div>
-        <div class="card-content">
-          <div class="brand-row">
-            <div class="brand-badge">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                <path d="m9 12 2 2 4-4" />
-              </svg>
-            </div>
-            <div>
-              <div class="brand-name">DocuShield AI</div>
-              <div class="brand-tag">Detect. Verify. Protect.</div>
-            </div>
-          </div>
-
-          <div id="seg-wrap" class="seg-wrap" data-mode="signin">
-            <div class="seg-indicator"></div>
-            <button type="button" id="tab-signin" class="seg-btn active" aria-label="Switch to Sign in">Sign in</button>
-            <button type="button" id="tab-signup" class="seg-btn" aria-label="Switch to Create account">Create account</button>
-          </div>
-
-          <div id="heading-title" class="card-heading">Welcome back</div>
-          <div id="heading-sub" class="card-sub">Sign in to inspect documents and forensic logs.</div>
-
-          <div id="neutral-notice" class="alert-box neutral">
-            Sign-in is being set up. Please contact the administrator.
-          </div>
-          <div id="auth-alert" class="alert-box" role="alert" aria-live="polite"></div>
-
-          <form id="auth-form" novalidate>
-            <div id="name-wrap" class="field-group hidden">
-              <input id="inp-name" class="field-input" type="text" placeholder=" " autocomplete="name" aria-label="Full name" />
-              <label class="field-label" for="inp-name">Full name</label>
-              <svg class="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
-              </svg>
-              <div id="err-name" class="field-err"></div>
-            </div>
-
-            <div class="field-group">
-              <input id="inp-email" class="field-input" type="email" placeholder=" " autocomplete="email" aria-label="Email address" />
-              <label class="field-label" for="inp-email">Email address</label>
-              <svg class="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect width="20" height="16" x="2" y="4" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-              </svg>
-              <div id="err-email" class="field-err"></div>
-            </div>
-
-            <div id="pass-wrap" class="field-group">
-              <input id="inp-pass" class="field-input" type="password" placeholder=" " autocomplete="current-password" aria-label="Password" />
-              <label class="field-label" for="inp-pass">Password</label>
-              <svg class="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect width="18" height="11" x="3" y="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />
-              </svg>
-              <button type="button" id="btn-eye" class="eye-toggle" aria-label="Toggle password visibility">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" />
+    <!-- Right 45% Floating Glass Login Card -->
+    <section class="card-stage">
+      <div id="card-shell" class="auth-card-shell">
+        <div id="card-body" class="auth-card">
+          <div class="card-specular" id="card-specular"></div>
+          <div class="card-content">
+            <div class="brand-row">
+              <div class="brand-badge">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  <path d="m9 12 2 2 4-4" />
                 </svg>
-              </button>
-              <div id="strength-wrap" class="hidden">
-                <div class="strength-bar-bg"><div id="strength-fill" class="strength-bar-fill"></div></div>
-                <div id="strength-text" class="strength-label">Minimum 8 characters</div>
               </div>
-              <div id="err-pass" class="field-err"></div>
+              <div>
+                <div class="brand-name">DocuShield AI</div>
+                <div class="brand-tag">Detect. Verify. Protect.</div>
+              </div>
             </div>
 
-            <div id="aux-row" class="aux-row">
-              <label class="rem-label">
-                <input type="checkbox" id="chk-rem" aria-label="Remember my email" /> Remember me
-              </label>
-              <button type="button" id="btn-forgot" class="link-btn">Forgot password?</button>
+            <div id="seg-wrap" class="seg-wrap" data-mode="signin">
+              <div class="seg-indicator"></div>
+              <button type="button" id="tab-signin" class="seg-btn active" aria-label="Switch to Sign in">Sign in</button>
+              <button type="button" id="tab-signup" class="seg-btn" aria-label="Switch to Create account">Create account</button>
             </div>
 
-            <div id="reset-back-row" class="aux-row hidden">
-              <span></span>
-              <button type="button" id="btn-back-signin" class="link-btn">Back to sign in</button>
-            </div>
+            <div id="heading-title" class="card-heading">Welcome back</div>
+            <div id="heading-sub" class="card-sub">Sign in to inspect documents and forensic logs.</div>
 
-            <button id="cta-btn" class="cta-btn" type="submit" aria-label="Submit authentication form">
-              <span id="cta-label">Sign in</span>
+            <!-- Single Unified Feedback Alert -->
+            <div id="auth-alert" class="alert-box" role="alert" aria-live="polite"></div>
+
+            <form id="auth-form" novalidate>
+              <div id="name-wrap" class="field-group hidden">
+                <input id="inp-name" class="field-input" type="text" placeholder=" " autocomplete="name" aria-label="Full name" />
+                <label class="field-label" for="inp-name">Full name</label>
+                <svg class="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
+                </svg>
+                <div id="err-name" class="field-err"></div>
+              </div>
+
+              <div class="field-group">
+                <input id="inp-email" class="field-input" type="email" placeholder=" " autocomplete="email" aria-label="Email address" />
+                <label class="field-label" for="inp-email">Email address</label>
+                <svg class="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect width="20" height="16" x="2" y="4" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                </svg>
+                <div id="err-email" class="field-err"></div>
+              </div>
+
+              <div id="pass-wrap" class="field-group">
+                <input id="inp-pass" class="field-input" type="password" placeholder=" " autocomplete="current-password" aria-label="Password" />
+                <label class="field-label" for="inp-pass">Password</label>
+                <svg class="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect width="18" height="11" x="3" y="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+                <button type="button" id="btn-eye" class="eye-toggle" aria-label="Toggle password visibility">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" />
+                  </svg>
+                </button>
+                <div id="strength-wrap" class="hidden">
+                  <div class="strength-bar-bg"><div id="strength-fill" class="strength-bar-fill"></div></div>
+                  <div id="strength-text" class="strength-label">Minimum 8 characters</div>
+                </div>
+                <div id="err-pass" class="field-err"></div>
+              </div>
+
+              <div id="aux-row" class="aux-row">
+                <label class="rem-label">
+                  <input type="checkbox" id="chk-rem" aria-label="Remember my email" /> Remember me
+                </label>
+                <button type="button" id="btn-forgot" class="link-btn">Forgot password?</button>
+              </div>
+
+              <div id="reset-back-row" class="aux-row hidden">
+                <span></span>
+                <button type="button" id="btn-back-signin" class="link-btn">Back to sign in</button>
+              </div>
+
+              <button id="cta-btn" class="cta-btn" type="submit" aria-label="Submit authentication form">
+                <span id="cta-label">Sign in</span>
+              </button>
+            </form>
+
+            <div id="alt-divider" class="divider hidden">or</div>
+            <button id="btn-google" type="button" class="sec-btn hidden" aria-label="Continue with Google">
+              <svg width="15" height="15" viewBox="0 0 24 24"><path fill="#EAF2FF" d="M21.35 11.1H12v3.2h5.35c-.25 1.4-1.5 4.1-5.35 4.1-3.2 0-5.85-2.65-5.85-5.9S8.8 6.6 12 6.6c1.85 0 3.05.75 3.75 1.45l2.55-2.45C16.65 4.05 14.5 3 12 3 7.05 3 3 7.05 3 12s4.05 9 9 9c5.2 0 8.65-3.65 8.65-8.8 0-.6-.05-1.05-.1-1.1z"/></svg>
+              Continue with Google
             </button>
-          </form>
+            <button id="btn-demo" type="button" class="sec-btn hidden" aria-label="Continue as demo user">
+              Continue as demo user (read-only)
+            </button>
 
-          <div id="alt-divider" class="divider hidden">or</div>
-          <button id="btn-google" type="button" class="sec-btn hidden" aria-label="Continue with Google">
-            <svg width="15" height="15" viewBox="0 0 24 24"><path fill="#EAF2FF" d="M21.35 11.1H12v3.2h5.35c-.25 1.4-1.5 4.1-5.35 4.1-3.2 0-5.85-2.65-5.85-5.9S8.8 6.6 12 6.6c1.85 0 3.05.75 3.75 1.45l2.55-2.45C16.65 4.05 14.5 3 12 3 7.05 3 3 7.05 3 12s4.05 9 9 9c5.2 0 8.65-3.65 8.65-8.8 0-.6-.05-1.05-.1-1.1z"/></svg>
-            Continue with Google
-          </button>
-          <button id="btn-demo" type="button" class="sec-btn hidden" aria-label="Continue as demo user">
-            Continue as demo user (read-only)
-          </button>
-
-          <div class="qc-footer">
-            <div class="qc-brand">
-              <svg class="atom-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#F5C451" stroke-width="1.8">
-                <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(30 12 12)" />
-                <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(150 12 12)" />
-                <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(90 12 12)" />
-                <circle cx="12" cy="12" r="2" fill="#F5C451" />
-              </svg>
-              <span>Powered by <strong>Quantum Coders</strong></span>
+            <div class="qc-footer">
+              <div class="qc-brand">
+                <svg class="atom-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#F5C451" stroke-width="1.8">
+                  <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(30 12 12)" />
+                  <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(150 12 12)" />
+                  <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(90 12 12)" />
+                  <circle cx="12" cy="12" r="2" fill="#F5C451" />
+                </svg>
+                <span>Powered by <strong>Quantum Coders</strong></span>
+              </div>
+              <div class="privacy-note">Encrypted sessions &middot; Strict PII masking on all forensic audits</div>
             </div>
-            <div class="privacy-note">Encrypted sessions &middot; Strict PII masking on all forensic audits</div>
           </div>
         </div>
       </div>
-    </div>
+    </section>
   </main>
 
   <script>
     // =========================================================================
-    // 1. Bidirectional Streamlit Component Protocol + Responsive Auth Handlers
+    // 1. Bidirectional Streamlit Component Protocol + Clean Auth Handlers
     // =========================================================================
     (function () {
       function sendToStreamlit(type, data) {
@@ -735,7 +767,6 @@
       var errPass = document.getElementById("err-pass");
       var ctaBtn = document.getElementById("cta-btn");
       var alertBox = document.getElementById("auth-alert");
-      var neutralNotice = document.getElementById("neutral-notice");
       var altDivider = document.getElementById("alt-divider");
       var btnGoogle = document.getElementById("btn-google");
       var btnDemo = document.getElementById("btn-demo");
@@ -750,16 +781,12 @@
         alertBox.textContent = "";
       }
       function setLoading(on) {
-        if (state.submitTimer) {
-          clearTimeout(state.submitTimer);
-          state.submitTimer = null;
-        }
+        if (state.submitTimer) { clearTimeout(state.submitTimer); state.submitTimer = null; }
         state.submitting = on;
         ctaBtn.disabled = on;
         if (on) {
           ctaBtn.classList.remove("success");
           ctaBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span><span>Verifying...</span>';
-          // Safety reset after 10s so slow cold starts never leave the button permanently disabled
           state.submitTimer = setTimeout(function () {
             if (state.submitting) {
               setLoading(false);
@@ -908,10 +935,7 @@
       btnDemo.addEventListener("click", function () {
         if (state.submitting) return;
         setLoading(true);
-        setComponentValue({
-          mode: "demo",
-          nonce: "demo_" + Date.now()
-        });
+        setComponentValue({ mode: "demo", nonce: "demo_" + Date.now() });
       });
 
       btnGoogle.addEventListener("click", function () {
@@ -919,7 +943,6 @@
         setComponentValue({ mode: "google", nonce: "g_" + Date.now() });
       });
 
-      // Smooth specular glow on hover (without mutating element transform during clicks)
       cardBody.addEventListener("mousemove", function (e) {
         var r = cardBody.getBoundingClientRect();
         var nx = (e.clientX - r.left) / Math.max(1, r.width);
@@ -928,12 +951,13 @@
         specular.style.setProperty("--my", Math.round(ny * 100) + "%");
       });
 
-      // Handle Python -> Component render updates
       window.addEventListener("message", function (event) {
         if (!event.data || event.data.type !== "streamlit:render") return;
         var args = event.data.args || {};
 
-        neutralNotice.style.display = args.auth_configured ? "none" : "block";
+        if (!args.auth_configured && !args.result_status) {
+          showAlert("info", "Sign-in is being set up. Please contact the administrator.");
+        }
         var showGoogle = Boolean(args.google_enabled);
         var showDemo = Boolean(args.demo_enabled);
         btnGoogle.classList.toggle("hidden", !showGoogle);
@@ -971,9 +995,7 @@
           } else if (args.result_status === "error") {
             setLoading(false);
             state.failCount += 1;
-            if (state.failCount >= 5) {
-              state.lockUntil = Date.now() + 60000;
-            }
+            if (state.failCount >= 5) { state.lockUntil = Date.now() + 60000; }
             shell.classList.remove("shake");
             void shell.offsetWidth;
             shell.classList.add("shake");
@@ -992,7 +1014,7 @@
     })();
   </script>
 
-  <!-- 2. Deferred Three.js r160 Centered Scene Behind the Glass Card -->
+  <!-- 2. Vivid Left-Side 3D Cyber Vault, Holographic Gyro Cage, Sonar Scan & Orbiting Docs -->
   <script type="module">
     window.addEventListener("load", async function () {
       var isMobile = window.innerWidth < 768;
@@ -1014,7 +1036,7 @@
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
         renderer.setSize(window.innerWidth, window.innerHeight, false);
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.08;
+        renderer.toneMappingExposure = 1.18;
 
         var pmrem = new THREE.PMREMGenerator(renderer);
         var roomEnv = new RoomMod.RoomEnvironment();
@@ -1022,65 +1044,71 @@
 
         var scene = new THREE.Scene();
         scene.environment = envRT.texture;
-        scene.fog = new THREE.FogExp2(0x050A14, 0.042);
+        scene.fog = new THREE.FogExp2(0x050A14, 0.036);
 
         var camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 60);
         camera.position.set(0, 0, 7.6);
 
-        // Center the 3D shield assembly cleanly behind the centered glass card
+        // Position 3D assembly clearly on the LEFT 55% side (unobstructed by right card!)
         var heroAnchor = new THREE.Group();
-        heroAnchor.position.set(0, 0, -0.5);
+        heroAnchor.position.set(window.innerWidth >= 1100 ? -2.05 : -1.45, 0.1, 0);
         scene.add(heroAnchor);
 
-        var keyLight = new THREE.DirectionalLight(0xeaf2ff, 2.2);
-        keyLight.position.set(4, 5, 5);
+        // Studio Lights: Bright White Key + Intense Cyan Rim + Emerald Uplight
+        var keyLight = new THREE.DirectionalLight(0xf8fafc, 2.8);
+        keyLight.position.set(3, 5, 6);
         scene.add(keyLight);
-        var cyanRim = new THREE.PointLight(0x22d3ee, 5.5, 18);
-        cyanRim.position.set(-4.2, 1.8, 3.2);
+        var cyanRim = new THREE.PointLight(0x22d3ee, 7.5, 20);
+        cyanRim.position.set(-3.2, 2.2, 3.6);
         heroAnchor.add(cyanRim);
-        var emeraldFill = new THREE.PointLight(0x34d399, 3.2, 16);
-        emeraldFill.position.set(3.2, -2.5, 2.6);
+        var emeraldFill = new THREE.PointLight(0x34d399, 4.8, 18);
+        emeraldFill.position.set(2.5, -2.5, 3.2);
         heroAnchor.add(emeraldFill);
 
-        // Extruded Solid Metallic/Glass Shield
+        // 1. Extruded Metallic Shield + Crisp Cyan Rim + Emerald Core Checkmark
         var sShape = new THREE.Shape();
-        sShape.moveTo(0, 1.52);
-        sShape.bezierCurveTo(0.84, 1.44, 1.22, 1.16, 1.22, 1.16);
-        sShape.lineTo(1.18, 0.06);
-        sShape.bezierCurveTo(1.12, -0.84, 0.45, -1.42, 0, -1.70);
-        sShape.bezierCurveTo(-0.45, -1.42, -1.12, -0.84, -1.18, 0.06);
-        sShape.lineTo(-1.22, 1.16);
-        sShape.bezierCurveTo(-1.22, 1.16, -0.84, 1.44, 0, 1.52);
+        sShape.moveTo(0, 1.38);
+        sShape.bezierCurveTo(0.78, 1.30, 1.12, 1.05, 1.12, 1.05);
+        sShape.lineTo(1.08, 0.04);
+        sShape.bezierCurveTo(1.02, -0.78, 0.42, -1.30, 0, -1.56);
+        sShape.bezierCurveTo(-0.42, -1.30, -1.02, -0.78, -1.08, 0.04);
+        sShape.lineTo(-1.12, 1.05);
+        sShape.bezierCurveTo(-1.12, 1.05, -0.78, 1.30, 0, 1.38);
 
         var shieldGeo = new THREE.ExtrudeGeometry(sShape, {
-          depth: 0.28,
+          depth: 0.26,
           bevelEnabled: true,
           bevelThickness: 0.08,
-          bevelSize: 0.06,
+          bevelSize: 0.055,
           bevelSegments: 4
         });
         shieldGeo.center();
 
         var shieldMat = new THREE.MeshPhysicalMaterial({
-          color: 0x0b1f36,
-          metalness: 0.9,
-          roughness: 0.25,
+          color: 0x0e2c4a,
+          metalness: 0.88,
+          roughness: 0.20,
           clearcoat: 1.0,
-          clearcoatRoughness: 0.1,
-          envMapIntensity: 1.2,
-          emissive: 0x062038,
-          emissiveIntensity: 0.4
+          clearcoatRoughness: 0.08,
+          envMapIntensity: 1.35,
+          emissive: 0x082f4e,
+          emissiveIntensity: 0.55
         });
         var shieldGroup = new THREE.Group();
         shieldGroup.add(new THREE.Mesh(shieldGeo, shieldMat));
 
+        // Subtle crisp cyan edge outline around metallic shield bevel
+        var shieldEdgeGeo = new THREE.EdgesGeometry(shieldGeo, 24);
+        var shieldEdgeMat = new THREE.LineBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.52 });
+        shieldGroup.add(new THREE.LineSegments(shieldEdgeGeo, shieldEdgeMat));
+
         var chkShape = new THREE.Shape();
-        chkShape.moveTo(-0.46, 0.04);
-        chkShape.lineTo(-0.14, -0.32);
-        chkShape.lineTo(0.50, 0.40);
-        chkShape.lineTo(0.38, 0.52);
-        chkShape.lineTo(-0.14, -0.08);
-        chkShape.lineTo(-0.34, 0.16);
+        chkShape.moveTo(-0.42, 0.04);
+        chkShape.lineTo(-0.12, -0.30);
+        chkShape.lineTo(0.46, 0.38);
+        chkShape.lineTo(0.34, 0.50);
+        chkShape.lineTo(-0.12, -0.06);
+        chkShape.lineTo(-0.30, 0.16);
         chkShape.closePath();
 
         var chkGeo = new THREE.ExtrudeGeometry(chkShape, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.015, bevelSegments: 2 });
@@ -1088,97 +1116,110 @@
         var chkMat = new THREE.MeshStandardMaterial({
           color: 0x22d3ee,
           emissive: 0x22d3ee,
-          emissiveIntensity: 1.4,
-          roughness: 0.2
+          emissiveIntensity: 1.8,
+          roughness: 0.15
         });
         var chkMesh = new THREE.Mesh(chkGeo, chkMat);
-        chkMesh.position.set(0, 0.05, 0.23);
+        chkMesh.position.set(0, 0.04, 0.22);
         shieldGroup.add(chkMesh);
         heroAnchor.add(shieldGroup);
 
-        var ring1Geo = new THREE.TorusGeometry(2.55, 0.016, 12, 96);
-        var ring2Geo = new THREE.TorusGeometry(3.15, 0.013, 12, 96);
-        var ringMat = new THREE.MeshStandardMaterial({
-          color: 0x0ea5e9,
-          emissive: 0x22d3ee,
-          emissiveIntensity: 1.1,
-          transparent: true,
-          opacity: 0.65
+        // 2. Holographic Gyroscope Rings + Outer Polyhedral Halo Cage
+        var cageGeo = new THREE.IcosahedronGeometry(2.15, 0);
+        var cageEdgeGeo = new THREE.EdgesGeometry(cageGeo);
+        var cageMat = new THREE.LineBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.26 });
+        var gyroCage = new THREE.LineSegments(cageEdgeGeo, cageMat);
+        heroAnchor.add(gyroCage);
+
+        var ring1Geo = new THREE.TorusGeometry(1.78, 0.022, 14, 96);
+        var ring2Geo = new THREE.TorusGeometry(2.38, 0.016, 14, 96);
+        var ring1Mat = new THREE.MeshStandardMaterial({
+          color: 0x22d3ee, emissive: 0x22d3ee, emissiveIntensity: 1.5, transparent: true, opacity: 0.85
         });
-        var ring1 = new THREE.Mesh(ring1Geo, ringMat);
-        ring1.rotation.set(1.15, 0.35, 0);
-        var ring2 = new THREE.Mesh(ring2Geo, ringMat);
-        ring2.rotation.set(-0.85, 0.72, 0.2);
+        var ring2Mat = new THREE.MeshStandardMaterial({
+          color: 0x34d399, emissive: 0x34d399, emissiveIntensity: 1.2, transparent: true, opacity: 0.65
+        });
+        var ring1 = new THREE.Mesh(ring1Geo, ring1Mat);
+        ring1.rotation.set(1.1, 0.4, 0);
+        var ring2 = new THREE.Mesh(ring2Geo, ring2Mat);
+        ring2.rotation.set(-0.7, 0.8, 0.2);
         heroAnchor.add(ring1, ring2);
 
-        // Scanning Beam Plane
+        // Sonar Pulse Ring expanding outward on Z
+        var sonarGeo = new THREE.RingGeometry(1.15, 1.22, 64);
+        var sonarMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.7, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+        var sonarRing = new THREE.Mesh(sonarGeo, sonarMat);
+        sonarRing.position.z = -0.2;
+        heroAnchor.add(sonarRing);
+
+        // 3. Scanning Gradient Beam + Leading Line + Moving Light + Sparks
         var beamCanvas = document.createElement("canvas");
         beamCanvas.width = 64;
         beamCanvas.height = 128;
         var bCtx = beamCanvas.getContext("2d");
         var bGrad = bCtx.createLinearGradient(0, 0, 0, 128);
         bGrad.addColorStop(0.0, "rgba(34, 211, 238, 0.0)");
-        bGrad.addColorStop(0.75, "rgba(14, 165, 233, 0.22)");
-        bGrad.addColorStop(0.96, "rgba(34, 211, 238, 0.92)");
+        bGrad.addColorStop(0.72, "rgba(14, 165, 233, 0.28)");
+        bGrad.addColorStop(0.96, "rgba(34, 211, 238, 0.95)");
         bGrad.addColorStop(1.0, "rgba(255, 255, 255, 0.0)");
         bCtx.fillStyle = bGrad;
         bCtx.fillRect(0, 0, 64, 128);
         var beamTex = new THREE.CanvasTexture(beamCanvas);
 
-        var beamPlaneGeo = new THREE.PlaneGeometry(3.6, 0.9);
+        var beamPlaneGeo = new THREE.PlaneGeometry(3.1, 0.85);
         var beamPlaneMat = new THREE.MeshBasicMaterial({
-          map: beamTex,
-          transparent: true,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          side: THREE.DoubleSide
+          map: beamTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
         });
         var beamGroup = new THREE.Group();
         var beamPlane = new THREE.Mesh(beamPlaneGeo, beamPlaneMat);
-        beamPlane.position.y = 0.44;
+        beamPlane.position.y = 0.42;
         beamGroup.add(beamPlane);
 
-        var edgeGeo = new THREE.PlaneGeometry(3.65, 0.025);
-        var edgeMat = new THREE.MeshBasicMaterial({ color: 0xeaf2ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending });
+        var edgeGeo = new THREE.PlaneGeometry(3.15, 0.028);
+        var edgeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending });
         beamGroup.add(new THREE.Mesh(edgeGeo, edgeMat));
 
-        var scanLight = new THREE.PointLight(0x22d3ee, 4.5, 4.5);
-        scanLight.position.set(0, 0, 0.9);
+        var scanLight = new THREE.PointLight(0x22d3ee, 5.5, 4.5);
+        scanLight.position.set(0, 0, 0.85);
         beamGroup.add(scanLight);
 
-        var burstCount = 28;
+        var burstCount = 32;
         var burstPos = new Float32Array(burstCount * 3);
         for (var bi = 0; bi < burstCount; bi++) {
-          burstPos[bi * 3] = (Math.random() - 0.5) * 3.0;
+          burstPos[bi * 3] = (Math.random() - 0.5) * 2.5;
           burstPos[bi * 3 + 1] = (Math.random() - 0.5) * 0.14;
-          burstPos[bi * 3 + 2] = (Math.random() - 0.5) * 0.35;
+          burstPos[bi * 3 + 2] = (Math.random() - 0.5) * 0.3;
         }
         var burstGeo = new THREE.BufferGeometry();
         burstGeo.setAttribute("position", new THREE.BufferAttribute(burstPos, 3));
-        var burstMat = new THREE.PointsMaterial({ color: 0x22d3ee, size: 0.06, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+        var burstMat = new THREE.PointsMaterial({ color: 0x34d399, size: 0.065, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
         beamGroup.add(new THREE.Points(burstGeo, burstMat));
-        beamGroup.position.z = 0.45;
+        beamGroup.position.z = 0.42;
         heroAnchor.add(beamGroup);
 
+        // 4. Illuminated Orbiting Document Slabs (RoundedBoxGeometry)
         function createDocTexture(title, status) {
           var c = document.createElement("canvas");
           c.width = 256;
           c.height = 320;
           var ctx = c.getContext("2d");
-          ctx.fillStyle = "#0B1B2E";
+          ctx.fillStyle = "#0F243D";
           ctx.fillRect(0, 0, 256, 320);
-          ctx.strokeStyle = "rgba(148,197,255,0.28)";
-          ctx.lineWidth = 4;
+          ctx.strokeStyle = status === "verified" ? "#34D399" : "#22D3EE";
+          ctx.lineWidth = 6;
           ctx.strokeRect(4, 4, 248, 312);
+
           ctx.fillStyle = "#0EA5E9";
-          ctx.fillRect(20, 22, 110, 12);
+          ctx.fillRect(20, 22, 120, 12);
           ctx.fillStyle = "#EAF2FF";
-          ctx.font = "bold 18px Inter, sans-serif";
-          ctx.fillText(title, 20, 60);
-          ctx.fillStyle = "rgba(143,163,191,0.38)";
+          ctx.font = "bold 19px Inter, sans-serif";
+          ctx.fillText(title, 20, 62);
+
+          ctx.fillStyle = "rgba(186, 230, 253, 0.42)";
           for (var li = 0; li < 6; li++) {
-            ctx.fillRect(20, 86 + li * 24, li % 2 === 0 ? 200 : 165, 8);
+            ctx.fillRect(20, 88 + li * 24, li % 2 === 0 ? 200 : 165, 9);
           }
+
           ctx.strokeStyle = "#22D3EE";
           ctx.lineWidth = 2.5;
           ctx.beginPath();
@@ -1187,79 +1228,81 @@
           ctx.stroke();
 
           if (status === "verified") {
-            ctx.fillStyle = "rgba(52, 211, 153, 0.22)";
-            ctx.fillRect(142, 252, 92, 34);
+            ctx.fillStyle = "rgba(52, 211, 153, 0.25)";
+            ctx.fillRect(138, 250, 96, 36);
             ctx.strokeStyle = "#34D399";
-            ctx.lineWidth = 2;
-            ctx.strokeRect(142, 252, 92, 34);
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(138, 250, 96, 36);
             ctx.fillStyle = "#34D399";
-            ctx.font = "bold 13px Inter, sans-serif";
-            ctx.fillText("✓ VERIFIED", 150, 274);
+            ctx.font = "bold 14px Inter, sans-serif";
+            ctx.fillText("✓ VERIFIED", 147, 274);
           } else {
-            ctx.fillStyle = "rgba(14, 165, 233, 0.22)";
-            ctx.fillRect(142, 252, 92, 34);
+            ctx.fillStyle = "rgba(14, 165, 233, 0.25)";
+            ctx.fillRect(138, 250, 96, 36);
             ctx.strokeStyle = "#22D3EE";
-            ctx.lineWidth = 2;
-            ctx.strokeRect(142, 252, 92, 34);
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(138, 250, 96, 36);
             ctx.fillStyle = "#22D3EE";
-            ctx.font = "bold 12px Inter, sans-serif";
-            ctx.fillText("SCANNING", 154, 274);
+            ctx.font = "bold 13px Inter, sans-serif";
+            ctx.fillText("SCANNING", 150, 274);
           }
           return new THREE.CanvasTexture(c);
         }
 
-        // Orbit wider around the centered card so cards glide cleanly beside it
-        var docBoxGeo = new BoxMod.RoundedBoxGeometry(0.95, 1.22, 0.045, 3, 0.04);
+        var docBoxGeo = new BoxMod.RoundedBoxGeometry(0.84, 1.08, 0.045, 3, 0.04);
         var docConfigs = [
-          { title: "INVOICE #904", radius: 3.45, y0: 1.15, speed: 0.28, angle: 0.4 },
-          { title: "BANK STMT", radius: 3.80, y0: -0.90, speed: 0.24, angle: 2.0 },
-          { title: "UPI RECEIPT", radius: 3.25, y0: 0.25, speed: 0.34, angle: 3.7 },
-          { title: "MARKSHEET", radius: 3.60, y0: -0.25, speed: 0.22, angle: 5.1 }
+          { title: "INVOICE #904", radius: 2.25, y0: 0.95, speed: 0.42, angle: 0.2 },
+          { title: "BANK STMT", radius: 2.55, y0: -0.80, speed: 0.34, angle: 1.8 },
+          { title: "UPI RECEIPT", radius: 2.10, y0: 0.15, speed: 0.48, angle: 3.4 },
+          { title: "MARKSHEET", radius: 2.45, y0: -0.20, speed: 0.30, angle: 5.0 }
         ];
         var floatingDocs = docConfigs.map(function (cfg) {
           var texScan = createDocTexture(cfg.title, "scanning");
           var texOk = createDocTexture(cfg.title, "verified");
           var mat = new THREE.MeshPhysicalMaterial({
             map: texScan,
-            roughness: 0.35,
+            emissive: 0x071a30,
+            emissiveIntensity: 0.65,
+            roughness: 0.25,
             metalness: 0.2,
             transparent: true,
-            opacity: 0.92,
-            envMapIntensity: 0.9
+            opacity: 0.96,
+            envMapIntensity: 1.0
           });
           var mesh = new THREE.Mesh(docBoxGeo, mat);
           heroAnchor.add(mesh);
           return { mesh: mesh, mat: mat, texScan: texScan, texOk: texOk, cfg: cfg, verified: false };
         });
 
+        // 5. 220 Upward Drifting Additive Particles (no lines)
         var spCanvas = document.createElement("canvas");
         spCanvas.width = 32;
         spCanvas.height = 32;
         var sCtx = spCanvas.getContext("2d");
         var sGrad = sCtx.createRadialGradient(16, 16, 0, 16, 16, 16);
         sGrad.addColorStop(0, "rgba(34, 211, 238, 1)");
-        sGrad.addColorStop(0.5, "rgba(14, 165, 233, 0.4)");
+        sGrad.addColorStop(0.5, "rgba(14, 165, 233, 0.45)");
         sGrad.addColorStop(1, "rgba(5, 10, 20, 0)");
         sCtx.fillStyle = sGrad;
         sCtx.fillRect(0, 0, 32, 32);
         var spriteTex = new THREE.CanvasTexture(spCanvas);
 
-        var pCount = 200;
+        var pCount = 220;
         var pPos = new Float32Array(pCount * 3);
         var pSpeed = new Float32Array(pCount);
         for (var pi = 0; pi < pCount; pi++) {
           pPos[pi * 3] = (Math.random() - 0.5) * 14;
           pPos[pi * 3 + 1] = (Math.random() - 0.5) * 9;
           pPos[pi * 3 + 2] = -0.5 - Math.random() * 6.5;
-          pSpeed[pi] = 0.004 + Math.random() * 0.008;
+          pSpeed[pi] = 0.004 + Math.random() * 0.009;
         }
         var pGeo = new THREE.BufferGeometry();
         pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3));
         var pMat = new THREE.PointsMaterial({
           map: spriteTex,
-          size: 0.11,
+          size: 0.12,
           transparent: true,
-          opacity: 0.70,
+          opacity: 0.78,
           blending: THREE.AdditiveBlending,
           depthWrite: false
         });
@@ -1271,8 +1314,8 @@
         var mx = 0, my = 0;
         if (!isTouch) {
           window.addEventListener("mousemove", function (e) {
-            mx = (e.clientX / window.innerWidth - 0.5) * 0.75;
-            my = (e.clientY / window.innerHeight - 0.5) * 0.55;
+            mx = (e.clientX / window.innerWidth - 0.5) * 0.80;
+            my = (e.clientY / window.innerHeight - 0.5) * 0.60;
           });
         }
 
@@ -1282,7 +1325,7 @@
           playSuccess: function () {
             successMode = true;
             shieldMat.emissive.setHex(0x10b981);
-            shieldMat.emissiveIntensity = 0.9;
+            shieldMat.emissiveIntensity = 1.0;
             chkMat.color.setHex(0x34d399);
             chkMat.emissive.setHex(0x34d399);
           },
@@ -1297,6 +1340,7 @@
           camera.aspect = window.innerWidth / window.innerHeight;
           camera.updateProjectionMatrix();
           renderer.setSize(window.innerWidth, window.innerHeight, false);
+          heroAnchor.position.x = window.innerWidth >= 1100 ? -2.05 : -1.45;
         });
 
         if (reduced) {
@@ -1319,31 +1363,39 @@
           if (errFlashTimer > 0) {
             errFlashTimer -= dt;
             if (errFlashTimer <= 0) {
-              shieldMat.emissive.setHex(0x062038);
-              shieldMat.emissiveIntensity = 0.4;
+              shieldMat.emissive.setHex(0x082f4e);
+              shieldMat.emissiveIntensity = 0.55;
             }
           }
 
-          shieldGroup.rotation.y += dt * (successMode ? 1.1 : 0.15);
-          shieldGroup.rotation.x += (my * 0.14 - shieldGroup.rotation.x) * 0.06;
-          shieldGroup.position.y = Math.sin(elapsed * 1.1) * 0.12;
+          shieldGroup.rotation.y += dt * (successMode ? 1.2 : 0.16);
+          shieldGroup.rotation.x += (my * 0.16 - shieldGroup.rotation.x) * 0.06;
+          shieldGroup.position.y = Math.sin(elapsed * 1.2) * 0.12;
 
-          ring1.rotation.z += dt * 0.25;
-          ring2.rotation.x += dt * 0.18;
+          gyroCage.rotation.y -= dt * 0.12;
+          gyroCage.rotation.x += dt * 0.08;
+          ring1.rotation.z += dt * 0.35;
+          ring2.rotation.x += dt * 0.26;
 
-          var beamSpeed = successMode ? 4.8 : 1.45;
-          var beamY = Math.sin(elapsed * beamSpeed) * 1.48;
+          // Sonar pulse expansion
+          var pulse = (elapsed * 0.55) % 1;
+          var sScale = 1 + pulse * 1.5;
+          sonarRing.scale.set(sScale, sScale, 1);
+          sonarMat.opacity = (1 - pulse) * 0.55;
+
+          var beamSpeed = successMode ? 4.8 : 1.55;
+          var beamY = Math.sin(elapsed * beamSpeed) * 1.45;
           beamGroup.position.y = beamY;
 
           for (var di = 0; di < floatingDocs.length; di++) {
             var d = floatingDocs[di];
             var ang = d.cfg.angle + elapsed * d.cfg.speed;
             d.mesh.position.x = Math.cos(ang) * d.cfg.radius;
-            d.mesh.position.z = Math.sin(ang) * d.cfg.radius * 0.45 - 0.6;
+            d.mesh.position.z = Math.sin(ang) * d.cfg.radius * 0.55 - 0.3;
             d.mesh.position.y = d.cfg.y0 + Math.sin(elapsed * 1.3 + di) * 0.18;
-            d.mesh.lookAt(0, d.mesh.position.y, 6);
+            d.mesh.lookAt(heroAnchor.position.x, d.mesh.position.y, 6);
 
-            if (!d.verified && Math.abs(beamY - d.mesh.position.y) < 0.28) {
+            if (!d.verified && Math.abs(beamY - d.mesh.position.y) < 0.32) {
               d.verified = true;
               d.mat.map = d.texOk;
               d.mat.needsUpdate = true;
@@ -1359,11 +1411,13 @@
 
           if (successMode) {
             camera.position.z += (2.4 - camera.position.z) * 0.08;
+            camera.position.x += (heroAnchor.position.x - camera.position.x) * 0.08;
+            camera.lookAt(heroAnchor.position.x, 0, 0);
           } else {
             camera.position.x += (mx - camera.position.x) * 0.05;
             camera.position.y += (-my - camera.position.y) * 0.05;
+            camera.lookAt(0, 0, 0);
           }
-          camera.lookAt(0, 0, 0);
 
           renderer.render(scene, camera);
         }
@@ -1381,9 +1435,11 @@
 
         window.addEventListener("beforeunload", function () {
           if (rafId) cancelAnimationFrame(rafId);
-          shieldGeo.dispose(); shieldMat.dispose();
+          shieldGeo.dispose(); shieldMat.dispose(); shieldEdgeGeo.dispose(); shieldEdgeMat.dispose();
           chkGeo.dispose(); chkMat.dispose();
-          ring1Geo.dispose(); ring2Geo.dispose(); ringMat.dispose();
+          cageGeo.dispose(); cageEdgeGeo.dispose(); cageMat.dispose();
+          ring1Geo.dispose(); ring2Geo.dispose(); ring1Mat.dispose(); ring2Mat.dispose();
+          sonarGeo.dispose(); sonarMat.dispose();
           beamPlaneGeo.dispose(); beamPlaneMat.dispose(); beamTex.dispose();
           edgeGeo.dispose(); edgeMat.dispose();
           burstGeo.dispose(); burstMat.dispose();

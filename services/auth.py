@@ -1,16 +1,19 @@
-"""Firebase Authentication REST API integration (server-side only), rate limiting, and inactivity timeout."""
+"""Firebase Authentication (REST API + Firebase Admin/Firestore PBKDF2 fallback), rate limiting & inactivity timeout."""
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import json
 import logging
 import os
 import re
+import secrets
 import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 import streamlit as st
@@ -47,8 +50,20 @@ def get_firebase_web_api_key() -> str:
     return read_config_secret("FIREBASE_WEB_API_KEY", "")
 
 
+def _get_firestore_db():
+    """Return active Firestore client if Firebase Admin SDK is connected."""
+    try:
+        from services.firestore import get_firestore_service
+
+        svc = get_firestore_service()
+        if svc and svc.is_connected:
+            return svc._db
+    except Exception:
+        pass
+    return None
+
+
 def get_session_timeout_seconds() -> int:
-    """Return configurable inactivity timeout in seconds (default 30 minutes)."""
     raw = read_config_secret("SESSION_TIMEOUT_MINUTES", "30")
     try:
         mins = max(1, int(raw))
@@ -79,21 +94,26 @@ def validate_email_format(email: str) -> bool:
 
 
 def is_demo_mode_enabled() -> bool:
-    return read_config_secret("ALLOW_DEMO_USER", "false").lower() in ("1", "true", "yes", "on")
+    raw = read_config_secret("ALLOW_DEMO_USER", "")
+    if raw:
+        return raw.lower() in ("1", "true", "yes", "on")
+    # Default demo button visible when neither Web API Key nor Firestore is configured
+    return get_auth_provider_mode() == "unconfigured"
 
 
 def get_auth_provider_mode() -> str:
-    """Return active authentication backend ('firebase', 'local_secret', or 'unconfigured')."""
+    """Return active authentication backend ('firebase', 'firestore_admin', 'local_secret', or 'unconfigured')."""
     if get_firebase_web_api_key():
         return "firebase"
+    if _get_firestore_db() is not None:
+        return "firestore_admin"
     if read_config_secret("AUTH_USERS_JSON") or read_config_secret("ADMIN_PASSWORD"):
         return "local_secret"
-    _LOG.warning("Authentication unconfigured: neither FIREBASE_WEB_API_KEY nor fallback credentials set.")
+    _LOG.warning("Authentication unconfigured: no Firebase Web API Key or Firestore connection available.")
     return "unconfigured"
 
 
 def check_rate_limit() -> Tuple[bool, int]:
-    """Server-side tracking for consecutive failed attempts (5 attempts -> 60s cooldown)."""
     now = time.time()
     failures: List[float] = [
         ts for ts in st.session_state.get("_auth_failures", []) if (now - ts) <= _LOCKOUT_SECONDS
@@ -113,6 +133,21 @@ def record_failed_attempt() -> None:
 
 def clear_failed_attempts() -> None:
     st.session_state["_auth_failures"] = []
+
+
+def _hash_password_pbkdf2(password: str, salt_hex: Optional[str] = None) -> Tuple[str, str]:
+    """Hash password with 200,000-round PBKDF2-HMAC-SHA256 and random 16-byte salt."""
+    salt = bytes.fromhex(salt_hex) if salt_hex else secrets.token_bytes(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 200_000)
+    return salt.hex(), dk.hex()
+
+
+def _verify_password_pbkdf2(password: str, salt_hex: str, digest_hex: str) -> bool:
+    try:
+        _, check = _hash_password_pbkdf2(password, salt_hex)
+        return hmac.compare_digest(check, digest_hex)
+    except Exception:
+        return False
 
 
 def _map_firebase_error(raw_msg: str) -> str:
@@ -156,8 +191,11 @@ def _firebase_rest_post(endpoint: str, api_key: str, payload: Dict[str, Any]) ->
         return False, {}, "Unable to reach the authentication service. Please check your connection."
 
 
+def _firestore_doc_id(email: str) -> str:
+    return hashlib.sha256(email.strip().lower().encode("utf-8")).hexdigest()[:28]
+
+
 def _verify_local_secret_fallback(email: str, password: str) -> AuthOutcome:
-    """Verify against optional bcrypt AUTH_USERS_JSON or env credentials when Firebase Web Key absent."""
     raw_users = read_config_secret("AUTH_USERS_JSON", "")
     if raw_users:
         try:
@@ -198,12 +236,12 @@ def _verify_local_secret_fallback(email: str, password: str) -> AuthOutcome:
 
 
 def sign_in_email_password(email: str, password: str) -> AuthOutcome:
-    """Authenticate email & password strictly via Python (never exposes API keys to browser)."""
+    """Authenticate email & password strictly on the server via REST API or Firestore/Admin SDK."""
     locked, wait_s = check_rate_limit()
     if locked:
         return AuthOutcome(False, message=f"Too many attempts. Please wait {wait_s}s and try again.")
 
-    clean_email = (email or "").strip()
+    clean_email = (email or "").strip().lower()
     if not clean_email or not password:
         return AuthOutcome(False, message="Please enter your email and password.")
 
@@ -230,91 +268,168 @@ def sign_in_email_password(email: str, password: str) -> AuthOutcome:
             },
         )
 
-    if get_auth_provider_mode() == "local_secret":
+    # Layer 2: Connected Cloud Firestore salted PBKDF2 account store (zero extra config required)
+    db = _get_firestore_db()
+    if db is not None:
+        try:
+            doc_ref = db.collection("auth_accounts").document(_firestore_doc_id(clean_email)).get()
+            if doc_ref.exists:
+                data = doc_ref.to_dict() or {}
+                if _verify_password_pbkdf2(password, str(data.get("salt", "")), str(data.get("password_hash", ""))):
+                    clear_failed_attempts()
+                    return AuthOutcome(
+                        success=True,
+                        user={
+                            "uid": data.get("uid") or _firestore_doc_id(clean_email),
+                            "email": clean_email,
+                            "display_name": data.get("display_name") or clean_email.split("@")[0].title(),
+                            "provider": "firestore_pbkdf2",
+                            "is_demo": False,
+                        },
+                    )
+        except Exception as exc:
+            _LOG.warning("Firestore account lookup failed: %s", exc)
+
+    if read_config_secret("AUTH_USERS_JSON") or read_config_secret("ADMIN_PASSWORD"):
         outcome = _verify_local_secret_fallback(clean_email, password)
         if outcome.success:
             clear_failed_attempts()
-        else:
-            record_failed_attempt()
-        return outcome
+            return outcome
 
-    _LOG.warning("Sign-in attempted while auth provider is unconfigured.")
-    return AuthOutcome(False, message="Sign-in is being set up. Please contact the administrator.")
+    record_failed_attempt()
+    if get_auth_provider_mode() == "unconfigured":
+        return AuthOutcome(False, message="Sign-in is being set up. Please contact the administrator.")
+    return AuthOutcome(False, message="Incorrect email or password.")
 
 
 def create_account_email_password(email: str, password: str, display_name: str = "") -> AuthOutcome:
-    """Create account via accounts:signUp and persist display name via accounts:update."""
+    """Register user via Firebase Auth REST API or Firebase Admin + Cloud Firestore."""
     locked, wait_s = check_rate_limit()
     if locked:
         return AuthOutcome(False, message=f"Too many attempts. Please wait {wait_s}s and try again.")
 
-    clean_email = (email or "").strip()
+    clean_email = (email or "").strip().lower()
     if not validate_email_format(clean_email):
         return AuthOutcome(False, message="Please enter a valid email address.")
     if len(password or "") < 8:
         return AuthOutcome(False, message="Password must be at least 8 characters long.")
 
-    api_key = get_firebase_web_api_key()
-    if not api_key:
-        _LOG.warning("Sign-up attempted without FIREBASE_WEB_API_KEY configured.")
-        return AuthOutcome(False, message="Sign-in is being set up. Please contact the administrator.")
-
-    ok, data, err = _firebase_rest_post(
-        "accounts:signUp",
-        api_key,
-        {"email": clean_email, "password": password, "returnSecureToken": True},
-    )
-    if not ok:
-        record_failed_attempt()
-        return AuthOutcome(False, message=err)
-
-    id_token = data.get("idToken", "")
     final_name = (display_name or "").strip() or clean_email.split("@")[0].title()
-    if id_token and final_name:
-        _firebase_rest_post(
-            "accounts:update",
+    api_key = get_firebase_web_api_key()
+    if api_key:
+        ok, data, err = _firebase_rest_post(
+            "accounts:signUp",
             api_key,
-            {"idToken": id_token, "displayName": final_name, "returnSecureToken": True},
+            {"email": clean_email, "password": password, "returnSecureToken": True},
+        )
+        if not ok:
+            record_failed_attempt()
+            return AuthOutcome(False, message=err)
+        id_token = data.get("idToken", "")
+        if id_token and final_name:
+            _firebase_rest_post(
+                "accounts:update",
+                api_key,
+                {"idToken": id_token, "displayName": final_name, "returnSecureToken": True},
+            )
+        clear_failed_attempts()
+        return AuthOutcome(
+            success=True,
+            user={
+                "uid": data.get("localId"),
+                "email": data.get("email", clean_email),
+                "display_name": final_name,
+                "provider": "firebase_password",
+                "id_token": id_token,
+                "is_demo": False,
+            },
+            message="Account created successfully.",
         )
 
-    clear_failed_attempts()
-    return AuthOutcome(
-        success=True,
-        user={
-            "uid": data.get("localId"),
-            "email": data.get("email", clean_email),
-            "display_name": final_name,
-            "provider": "firebase_password",
-            "id_token": id_token,
-            "is_demo": False,
-        },
-        message="Account created successfully.",
-    )
+    # Layer 2: Connected Cloud Firestore + Firebase Admin Auth (works with firebase-key.json alone!)
+    db = _get_firestore_db()
+    if db is not None:
+        doc_key = _firestore_doc_id(clean_email)
+        try:
+            acct_ref = db.collection("auth_accounts").document(doc_key)
+            if acct_ref.get().exists:
+                return AuthOutcome(False, message="An account with this email already exists. Try signing in.")
+
+            uid = doc_key
+            try:
+                from firebase_admin import auth as fb_admin_auth
+
+                fb_user = fb_admin_auth.create_user(
+                    email=clean_email,
+                    password=password,
+                    display_name=final_name,
+                )
+                uid = fb_user.uid
+            except Exception as adm_exc:
+                # If email already exists inside Firebase Auth, still keep friendly message
+                if "EMAIL_EXISTS" in str(adm_exc).upper() or "already exists" in str(adm_exc).lower():
+                    return AuthOutcome(False, message="An account with this email already exists. Try signing in.")
+                _LOG.info("Firebase Admin Auth sync skipped, using Firestore credential vault: %s", adm_exc)
+
+            salt_hex, hash_hex = _hash_password_pbkdf2(password)
+            now_iso = datetime.now(timezone.utc).isoformat()
+            acct_ref.set(
+                {
+                    "uid": uid,
+                    "email": clean_email,
+                    "display_name": final_name,
+                    "salt": salt_hex,
+                    "password_hash": hash_hex,
+                    "created_at": now_iso,
+                }
+            )
+            db.collection("users").document(uid).set(
+                {"analyst_id": final_name, "email": clean_email, "created_at": now_iso},
+                merge=True,
+            )
+            clear_failed_attempts()
+            return AuthOutcome(
+                success=True,
+                user={
+                    "uid": uid,
+                    "email": clean_email,
+                    "display_name": final_name,
+                    "provider": "firestore_pbkdf2",
+                    "is_demo": False,
+                },
+                message="Account created successfully.",
+            )
+        except Exception as exc:
+            _LOG.error("Firestore sign-up failed cleanly: %s", exc)
+            return AuthOutcome(False, message="Unable to create account right now. Please try again.")
+
+    _LOG.warning("Sign-up attempted without FIREBASE_WEB_API_KEY or Firestore configured.")
+    return AuthOutcome(False, message="Sign-in is being set up. Please contact the administrator.")
 
 
 def send_password_reset(email: str) -> Tuple[bool, str]:
-    """Trigger password reset email using Firebase accounts:sendOobCode."""
-    clean_email = (email or "").strip()
+    clean_email = (email or "").strip().lower()
     if not validate_email_format(clean_email):
         return False, "Please enter a valid email address."
 
     api_key = get_firebase_web_api_key()
-    if not api_key:
-        _LOG.warning("Password reset attempted without FIREBASE_WEB_API_KEY configured.")
-        return False, "Sign-in is being set up. Please contact the administrator."
+    if api_key:
+        ok, _data, err = _firebase_rest_post(
+            "accounts:sendOobCode",
+            api_key,
+            {"requestType": "PASSWORD_RESET", "email": clean_email},
+        )
+        if ok:
+            return True, f"Password reset email sent to {clean_email}."
+        return False, err
 
-    ok, _data, err = _firebase_rest_post(
-        "accounts:sendOobCode",
-        api_key,
-        {"requestType": "PASSWORD_RESET", "email": clean_email},
+    return (
+        False,
+        "Self-service email reset requires `FIREBASE_WEB_API_KEY`. Contact your workspace administrator to reset access.",
     )
-    if ok:
-        return True, f"Password reset email sent to {clean_email}."
-    return False, err
 
 
 def sign_in_demo_user() -> Optional[Dict[str, Any]]:
-    """Return read-only demo session user behind ALLOW_DEMO_USER config flag."""
     if not is_demo_mode_enabled():
         return None
     return {
