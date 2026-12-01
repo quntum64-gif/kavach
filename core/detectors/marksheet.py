@@ -1,0 +1,326 @@
+"""Detector 2: Marksheet / Academic Transcript Verification."""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime
+from typing import Any, Dict, List, Optional, Tuple
+import numpy as np
+
+from core.consistency_checker import ConsistencyCheckResult
+from core.detectors.base import (
+    BaseDocumentDetector,
+    DetectorContext,
+    DetectorResult,
+    check_bbox_font_uniformity,
+    check_localized_ela_around_tokens,
+    compute_verdict_from_score,
+)
+from core.document_loader import LoadedDocument
+from utils.image_quality import decode_qr_barcodes
+
+
+class MarksheetDetector(BaseDocumentDetector):
+    document_type = "Marksheet / Academic Transcript"
+
+    def score_match(self, full_text: str, doc: LoadedDocument) -> float:
+        low = full_text.lower()
+        hits = 0.0
+        for kw in (
+            "marksheet", "statement of marks", "transcript", "cgpa", "sgpa",
+            "semester", "board of", "university", "roll no", "enrollment",
+            "marks obtained", "max marks", "grade",
+        ):
+            if kw in low:
+                hits += 1.5
+        return hits
+
+    def validate(self, ctx: DetectorContext) -> DetectorResult:
+        text = ctx.fields.raw_text or ""
+        checks: List[ConsistencyCheckResult] = []
+        parsed_fields: Dict[str, Any] = ctx.fields.to_safe_dict()
+
+        # 1. Extract subject pairs like "78 / 100" or "Mathematics 82 100"
+        subject_pairs: List[Tuple[float, float]] = []
+        for obt_s, max_s in re.findall(r"\b(\d{1,3}(?:\.\d{1,2})?)\s*/\s*(\d{2,3})\b", text):
+            try:
+                obt_v, max_v = float(obt_s), float(max_s)
+                if 0 < max_v <= 300 and obt_v <= max_v * 1.5:
+                    subject_pairs.append((obt_v, max_v))
+            except ValueError:
+                continue
+
+        # Fallback pattern: two adjacent numbers on a line ending in 50/100/150/200
+        if not subject_pairs:
+            for line in text.splitlines():
+                m = re.search(r"[a-zA-Z]{3,}.*?\b(\d{1,3})\s+(50|100|150|200)\b", line)
+                if m:
+                    subject_pairs.append((float(m.group(1)), float(m.group(2))))
+
+        parsed_fields["subject_count_detected"] = len(subject_pairs)
+
+        # 2. Validate individual marks <= max_marks
+        over_max = [(o, m) for o, m in subject_pairs if o > m]
+        if over_max:
+            checks.append(
+                ConsistencyCheckResult(
+                    check_name="Subject Marks Within Maximum Bounds",
+                    status="fail",
+                    scope="Academic Arithmetic",
+                    severity="Critical",
+                    details=f"Detected obtained marks exceeding max marks: {over_max[:3]}.",
+                    points=32,
+                )
+            )
+        elif subject_pairs:
+            checks.append(
+                ConsistencyCheckResult(
+                    check_name="Subject Marks Within Maximum Bounds",
+                    status="pass",
+                    scope="Academic Arithmetic",
+                    severity="Low",
+                    details=f"All {len(subject_pairs)} extracted subject marks are within max limits.",
+                    points=0,
+                )
+            )
+
+        # 3. Printed Grand Total vs Sum of Subject Marks
+        tot_match = re.search(
+            r"(?:grand\s*total|total\s*marks)[:\s]*(\d{2,4})(?:\s*/\s*(\d{2,4}))?",
+            text,
+            re.IGNORECASE,
+        )
+        printed_tot = float(tot_match.group(1)) if tot_match else None
+        printed_max = float(tot_match.group(2)) if (tot_match and tot_match.group(2)) else None
+        parsed_fields["total_marks_printed"] = printed_tot
+
+        if subject_pairs and printed_tot is not None:
+            calc_sum = sum(o for o, _ in subject_pairs)
+            calc_max = sum(m for _, m in subject_pairs)
+            if abs(calc_sum - printed_tot) > 1.5:
+                checks.append(
+                    ConsistencyCheckResult(
+                        check_name="Subject Sum vs Printed Total",
+                        status="fail",
+                        scope="Academic Arithmetic",
+                        severity="High",
+                        details=(
+                            f"Sum of extracted subject marks ({calc_sum:.1f}) disagrees with printed total ({printed_tot:.1f})."
+                        ),
+                        points=25,
+                    )
+                )
+            else:
+                checks.append(
+                    ConsistencyCheckResult(
+                        check_name="Subject Sum vs Printed Total",
+                        status="pass",
+                        scope="Academic Arithmetic",
+                        severity="Low",
+                        details=f"Extracted subject marks sum cleanly to printed total ({printed_tot:.1f}).",
+                        points=0,
+                    )
+                )
+        else:
+            calc_sum = sum(o for o, _ in subject_pairs) if subject_pairs else None
+            calc_max = sum(m for _, m in subject_pairs) if subject_pairs else None
+
+        # 4. Percentage & CGPA & Grade Band Plausibility
+        pct_match = re.search(r"(\d{1,3}(?:\.\d{1,2})?)\s*%", text)
+        cgpa_match = re.search(r"(?:cgpa|sgpa|gpa)[:\s]*(\d{1,2}(?:\.\d{1,2})?)", text, re.IGNORECASE)
+        printed_pct = float(pct_match.group(1)) if pct_match else None
+        printed_cgpa = float(cgpa_match.group(1)) if cgpa_match else None
+        parsed_fields["percentage_printed"] = printed_pct
+        parsed_fields["cgpa_printed"] = printed_cgpa
+
+        if printed_pct is not None and printed_pct > 100.0:
+            checks.append(
+                ConsistencyCheckResult(
+                    check_name="Percentage Bounds & Ratio",
+                    status="fail",
+                    scope="Academic Arithmetic",
+                    severity="High",
+                    details=f"Printed percentage {printed_pct:.2f}% exceeds 100%.",
+                    points=25,
+                )
+            )
+        elif printed_pct is not None and (printed_tot or calc_sum) and (printed_max or calc_max):
+            num = printed_tot if printed_tot is not None else calc_sum
+            den = printed_max if printed_max is not None else calc_max
+            expected_pct = (num / max(1.0, den)) * 100.0
+            if abs(expected_pct - printed_pct) > 1.5:
+                checks.append(
+                    ConsistencyCheckResult(
+                        check_name="Percentage Bounds & Ratio",
+                        status="fail",
+                        scope="Academic Arithmetic",
+                        severity="High",
+                        details=(
+                            f"Printed percentage {printed_pct:.2f}% mismatches computed ratio {expected_pct:.2f}%."
+                        ),
+                        points=22,
+                    )
+                )
+            else:
+                checks.append(
+                    ConsistencyCheckResult(
+                        check_name="Percentage Bounds & Ratio",
+                        status="pass",
+                        scope="Academic Arithmetic",
+                        severity="Low",
+                        details=f"Printed percentage {printed_pct:.2f}% matches computed marks ratio.",
+                        points=0,
+                    )
+                )
+
+        if printed_cgpa is not None:
+            if printed_cgpa > 10.0:
+                checks.append(
+                    ConsistencyCheckResult(
+                        check_name="CGPA & Grade Band Consistency",
+                        status="fail",
+                        scope="Academic Arithmetic",
+                        severity="High",
+                        details=f"CGPA {printed_cgpa:.2f} exceeds standard 10.0 maximum scale.",
+                        points=22,
+                    )
+                )
+            elif printed_pct is not None:
+                est_pct_95 = printed_cgpa * 9.5
+                est_pct_10 = printed_cgpa * 10.0
+                if min(abs(est_pct_95 - printed_pct), abs(est_pct_10 - printed_pct)) > 12.0:
+                    checks.append(
+                        ConsistencyCheckResult(
+                            check_name="CGPA & Grade Band Consistency",
+                            status="warning",
+                            scope="Academic Arithmetic",
+                            severity="Medium",
+                            details=(
+                                f"CGPA {printed_cgpa:.2f} deviates significantly from printed {printed_pct:.1f}%."
+                            ),
+                            points=12,
+                        )
+                    )
+                else:
+                    checks.append(
+                        ConsistencyCheckResult(
+                            check_name="CGPA & Grade Band Consistency",
+                            status="pass",
+                            scope="Academic Arithmetic",
+                            severity="Low",
+                            details=f"CGPA {printed_cgpa:.2f} aligns with expected 9.5x/10x conversion range.",
+                            points=0,
+                        )
+                    )
+
+        # 5. Roll number & Academic Year Plausibility
+        roll_match = re.search(
+            r"(?:roll\s*(?:no|number)|reg(?:istration)?\s*no|enrollment)[:\s#-]*([A-Z0-9\-/]{5,20})",
+            text,
+            re.IGNORECASE,
+        )
+        parsed_fields["roll_number"] = roll_match.group(1) if roll_match else None
+        if roll_match:
+            checks.append(
+                ConsistencyCheckResult(
+                    check_name="Roll / Registration Format",
+                    status="pass",
+                    scope="Academic Metadata",
+                    severity="Low",
+                    details=f"Valid Roll/Registration ID extracted: {roll_match.group(1)}.",
+                    points=0,
+                )
+            )
+        else:
+            checks.append(
+                ConsistencyCheckResult(
+                    check_name="Roll / Registration Format",
+                    status="warning",
+                    scope="Academic Metadata",
+                    severity="Medium",
+                    details="No Roll / Enrollment number located in transcript.",
+                    points=8,
+                )
+            )
+
+        years = [int(y) for y in re.findall(r"\b(19\d{2}|20\d{2})\b", text)]
+        now_y = datetime.utcnow().year
+        future_years = [y for y in years if y > now_y + 1]
+        if future_years:
+            checks.append(
+                ConsistencyCheckResult(
+                    check_name="Exam / Graduation Year Plausibility",
+                    status="fail",
+                    scope="Academic Metadata",
+                    severity="High",
+                    details=f"Implausible future year detected: {future_years}.",
+                    points=18,
+                )
+            )
+
+        # 6. Font & localized ELA on marks digits
+        num_subs = [str(int(o)) for o, _ in subject_pairs[:6]]
+        font_chk = check_bbox_font_uniformity(ctx.fields.ocr_tokens, num_subs, "Marksheet Marks")
+        if font_chk:
+            checks.append(font_chk)
+        ela_chk = check_localized_ela_around_tokens(ctx.doc, ctx.fields.ocr_tokens, num_subs, "Marksheet Marks")
+        if ela_chk:
+            checks.append(ela_chk)
+
+        # 7. Signature / Seal presence heuristic in bottom 35% of page 1
+        if ctx.doc.pages:
+            img = ctx.doc.pages[0].image_rgb
+            h_i = img.shape[0]
+            bottom = img[int(h_i * 0.65) :, :]
+            # Ink/colored stamp tends to have strong blue/red saturation or dark high-frequency strokes
+            blue_mask = (bottom[:, :, 2].astype(np.int16) - bottom[:, :, 0].astype(np.int16)) > 28
+            red_mask = (bottom[:, :, 0].astype(np.int16) - bottom[:, :, 2].astype(np.int16)) > 35
+            stamp_ratio = float(np.mean(blue_mask | red_mask))
+            if stamp_ratio > 0.0025:
+                checks.append(
+                    ConsistencyCheckResult(
+                        check_name="Official Seal / Ink Stamp Heuristic",
+                        status="pass",
+                        scope="Visual Seal",
+                        severity="Low",
+                        details="Detected colored seal/ink region in lower signature footer.",
+                        points=0,
+                    )
+                )
+            else:
+                checks.append(
+                    ConsistencyCheckResult(
+                        check_name="Official Seal / Ink Stamp Heuristic",
+                        status="warning",
+                        scope="Visual Seal",
+                        severity="Low",
+                        details="No colored institutional stamp detected in lower footer (verify digital verification QR).",
+                        points=6,
+                    )
+                )
+
+            # 8. QR decode check
+            qr_payloads = decode_qr_barcodes(img)
+            parsed_fields["qr_payload_count"] = len(qr_payloads)
+            if qr_payloads:
+                qr_join = " ".join(qr_payloads)
+                roll_ok = bool(parsed_fields.get("roll_number") and parsed_fields["roll_number"] in qr_join)
+                checks.append(
+                    ConsistencyCheckResult(
+                        check_name="Transcript QR Verification Check",
+                        status="pass" if (roll_ok or len(qr_join) > 8) else "warning",
+                        scope="QR Consistency",
+                        severity="Low" if roll_ok else "Medium",
+                        details=f"Decoded {len(qr_payloads)} QR barcode(s) on transcript.",
+                        points=0 if (roll_ok or len(qr_join) > 8) else 10,
+                    )
+                )
+
+        local_score = min(100, sum(c.points for c in checks) + sum(i.points for i in ctx.tampering.indicators))
+        return DetectorResult(
+            document_type=self.document_type,
+            fields=parsed_fields,
+            checks=checks,
+            risk_score=local_score,
+            verdict=compute_verdict_from_score(local_score),
+        )

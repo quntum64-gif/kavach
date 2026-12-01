@@ -1,14 +1,18 @@
 [browser]
 gatherUsageStats = false
 
+[client]
+showSidebarNavigation = false
+toolbarMode = "minimal"
+
 [server]
 headless = true
 port = 8501
 
 [theme]
 base = "dark"
-primaryColor = "#06B6D4"
-backgroundColor = "#060B18"
-secondaryBackgroundColor = "#0B152B"
-textColor = "#F1F5F9"
+primaryColor = "#3B82F6"
+backgroundColor = "#0A0F1C"
+secondaryBackgroundColor = "#111827"
+textColor = "#E5E7EB"
 font = "sans serif"

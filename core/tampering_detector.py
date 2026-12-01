@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import io
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 import cv2
 import numpy as np
-from PIL import Image
+from PIL import Image, ExifTags
 
 from core.document_loader import LoadedDocument, LoadedPage
 from core.ocr_extractor import OCRToken
@@ -59,26 +60,32 @@ def detect_tampering(doc: LoadedDocument, ocr_tokens: List[OCRToken]) -> Tamperi
     ela_previews: Dict[int, np.ndarray] = {}
     counter = 1
 
-    # 1. PDF Metadata & Structural Anomalies
+    # 1. PDF Metadata & Structural Anomalies or Image EXIF Software Forensics
     if doc.is_pdf:
         meta_inds = _analyze_pdf_structure(doc, start_idx=counter)
         indicators.extend(meta_inds)
         counter += len(meta_inds)
+    else:
+        exif_inds = _analyze_image_exif(doc, start_idx=counter)
+        indicators.extend(exif_inds)
+        counter += len(exif_inds)
 
-    # 2. Per-page Visual & Typography Forensics
+    # 2. Per-page Visual & Typography Forensics (parallel visual kernels)
     for page in doc.pages:
-        ela_heatmap, ela_inds = _analyze_ela(page, is_pdf=doc.is_pdf, start_idx=counter)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            fut_ela = pool.submit(_analyze_ela, page, doc.is_pdf, counter)
+            fut_noise = pool.submit(_analyze_local_noise, page, doc.is_pdf, counter + 10)
+            fut_cm = pool.submit(_analyze_copy_move_orb, page, counter + 20)
+            ela_heatmap, ela_inds = fut_ela.result()
+            noise_inds = fut_noise.result()
+            cm_inds = fut_cm.result()
+
         ela_previews[page.page_number] = ela_heatmap
-        indicators.extend(ela_inds)
-        counter += len(ela_inds)
-
-        noise_inds = _analyze_local_noise(page, is_pdf=doc.is_pdf, start_idx=counter)
-        indicators.extend(noise_inds)
-        counter += len(noise_inds)
-
-        cm_inds = _analyze_copy_move_orb(page, start_idx=counter)
-        indicators.extend(cm_inds)
-        counter += len(cm_inds)
+        for group in (ela_inds, noise_inds, cm_inds):
+            for ind in group:
+                ind.id = f"IND-{counter:02d}"
+                indicators.append(ind)
+                counter += 1
 
         if doc.is_pdf and page.text_spans:
             font_inds = _analyze_pdf_font_anomalies(page, start_idx=counter)
@@ -102,6 +109,41 @@ def detect_tampering(doc: LoadedDocument, ocr_tokens: List[OCRToken]) -> Tamperi
         ela_previews_rgb=ela_previews,
         metadata_summary=meta_summary,
     )
+
+
+def _analyze_image_exif(doc: LoadedDocument, start_idx: int) -> List[TamperingIndicator]:
+    """Inspect raster EXIF Software/Processing tags for photo/screenshot editors."""
+    inds: List[TamperingIndicator] = []
+    try:
+        pil = Image.open(io.BytesIO(doc.raw_bytes))
+        exif = pil.getexif()
+        if not exif:
+            return inds
+        software = ""
+        for tag_id, val in exif.items():
+            name = ExifTags.TAGS.get(tag_id, "")
+            if name in ("Software", "ProcessingSoftware", "HostComputer"):
+                software += f" {val}"
+        low_sw = software.lower().strip()
+        for kw in EDITING_SOFTWARE_KEYWORDS:
+            if kw in low_sw:
+                inds.append(
+                    TamperingIndicator(
+                        id=f"IND-{start_idx:02d}",
+                        page=1,
+                        category="Image EXIF Metadata",
+                        title="Raster Editing Software Signature",
+                        description=f"EXIF Software tag references image editing software ('{software.strip()}').",
+                        severity="High",
+                        evidence_strength=0.80,
+                        points=18,
+                        bbox=None,
+                    )
+                )
+                break
+    except Exception:
+        pass
+    return inds
 
 
 def _analyze_pdf_structure(doc: LoadedDocument, start_idx: int) -> List[TamperingIndicator]:

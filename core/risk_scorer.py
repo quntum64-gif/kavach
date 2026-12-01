@@ -35,6 +35,7 @@ class RiskAssessment:
     color_hex: str
     summary: str
     factors: List[RiskFactor] = field(default_factory=list)
+    verdict: str = "Likely Authentic"  # "Likely Authentic", "Needs Review", "Likely Suspicious"
 
 
 def compute_risk_score(
@@ -73,21 +74,24 @@ def compute_risk_score(
 
     if score <= RISK_LOW_MAX:
         level = "Low Risk"
-        color_hex = "#16A34A"
+        verdict = "Likely Authentic"
+        color_hex = "#22C55E"
         summary = (
-            "No major tampering or arithmetic anomalies were triggered. Standard verification still applies."
+            "Likely authentic: no significant tampering or structural anomalies detected. Standard verification still applies."
         )
     elif score <= RISK_MEDIUM_MAX:
         level = "Medium Risk"
-        color_hex = "#D97706"
+        verdict = "Needs Review"
+        color_hex = "#F59E0B"
         summary = (
-            "Moderate visual, metadata, or consistency anomalies detected. Manual secondary review is recommended."
+            "Needs manual review: moderate visual, metadata, or field consistency anomalies were detected."
         )
     else:
         level = "High Risk"
-        color_hex = "#DC2626"
+        verdict = "Likely Suspicious"
+        color_hex = "#EF4444"
         summary = (
-            "Multiple high-weight forensic or arithmetic anomalies detected. Escalate for manual verification before approval."
+            "Likely suspicious: multiple high-weight forensic or arithmetic anomalies detected. Escalate before approval."
         )
 
     return RiskAssessment(
@@ -96,4 +100,5 @@ def compute_risk_score(
         color_hex=color_hex,
         summary=summary,
         factors=factors,
+        verdict=verdict,
     )

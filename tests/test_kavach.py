@@ -1,17 +1,33 @@
-"""Automated pytest suite for KAVACH defensive document forensics."""
+"""Automated pytest suite for DocuShield AI / KAVACH defensive document forensics."""
 
 from __future__ import annotations
 
+import numpy as np
 import pytest
 
-from core.consistency_checker import validate_gstin_checksum
-from core.document_loader import DocumentLoadError, load_document
+from core.consistency_checker import ConsistencyCheckResult, validate_gstin_checksum
+from core.detectors import DetectorContext, detector_registry
+from core.document_loader import DocumentLoadError, LoadedDocument, LoadedPage, load_document
+from core.ocr_extractor import ExtractedFields
 from core.pipeline import analyze_document
+from core.risk_scorer import compute_risk_score
 from core.sample_generator import (
     generate_synthetic_invoice_png,
     generate_synthetic_tampered_pdf,
 )
-from core.security import mask_account_number, redact_sensitive_text, validate_upload
+from core.security import ValidationResult, mask_account_number, redact_sensitive_text, validate_upload
+from core.tampering_detector import TamperingReport
+from utils.hashing import compute_perceptual_dhash, compute_sha256, hamming_distance
+from utils.image_quality import assess_image_quality
+from utils.validators import (
+    mask_sensitive_id,
+    validate_aadhaar_verhoeff,
+    validate_driving_licence,
+    validate_ifsc,
+    validate_pan_format,
+    validate_upi_utr,
+    validate_upi_vpa,
+)
 
 
 def test_security_magic_bytes_and_sanitization():
@@ -63,3 +79,94 @@ def test_end_to_end_tampered_pdf_pipeline():
     assert output.risk.level == "High Risk"
     assert len(output.tampering.indicators) >= 3
     assert output.pdf_report_bytes.startswith(b"%PDF-")
+
+
+def test_aadhaar_verhoeff_pan_and_dl_validators():
+    # Compute valid 12-digit Verhoeff example check (499118675248 has Verhoeff residue 0)
+    ok_aadh, _ = validate_aadhaar_verhoeff("4991 1867 5248")
+    assert ok_aadh is True
+    bad_aadh, _ = validate_aadhaar_verhoeff("4991 1867 5249")
+    assert bad_aadh is False
+
+    ok_pan, _, holder = validate_pan_format("ABCDE1234F")
+    assert ok_pan is False  # 'E' is not a valid PAN 4th holder category
+    assert holder is None
+    ok_pan_p, _, holder_p = validate_pan_format("ABCPZ1234F")
+    assert ok_pan_p is True
+    assert holder_p == "Individual"
+
+    ok_dl, _ = validate_driving_licence("MH12 20190012345")
+    assert ok_dl is True
+    bad_dl, _ = validate_driving_licence("ZZ99 20990012345")
+    assert bad_dl is False
+    assert mask_sensitive_id("499118675248") == "********5248"
+
+
+def test_upi_validators_and_masking():
+    assert validate_upi_vpa("merchant@okicici")[0] is True
+    assert validate_upi_vpa("invalid_vpa_without_at")[0] is False
+    assert validate_upi_utr("412345678901")[0] is True
+    assert validate_upi_utr("111111111111")[0] is False
+    assert validate_ifsc("HDFC0001234")[0] is True
+    assert validate_ifsc("HDFC1001234")[0] is False
+
+
+def test_hashing_and_quality_diagnostics():
+    d1 = compute_sha256(b"docushield-sample")
+    d2 = compute_sha256(b"docushield-sample")
+    assert d1 == d2 and len(d1) == 64
+
+    blank = np.zeros((200, 200, 3), dtype=np.uint8)
+    q = assess_image_quality(blank)
+    assert q.is_low_resolution is True
+    assert q.is_blurry is True
+
+    h_a = compute_perceptual_dhash(blank)
+    assert hamming_distance(h_a, h_a) == 0
+
+
+def _make_dummy_ctx(raw_text: str, doc_type: str) -> DetectorContext:
+    img = np.full((600, 800, 3), 245, dtype=np.uint8)
+    page = LoadedPage(page_number=1, image_rgb=img, width=800, height=600)
+    val = ValidationResult(True, "sample.png", "image/png", 1024, "ok")
+    doc = LoadedDocument(validation=val, raw_bytes=b"0", is_pdf=False, pages=[page])
+    fields = ExtractedFields(raw_text=raw_text)
+    return DetectorContext(
+        doc=doc,
+        fields=fields,
+        tampering=TamperingReport(),
+        requested_type=doc_type,
+        sha256_hash="0" * 64,
+        perceptual_dhash="0" * 16,
+    )
+
+
+def test_pluggable_detectors_marksheet_and_bank_balance():
+    ms_text = (
+        "UNIVERSITY STATEMENT OF MARKS\nRoll No: UNI2025001\n"
+        "Math 80 / 100\nPhysics 70 / 100\nGrand Total: 190 / 200\nPercentage: 95.0%"
+    )
+    assert detector_registry.auto_detect(ms_text, _make_dummy_ctx(ms_text, "Auto-detect").doc) == "Marksheet / Academic Transcript"
+    ms_det = detector_registry.get("Marksheet / Academic Transcript")
+    ms_res = ms_det.validate(_make_dummy_ctx(ms_text, "Marksheet / Academic Transcript"))
+    assert any(c.status == "fail" and "Sum" in c.check_name for c in ms_res.checks)
+
+    bank_text = (
+        "BANK ACCOUNT STATEMENT\nIFSC: HDFC0001234\n"
+        "01/04/2026 Opening Balance 1000.00 Cr 1000.00\n"
+        "02/04/2026 UPI Deposit 500.00 Cr 2000.00\n"  # deliberate arithmetic break (1000 + 500 != 2000)
+    )
+    bk_det = detector_registry.get("Bank Statement / Salary Slip")
+    bk_res = bk_det.validate(_make_dummy_ctx(bank_text, "Bank Statement / Salary Slip"))
+    assert any(c.status == "fail" and "Running Balance" in c.check_name for c in bk_res.checks)
+
+
+def test_calibrated_risk_thresholds():
+    ok = compute_risk_score([], [ConsistencyCheckResult("OK", "pass", "Test", "Low", "Good", points=0)])
+    assert ok.score == 0 and ok.verdict == "Likely Authentic" and ok.level == "Low Risk"
+
+    med = compute_risk_score([], [ConsistencyCheckResult("Rev", "warning", "Test", "Medium", "Warn", points=40)])
+    assert med.verdict == "Needs Review" and med.level == "Medium Risk"
+
+    high = compute_risk_score([], [ConsistencyCheckResult("Sus", "fail", "Test", "High", "Bad", points=72)])
+    assert high.verdict == "Likely Suspicious" and high.level == "High Risk"
