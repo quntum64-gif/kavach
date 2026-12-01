@@ -1,17 +1,18 @@
-"""KAVACH – Enterprise AI Document Forensics & Verification Platform (Streamlit Frontend).
+"""DocuShield AI (KAVACH) – Enterprise Document Security & Tampering Defense (Streamlit Frontend).
 
-Designed for high-trust commercial environments, national hackathon evaluations,
-and professional forensic audits.
+Modern SaaS presentation layer built over KAVACH's defensive computer vision,
+PyMuPDF structural traversal, OCR extraction, and arithmetic verification pipeline.
 """
 
 from __future__ import annotations
 
-import io
+import html as html_lib
 import os
 import sys
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+import time
 import types
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional, Tuple
 
 # Ensure 'core' package resolves whether modules are in ./core or in project root (cloud deployment fallback)
 if "core" not in sys.modules:
@@ -47,16 +48,24 @@ from core.firebase_service import FirebaseService
 # -----------------------------------------------------------------------------
 # Streamlit Page Configuration
 # -----------------------------------------------------------------------------
+_FAVICON_SVG = (
+    "data:image/svg+xml,"
+    "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' "
+    "stroke='%234F46E5' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E"
+    "%3Cpath d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'/%3E"
+    "%3Cpath d='m9 12 2 2 4-4' stroke='%2306B6D4'/%3E%3C/svg%3E"
+)
+
 st.set_page_config(
-    page_title="KAVACH | Enterprise AI Document Verification",
-    page_icon="🛡️",
+    page_title="DocuShield AI | Enterprise Document Verification",
+    page_icon=_FAVICON_SVG,
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
 
 # -----------------------------------------------------------------------------
-# Safe HTML Renderer (Prevents Markdown 4-Space Code Block Leaks)
+# Safe HTML & Lucide SVG Icon Helpers
 # -----------------------------------------------------------------------------
 def render_html(html: str) -> None:
     """Render HTML safely without markdown 4-space code block interpretation."""
@@ -64,1612 +73,699 @@ def render_html(html: str) -> None:
     st.markdown(cleaned, unsafe_allow_html=True)
 
 
+def esc(text: Any) -> str:
+    """Escape text for safe inline HTML rendering."""
+    return html_lib.escape(str(text or ""))
+
+
+_LUCIDE_PATHS: Dict[str, str] = {
+    "shield": '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+    "shield-check": '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+    "shield-alert": '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
+    "layers": '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
+    "file-scan": '<path d="M20 10V7l-5-5H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h4"/><polyline points="14 2 14 8 20 8"/><path d="M16 14h2a2 2 0 0 1 2 2v2"/><path d="M20 22h-2a2 2 0 0 1-2-2v-2"/><path d="M12 18h10"/>',
+    "file-text": '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+    "history": '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+    "settings": '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    "search": '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    "bell": '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+    "sun": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+    "moon": '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+    "user": '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    "upload-cloud": '<path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="M12 12v9"/><path d="m16 16-4-4-4 4"/>',
+    "check-circle-2": '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    "alert-triangle": '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    "clock": '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+    "download": '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
+    "eye": '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+    "calculator": '<rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/>',
+    "calendar": '<rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/>',
+    "cpu": '<rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/>',
+    "database": '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/>',
+    "lock": '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    "activity": '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+    "file-check": '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m9 15 2 2 4-4"/>',
+}
+
+
+def lucide_svg(name: str, size: int = 18, color: str = "currentColor", stroke_width: float = 2.0) -> str:
+    """Return an inline Lucide vector icon SVG string."""
+    paths = _LUCIDE_PATHS.get(name, _LUCIDE_PATHS["shield"])
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" '
+        f'viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="{stroke_width}" '
+        f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" '
+        f'style="display:inline-block; vertical-align:middle; flex-shrink:0;">{paths}</svg>'
+    )
+
+
+def _sparkline_svg(values: List[int], color: str = "#06B6D4") -> str:
+    """Render a crisp lightweight SVG trend sparkline."""
+    pts = values if values and len(values) >= 2 else [2, 3, 2, 4, 3, 5]
+    max_v = max(pts) if max(pts) > 0 else 1
+    min_v = min(pts)
+    span = (max_v - min_v) or 1
+    w, h = 84, 26
+    coords = []
+    for i, val in enumerate(pts):
+        x = round(i * (w / max(1, len(pts) - 1)), 1)
+        y = round(h - 3 - ((val - min_v) / span) * (h - 6), 1)
+        coords.append(f"{x},{y}")
+    poly = " ".join(coords)
+    return (
+        f'<svg width="{w}" height="{h}" viewBox="0 0 {w} {h}" fill="none" aria-hidden="true">'
+        f'<polyline points="{poly}" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+        f"</svg>"
+    )
+
+
 # -----------------------------------------------------------------------------
-# KAVACH AI Document Security & Tampering Defense Design System
-# Deep Navy Canvas: #060B18 | Glass Panels: #0B152B | Cards: #112240
-# Cyber Cyan Accent: #22D3EE / #06B6D4 | Electric Blue: #2563EB
+# Theme & Design System CSS Injector (Dark & Light Mode via CSS Variables)
 # -----------------------------------------------------------------------------
-render_html(
-    """
-    <style>
-    :root {
-        --navy-900: #060B18;
-        --navy-800: #0B152B;
-        --navy-700: #112240;
-        --navy-600: #1B3566;
-        --cyan-400: #22D3EE;
-        --cyan-500: #06B6D4;
-        --cyan-600: #0891B2;
-        --royal-blue: #2563EB;
-        --primary-deep: #060B18;
-        --primary-navy: #0B152B;
-        --primary-slate: #1E293B;
-        --cyber-cyan: #22D3EE;
-        --bg-canvas: #060B18;
-        --card-surface: rgba(11, 21, 43, 0.92);
+def _inject_design_system(is_dark: bool) -> None:
+    """Inject modern SaaS design system CSS with light/dark tokens and GPU-friendly animations."""
+    if is_dark:
+        tokens = """
+        --bg-app: #0B1020;
+        --bg-sidebar: #080C19;
+        --bg-surface: #121A2F;
+        --bg-surface-hover: #17223D;
+        --bg-elevated: #0F1629;
+        --bg-glass: rgba(18, 26, 47, 0.82);
+        --border-subtle: rgba(255, 255, 255, 0.08);
+        --border-strong: rgba(255, 255, 255, 0.16);
         --text-primary: #F8FAFC;
-        --text-secondary: #CBD5E1;
-        --text-muted: #94A3B8;
-        --border-subtle: rgba(30, 41, 59, 0.9);
-        --border-focus: rgba(34, 211, 238, 0.5);
-        --emerald-glow: #10B981;
-        --amber-glow: #F59E0B;
-        --crimson-glow: #EF4444;
-        --shadow-soft: 0 6px 20px rgba(0, 0, 0, 0.4);
-        --shadow-card: 0 14px 36px -6px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-        --shadow-hover: 0 22px 46px -8px rgba(6, 182, 212, 0.24), inset 0 1px 0 rgba(103, 232, 249, 0.22);
-    }
+        --text-secondary: #94A3B8;
+        --text-muted: #64748B;
+        --shadow-card: 0 8px 24px -4px rgba(0, 0, 0, 0.45), 0 2px 6px -1px rgba(0, 0, 0, 0.25);
+        --shadow-hover: 0 16px 32px -6px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(6, 182, 212, 0.35);
+        --df-bg: #121A2F;
+        --df-cell-alt: #0F1629;
+        --df-header: #17213B;
+        --df-text: #F8FAFC;
+        --df-border: rgba(255, 255, 255, 0.08);
+        """
+    else:
+        tokens = """
+        --bg-app: #F8FAFC;
+        --bg-sidebar: #FFFFFF;
+        --bg-surface: #FFFFFF;
+        --bg-surface-hover: #F1F5F9;
+        --bg-elevated: #F1F5F9;
+        --bg-glass: rgba(255, 255, 255, 0.86);
+        --border-subtle: rgba(15, 23, 42, 0.08);
+        --border-strong: rgba(15, 23, 42, 0.16);
+        --text-primary: #0F172A;
+        --text-secondary: #475569;
+        --text-muted: #64748B;
+        --shadow-card: 0 4px 16px -2px rgba(15, 23, 42, 0.06), 0 1px 4px -1px rgba(15, 23, 42, 0.04);
+        --shadow-hover: 0 12px 28px -4px rgba(79, 70, 229, 0.14), 0 0 0 1px rgba(79, 70, 229, 0.28);
+        --df-bg: #FFFFFF;
+        --df-cell-alt: #F8FAFC;
+        --df-header: #F1F5F9;
+        --df-text: #0F172A;
+        --df-border: rgba(15, 23, 42, 0.08);
+        """
 
-    /* Base Styling + 3D Cyber Architectural Grid Canvas */
-    .stApp {
-        background-color: #040814 !important;
-        background-image:
-            radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.13) 0%, transparent 38%),
-            radial-gradient(circle at 82% 16%, rgba(99, 102, 241, 0.14) 0%, transparent 42%),
-            radial-gradient(circle at 50% 90%, rgba(37, 99, 235, 0.10) 0%, transparent 45%),
-            linear-gradient(rgba(56, 189, 248, 0.035) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(56, 189, 248, 0.035) 1px, transparent 1px) !important;
-        background-size: 100% 100%, 100% 100%, 100% 100%, 46px 46px, 46px 46px !important;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-        color: var(--text-primary);
-        -webkit-font-smoothing: antialiased;
-    }
+    render_html(
+        f"""
+        <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+        <style>
+        :root {{
+            --primary-indigo: #4F46E5;
+            --primary-blue: #2563EB;
+            --primary-grad: linear-gradient(135deg, #4F46E5 0%, #2563EB 100%);
+            --accent-cyan: #06B6D4;
+            --success: #10B981;
+            --warning: #F59E0B;
+            --danger: #EF4444;
+            {tokens}
+        }}
 
-    /* Prevent Streamlit top bar from clipping page navbar */
-    .main .block-container,
-    div[data-testid="stMainBlockContainer"],
-    .block-container {
-        padding-top: 3.85rem !important;
-        padding-bottom: 3.5rem !important;
-        max-width: 1440px;
-    }
+        /* App Canvas & Typography Scale (12 / 14 / 16 / 20 / 28 / 36) */
+        html, body, .stApp, [data-testid="stAppViewContainer"], .main {{
+            background-color: var(--bg-app) !important;
+            color: var(--text-primary) !important;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+            -webkit-font-smoothing: antialiased;
+        }}
+        header[data-testid="stHeader"] {{
+            background: transparent !important;
+            height: 2.75rem !important;
+        }}
+        .main .block-container,
+        div[data-testid="stMainBlockContainer"],
+        .block-container {{
+            padding-top: 3.25rem !important;
+            padding-bottom: 3rem !important;
+            max-width: 1400px;
+        }}
 
-    /* 3D Keyframe Animations */
-    @keyframes scan-line {
-        0% { top: 0%; opacity: 0.85; }
-        50% { top: 96%; opacity: 1; }
-        100% { top: 0%; opacity: 0.85; }
-    }
-    @keyframes float3D {
-        0%, 100% { transform: perspective(1200px) rotateY(-6deg) rotateX(3deg) translateY(0px); }
-        50% { transform: perspective(1200px) rotateY(-2deg) rotateX(5deg) translateY(-8px); }
-    }
-    @keyframes orbitCW {
-        0% { transform: rotateX(70deg) rotateY(-10deg) rotateZ(0deg); }
-        100% { transform: rotateX(70deg) rotateY(-10deg) rotateZ(360deg); }
-    }
-    @keyframes orbitCCW {
-        0% { transform: rotateX(68deg) rotateY(12deg) rotateZ(360deg); }
-        100% { transform: rotateX(68deg) rotateY(12deg) rotateZ(0deg); }
-    }
-    @keyframes radarPulse {
-        0% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.75); }
-        70% { transform: scale(1.08); box-shadow: 0 0 0 8px rgba(56, 189, 248, 0); }
-        100% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(56, 189, 248, 0); }
-    }
-    @keyframes ambientGlow {
-        0%, 100% { opacity: 0.85; }
-        50% { opacity: 1; }
-    }
-    @keyframes cardEntrance {
-        from { opacity: 0; transform: perspective(900px) translate3d(0, 14px, -18px); }
-        to { opacity: 1; transform: perspective(900px) translate3d(0, 0, 0); }
-    }
+        /* GPU-Friendly Keyframe Animations (150-300ms ease-out + subtle scan effects) */
+        @keyframes fadeSlideUp {{
+            from {{ opacity: 0; transform: translateY(10px); }}
+            to {{ opacity: 1; transform: translateY(0); }}
+        }}
+        @keyframes scanLineMove {{
+            0% {{ transform: translateY(0%); opacity: 0.75; }}
+            50% {{ transform: translateY(260px); opacity: 1; }}
+            100% {{ transform: translateY(0%); opacity: 0.75; }}
+        }}
+        @keyframes heroGradientShift {{
+            0% {{ background-position: 0% 50%; }}
+            50% {{ background-position: 100% 50%; }}
+            100% {{ background-position: 0% 50%; }}
+        }}
+        @keyframes shieldPulse {{
+            0%, 100% {{ transform: scale(1); box-shadow: 0 0 0 0 rgba(6, 182, 212, 0.45); }}
+            50% {{ transform: scale(1.04); box-shadow: 0 0 0 10px rgba(6, 182, 212, 0); }}
+        }}
+        @keyframes shimmerWave {{
+            0% {{ background-position: -200% 0; }}
+            100% {{ background-position: 200% 0; }}
+        }}
+        @keyframes ringDraw {{
+            from {{ stroke-dashoffset: 251.2; }}
+        }}
 
-    /* 3D Orbital Stage Container */
-    .hero-3d-stage {
-        position: relative;
-        perspective: 1200px;
-        transform-style: preserve-3d;
-        padding: 0.65rem 0.25rem;
-    }
-    .orbit-ring-3d-1 {
-        position: absolute;
-        top: 50%;
-        left: 50%;
-        width: 112%;
-        height: 112%;
-        margin-left: -56%;
-        margin-top: -56%;
-        border-radius: 50%;
-        border: 1.5px dashed rgba(56, 189, 248, 0.25);
-        pointer-events: none;
-        animation: orbitCW 16s linear infinite;
-        z-index: 0;
-    }
-    .orbit-ring-3d-2 {
-        position: absolute;
-        top: 50%;
-        left: 50%;
-        width: 96%;
-        height: 96%;
-        margin-left: -48%;
-        margin-top: -48%;
-        border-radius: 50%;
-        border: 1px solid rgba(129, 140, 248, 0.22);
-        pointer-events: none;
-        animation: orbitCCW 22s linear infinite;
-        z-index: 0;
-    }
+        @media (prefers-reduced-motion: reduce) {{
+            *, *::before, *::after {{
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+                scroll-behavior: auto !important;
+            }}
+        }}
 
-    /* 3D Glass & Neon Glow Utilities */
-    .glass-panel {
-        background: linear-gradient(155deg, rgba(13, 25, 52, 0.94) 0%, rgba(8, 16, 36, 0.96) 100%);
-        border: 1px solid rgba(51, 65, 85, 0.85);
-        box-shadow: 0 14px 32px -6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-    }
-    .glow-cyan {
-        box-shadow: 0 0 28px rgba(6, 182, 212, 0.28);
-    }
-    .glow-red {
-        box-shadow: 0 0 28px rgba(239, 68, 68, 0.32);
-    }
-    .glow-emerald {
-        box-shadow: 0 0 28px rgba(16, 185, 129, 0.28);
-    }
+        /* Focus-visible WCAG AA Accessibility Rings */
+        button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible {{
+            outline: 2px solid var(--accent-cyan) !important;
+            outline-offset: 2px !important;
+        }}
 
-    /* Sidebar Styling */
-    section[data-testid="stSidebar"] {
-        background: linear-gradient(180deg, #060B18 0%, #091226 55%, #0B152B 100%) !important;
-        border-right: 1px solid rgba(30, 41, 59, 0.9) !important;
-        box-shadow: 6px 0 32px rgba(0, 0, 0, 0.5);
-    }
-    section[data-testid="stSidebar"] * {
-        color: #F1F5F9 !important;
-    }
-    section[data-testid="stSidebar"] hr {
-        border-color: rgba(30, 41, 59, 0.9) !important;
-        margin: 0.75rem 0;
-    }
-    section[data-testid="stSidebar"] .stTextInput input {
-        background-color: #0F172A !important;
-        color: #FFFFFF !important;
-        border: 1px solid #1E293B !important;
-        border-radius: 10px !important;
-        font-size: 0.86rem !important;
-        transition: all 0.2s ease;
-    }
-    section[data-testid="stSidebar"] .stTextInput input:focus {
-        border-color: #22D3EE !important;
-        box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.25) !important;
-    }
+        /* Sidebar Styling */
+        section[data-testid="stSidebar"] {{
+            background-color: var(--bg-sidebar) !important;
+            border-right: 1px solid var(--border-subtle) !important;
+            transition: width 220ms ease-out;
+        }}
+        section[data-testid="stSidebar"] * {{
+            color: var(--text-primary) !important;
+        }}
+        section[data-testid="stSidebar"] hr {{
+            border-color: var(--border-subtle) !important;
+            margin: 16px 0 !important;
+        }}
+        section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button {{
+            justify-content: flex-start !important;
+            text-align: left !important;
+            background: transparent !important;
+            border: 1px solid transparent !important;
+            color: var(--text-secondary) !important;
+            padding: 10px 14px !important;
+            border-radius: 12px !important;
+            font-weight: 600 !important;
+            font-size: 14px !important;
+            box-shadow: none !important;
+            transition: transform 180ms ease-out, background-color 180ms ease-out, color 180ms ease-out !important;
+        }}
+        section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button * {{
+            color: var(--text-secondary) !important;
+        }}
+        section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button:hover {{
+            background-color: var(--bg-surface-hover) !important;
+            color: var(--text-primary) !important;
+            transform: translateX(2px) !important;
+        }}
+        section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button:hover * {{
+            color: var(--text-primary) !important;
+        }}
+        section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button[kind="primary"] {{
+            background: var(--primary-grad) !important;
+            color: #FFFFFF !important;
+            border: 1px solid rgba(255, 255, 255, 0.14) !important;
+            box-shadow: 0 4px 14px rgba(79, 70, 229, 0.3) !important;
+        }}
+        section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button[kind="primary"] * {{
+            color: #FFFFFF !important;
+            font-weight: 700 !important;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stCheckbox"] {{
+            background: var(--bg-surface) !important;
+            border: 1px solid var(--border-subtle) !important;
+            border-radius: 12px !important;
+            padding: 8px 12px !important;
+            margin-bottom: 8px !important;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stCheckbox"] label p {{
+            font-size: 13px !important;
+            font-weight: 600 !important;
+            color: var(--text-primary) !important;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stTextInput"] label p {{
+            font-size: 12px !important;
+            font-weight: 700 !important;
+            text-transform: uppercase !important;
+            letter-spacing: 0.05em !important;
+            color: var(--text-secondary) !important;
+        }}
 
-    /* Top Sticky Glass Navigation Bar */
-    .top-navbar-wrapper {
-        background: linear-gradient(145deg, rgba(13, 25, 52, 0.96) 0%, rgba(11, 21, 43, 0.96) 100%);
-        border: 1px solid rgba(51, 65, 85, 0.9);
-        border-radius: 16px;
-        padding: 0.9rem 1.4rem;
-        margin-bottom: 1.35rem;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        flex-wrap: wrap;
-        gap: 0.85rem;
-        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-    }
-    .top-nav-left {
-        display: flex;
-        align-items: center;
-        gap: 0.9rem;
-    }
-    .brand-logo-pill {
-        background: linear-gradient(135deg, #06B6D4 0%, #1D4ED8 100%);
-        color: #FFFFFF;
-        font-weight: 900;
-        font-size: 0.95rem;
-        padding: 0.45rem 0.9rem;
-        border-radius: 12px;
-        display: inline-flex;
-        align-items: center;
-        gap: 0.45rem;
-        box-shadow: 0 4px 18px rgba(6, 182, 212, 0.3);
-        letter-spacing: 0.05em;
-    }
-    .top-nav-title {
-        font-size: 1.05rem;
-        font-weight: 800;
-        color: #FFFFFF;
-        letter-spacing: -0.01em;
-    }
-    .top-nav-subtitle {
-        font-size: 0.78rem;
-        color: #94A3B8;
-        font-weight: 500;
-    }
-    .top-nav-right {
-        display: flex;
-        align-items: center;
-        gap: 0.65rem;
-        flex-wrap: wrap;
-    }
-    .status-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.45rem;
-        padding: 0.34rem 0.8rem;
-        border-radius: 9999px;
-        font-size: 0.76rem;
-        font-weight: 700;
-        letter-spacing: 0.02em;
-    }
-    .status-badge.online {
-        background: rgba(16, 185, 129, 0.12);
-        color: #34D399;
-        border: 1px solid rgba(16, 185, 129, 0.35);
-    }
-    .status-badge.local {
-        background: rgba(245, 158, 11, 0.12);
-        color: #FBBF24;
-        border: 1px solid rgba(245, 158, 11, 0.35);
-    }
-    .status-badge.auditor {
-        background: rgba(6, 182, 212, 0.12);
-        color: #22D3EE;
-        border: 1px solid rgba(6, 182, 212, 0.35);
-    }
-    .radar-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background: #22D3EE;
-        display: inline-block;
-        animation: radarPulse 1.8s infinite;
-    }
+        /* Top Glass Navbar */
+        .ds-navbar {{
+            background: var(--bg-glass);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--border-subtle);
+            border-radius: 16px;
+            padding: 12px 20px;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+            box-shadow: var(--shadow-card);
+            animation: fadeSlideUp 200ms ease-out;
+        }}
+        .ds-brand-mark {{
+            width: 38px;
+            height: 38px;
+            border-radius: 12px;
+            background: var(--primary-grad);
+            color: #FFFFFF;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.35);
+            flex-shrink: 0;
+        }}
+        .ds-nav-title {{
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin: 0;
+            line-height: 1.25;
+        }}
+        .ds-nav-sub {{
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin: 0;
+        }}
+        .ds-pill {{
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 12px;
+            border-radius: 9999px;
+            font-size: 12px;
+            font-weight: 600;
+            border: 1px solid var(--border-subtle);
+            background: var(--bg-surface);
+            color: var(--text-primary);
+        }}
+        .ds-pill.success {{
+            background: rgba(16, 185, 129, 0.12);
+            color: #10B981;
+            border-color: rgba(16, 185, 129, 0.28);
+        }}
+        .ds-pill.warning {{
+            background: rgba(245, 158, 11, 0.12);
+            color: #F59E0B;
+            border-color: rgba(245, 158, 11, 0.28);
+        }}
+        .ds-pill.danger {{
+            background: rgba(239, 68, 68, 0.12);
+            color: #EF4444;
+            border-color: rgba(239, 68, 68, 0.28);
+        }}
+        .ds-pill.cyan {{
+            background: rgba(6, 182, 212, 0.12);
+            color: #06B6D4;
+            border-color: rgba(6, 182, 212, 0.3);
+        }}
 
-    /* Executive Hero Banner & Interactive Scanner Card */
-    .kavach-hero {
-        background: radial-gradient(circle at 85% 15%, rgba(6, 182, 212, 0.22) 0%, transparent 45%),
-                    radial-gradient(circle at 10% 90%, rgba(37, 99, 235, 0.18) 0%, transparent 45%),
-                    linear-gradient(135deg, #060B18 0%, #0B152B 55%, #112240 100%);
-        padding: 2rem 2.3rem;
-        border-radius: 20px;
-        color: #FFFFFF;
-        margin-bottom: 1.5rem;
-        box-shadow: 0 20px 45px -8px rgba(0, 0, 0, 0.55), 0 0 25px rgba(6, 182, 212, 0.12);
-        border: 1px solid rgba(34, 211, 238, 0.25);
-        position: relative;
-        overflow: hidden;
-        animation: cardEntrance 0.5s ease-out;
-    }
-    .kavach-hero h1 {
-        margin: 0;
-        font-size: 2.05rem;
-        font-weight: 900;
-        color: #FFFFFF;
-        letter-spacing: -0.025em;
-    }
-    .kavach-hero p {
-        margin: 0.6rem 0 0 0;
-        color: #CBD5E1;
-        font-size: 0.96rem;
-        line-height: 1.6;
-        max-width: 900px;
-    }
-    .hero-gradient-text {
-        background: linear-gradient(90deg, #22D3EE 0%, #7DD3FC 50%, #3B82F6 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        background-clip: text;
-    }
-    .hero-pill-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.45rem;
-        padding: 0.32rem 0.85rem;
-        border-radius: 9999px;
-        background: rgba(6, 182, 212, 0.12);
-        border: 1px solid rgba(6, 182, 212, 0.35);
-        color: #67E8F9;
-        font-size: 0.76rem;
-        font-weight: 700;
-        margin-bottom: 0.85rem;
-    }
-    .hero-tags-row {
-        display: flex;
-        gap: 0.6rem;
-        margin-top: 1.2rem;
-        flex-wrap: wrap;
-    }
-    .hero-tag-pill {
-        background: rgba(15, 23, 42, 0.75);
-        border: 1px solid rgba(51, 65, 85, 0.9);
-        backdrop-filter: blur(8px);
-        padding: 0.32rem 0.8rem;
-        border-radius: 8px;
-        font-size: 0.8rem;
-        font-weight: 600;
-        color: #E2E8F0;
-        transition: all 0.2s ease;
-    }
-    .hero-tag-pill:hover {
-        background: rgba(6, 182, 212, 0.15);
-        border-color: rgba(34, 211, 238, 0.5);
-        color: #FFFFFF;
-        transform: translateY(-1px);
-    }
+        /* Reusable SaaS Card Component */
+        .ds-card {{
+            background: var(--bg-glass);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid var(--border-subtle);
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: var(--shadow-card);
+            transition: transform 200ms ease-out, box-shadow 200ms ease-out, border-color 200ms ease-out;
+            animation: fadeSlideUp 220ms ease-out both;
+        }}
+        .ds-card:hover {{
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-hover);
+        }}
+        .ds-kpi-card {{
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: var(--shadow-card);
+            transition: transform 180ms ease-out, box-shadow 180ms ease-out;
+            animation: fadeSlideUp 240ms ease-out both;
+        }}
+        .ds-kpi-card:hover {{
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-hover);
+        }}
+        .ds-kpi-label {{
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-secondary);
+        }}
+        .ds-kpi-value {{
+            font-size: 28px;
+            font-weight: 800;
+            color: var(--text-primary);
+            line-height: 1.15;
+            margin-top: 6px;
+            font-variant-numeric: tabular-nums;
+        }}
+        .ds-kpi-icon {{
+            width: 36px;
+            height: 36px;
+            border-radius: 12px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }}
 
-    /* 3D Holographic Scanning Preview Card */
-    .hero-scan-outer {
-        border-radius: 20px;
-        padding: 2px;
-        background: linear-gradient(145deg, rgba(34, 211, 238, 0.55) 0%, rgba(30, 41, 59, 0.8) 48%, rgba(59, 130, 246, 0.45) 100%);
-        box-shadow: 0 28px 60px -10px rgba(0, 0, 0, 0.75), 0 0 36px rgba(6, 182, 212, 0.2);
-        animation: float3D 6s ease-in-out infinite;
-        transform-style: preserve-3d;
-        transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s ease;
-    }
-    .hero-scan-outer:hover {
-        animation-play-state: paused;
-        transform: perspective(1200px) rotateY(0deg) rotateX(0deg) translateY(-6px) scale(1.01);
-        box-shadow: 0 34px 70px -10px rgba(0, 0, 0, 0.8), 0 0 46px rgba(34, 211, 238, 0.32);
-    }
-    .hero-scan-inner {
-        background: linear-gradient(160deg, rgba(13, 25, 52, 0.97) 0%, rgba(6, 11, 24, 0.98) 100%);
-        border-radius: 18px;
-        padding: 1.4rem;
-        border: 1px solid rgba(51, 65, 85, 0.85);
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
-        position: relative;
-        overflow: hidden;
-    }
-    .scan-laser-beam {
-        position: absolute;
-        left: 0;
-        right: 0;
-        height: 3px;
-        background: linear-gradient(90deg, transparent 0%, #22D3EE 50%, transparent 100%);
-        box-shadow: 0 0 20px #22D3EE;
-        animation: scan-line 2.8s ease-in-out infinite;
-        pointer-events: none;
-        z-index: 5;
-    }
+        /* Animated Skeleton Shimmer */
+        .ds-skeleton {{
+            height: 14px;
+            border-radius: 8px;
+            background: linear-gradient(90deg, var(--bg-elevated) 25%, var(--border-subtle) 50%, var(--bg-elevated) 75%);
+            background-size: 200% 100%;
+            animation: shimmerWave 1.4s infinite linear;
+        }}
 
-    /* 3D Defense Feature Cards */
-    .kavach-feature-card {
-        background: linear-gradient(160deg, rgba(14, 27, 56, 0.92) 0%, rgba(8, 16, 36, 0.96) 100%);
-        border: 1px solid rgba(51, 65, 85, 0.9);
-        border-bottom: 3px solid rgba(6, 182, 212, 0.35);
-        border-radius: 18px;
-        padding: 1.4rem;
-        box-shadow: 0 14px 32px -6px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-        transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.28s ease, box-shadow 0.28s ease;
-        height: 100%;
-    }
-    .kavach-feature-card:hover {
-        border-color: rgba(34, 211, 238, 0.65);
-        border-bottom-color: #22D3EE;
-        box-shadow: 0 22px 44px -8px rgba(0, 0, 0, 0.7), 0 0 28px rgba(6, 182, 212, 0.22);
-        transform: perspective(900px) rotateX(2.5deg) translateY(-6px);
-    }
-    .kavach-feature-icon {
-        width: 46px;
-        height: 46px;
-        border-radius: 12px;
-        background: linear-gradient(145deg, #16294F 0%, #0B152B 100%);
-        border: 1px solid rgba(34, 211, 238, 0.3);
-        box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.15);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1.35rem;
-        margin-bottom: 0.9rem;
-    }
+        /* Global Button System */
+        html body .stApp button,
+        html body [data-testid="stAppViewContainer"] button,
+        html body [data-testid="stButton"] button,
+        html body [data-testid="stDownloadButton"] button,
+        html body button[data-testid="baseButton-secondary"],
+        html body button[kind="secondary"] {{
+            background: var(--bg-surface) !important;
+            color: var(--text-primary) !important;
+            border: 1px solid var(--border-strong) !important;
+            border-radius: 12px !important;
+            font-weight: 600 !important;
+            font-size: 14px !important;
+            padding: 8px 16px !important;
+            box-shadow: none !important;
+            transition: transform 160ms ease-out, border-color 160ms ease-out, background-color 160ms ease-out !important;
+        }}
+        html body .stApp button *,
+        html body [data-testid="stButton"] button *,
+        html body [data-testid="stDownloadButton"] button * {{
+            color: var(--text-primary) !important;
+        }}
+        html body .stApp button:hover,
+        html body [data-testid="stButton"] button:hover,
+        html body [data-testid="stDownloadButton"] button:hover {{
+            background: var(--bg-surface-hover) !important;
+            border-color: var(--accent-cyan) !important;
+            transform: translateY(-1px) !important;
+        }}
+        html body .stApp button:active {{
+            transform: translateY(0px) scale(0.99) !important;
+        }}
 
-    /* KPI Cards */
-    .kpi-card {
-        background: rgba(11, 21, 43, 0.85);
-        backdrop-filter: blur(12px);
-        border: 1px solid rgba(30, 41, 59, 0.9);
-        border-radius: 16px;
-        padding: 1.3rem 1.4rem;
-        box-shadow: var(--shadow-card);
-        transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease, border-color 0.25s ease;
-        position: relative;
-        overflow: hidden;
-    }
-    .kpi-card:hover {
-        transform: translateY(-4px);
-        box-shadow: var(--shadow-hover);
-        border-color: rgba(34, 211, 238, 0.5);
-    }
-    .kpi-card::before {
-        content: "";
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        height: 3px;
-        background: linear-gradient(90deg, #06B6D4, #2563EB);
-    }
-    .kpi-card.low::before { background: linear-gradient(90deg, #059669, #34D399); }
-    .kpi-card.med::before { background: linear-gradient(90deg, #D97706, #FBBF24); }
-    .kpi-card.high::before { background: linear-gradient(90deg, #DC2626, #F87171); }
-    .kpi-card.primary::before { background: linear-gradient(90deg, #22D3EE, #3B82F6); }
+        /* Primary Gradient Buttons */
+        html body .stApp button[kind="primary"],
+        html body button[data-testid="baseButton-primary"],
+        html body button[kind="primary"] *,
+        html body button[data-testid="baseButton-primary"] *,
+        html body [data-testid="stFormSubmitButton"] button,
+        html body [data-testid="stFormSubmitButton"] button * {{
+            background: var(--primary-grad) !important;
+            color: #FFFFFF !important;
+            border: 1px solid rgba(255, 255, 255, 0.16) !important;
+            box-shadow: 0 4px 14px rgba(79, 70, 229, 0.35) !important;
+        }}
+        html body .stApp button[kind="primary"]:hover,
+        html body button[data-testid="baseButton-primary"]:hover,
+        html body [data-testid="stFormSubmitButton"] button:hover {{
+            filter: brightness(1.08);
+            box-shadow: 0 8px 20px rgba(37, 99, 235, 0.42) !important;
+        }}
 
-    .kpi-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        margin-bottom: 0.45rem;
-    }
-    .kpi-label {
-        font-size: 0.74rem;
-        text-transform: uppercase;
-        letter-spacing: 0.07em;
-        color: #94A3B8;
-        font-weight: 700;
-    }
-    .kpi-icon-bubble {
-        width: 34px;
-        height: 34px;
-        border-radius: 10px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1rem;
-        background: rgba(6, 182, 212, 0.14) !important;
-        color: #22D3EE !important;
-        border: 1px solid rgba(6, 182, 212, 0.28);
-    }
-    .kpi-value {
-        font-size: 2.15rem;
-        font-weight: 900;
-        color: #FFFFFF;
-        line-height: 1.05;
-        letter-spacing: -0.025em;
-    }
-    .kpi-subtext {
-        font-size: 0.8rem;
-        color: #94A3B8;
-        margin-top: 0.45rem;
-        font-weight: 500;
-    }
+        /* Inputs, Selectbox, Dropzone, Tabs, Forms, Dialogs */
+        html body [data-testid="stTextInput"] input,
+        html body input[type="text"],
+        html body input[type="password"] {{
+            background-color: var(--bg-surface) !important;
+            color: var(--text-primary) !important;
+            border: 1px solid var(--border-strong) !important;
+            border-radius: 12px !important;
+            padding: 10px 14px !important;
+            font-size: 14px !important;
+        }}
+        html body [data-baseweb="select"],
+        html body [data-baseweb="select"] > div,
+        html body [data-baseweb="select"] div,
+        html body [data-baseweb="select"] *,
+        html body [data-baseweb="select"] svg {{
+            background-color: var(--bg-surface) !important;
+            color: var(--text-primary) !important;
+            fill: var(--text-secondary) !important;
+        }}
+        html body [data-baseweb="select"] > div {{
+            border: 1px solid var(--border-strong) !important;
+            border-radius: 12px !important;
+        }}
+        html body [data-baseweb="popover"],
+        html body [data-baseweb="menu"],
+        html body li[data-baseweb="menu-item"] {{
+            background-color: var(--bg-surface) !important;
+            color: var(--text-primary) !important;
+        }}
+        html body li[data-baseweb="menu-item"]:hover {{
+            background-color: var(--bg-surface-hover) !important;
+            color: var(--accent-cyan) !important;
+        }}
 
-    /* Enterprise Glass Cards */
-    .enterprise-card {
-        background: rgba(11, 21, 43, 0.85);
-        backdrop-filter: blur(12px);
-        border: 1px solid rgba(30, 41, 59, 0.9);
-        border-radius: 16px;
-        padding: 1.35rem 1.55rem;
-        box-shadow: var(--shadow-card);
-        margin-bottom: 1.25rem;
-        animation: cardEntrance 0.35s ease-out;
-    }
-    .enterprise-card-title {
-        font-size: 1.08rem;
-        font-weight: 800;
-        color: #FFFFFF;
-        margin: 0 0 0.35rem 0;
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        letter-spacing: -0.01em;
-    }
-    .enterprise-card-desc {
-        font-size: 0.86rem;
-        color: #94A3B8;
-        margin: 0 0 0.75rem 0;
-        line-height: 1.55;
-    }
+        /* Drag-and-Drop Zone */
+        [data-testid="stFileUploader"] {{
+            background: var(--bg-surface) !important;
+            border: 1px solid var(--border-subtle) !important;
+            border-radius: 16px !important;
+            padding: 16px !important;
+        }}
+        html body [data-testid="stFileUploaderDropzone"],
+        html body [data-testid="stFileUploader"] section {{
+            background-color: var(--bg-elevated) !important;
+            border: 2px dashed var(--border-strong) !important;
+            border-radius: 14px !important;
+            padding: 20px !important;
+            transition: border-color 200ms ease-out, box-shadow 200ms ease-out !important;
+        }}
+        html body [data-testid="stFileUploaderDropzone"]:hover,
+        html body [data-testid="stFileUploader"] section:hover {{
+            border-color: var(--accent-cyan) !important;
+            box-shadow: 0 0 0 4px rgba(6, 182, 212, 0.12) !important;
+        }}
+        html body [data-testid="stFileUploaderDropzone"] *,
+        html body [data-testid="stFileUploader"] section * {{
+            color: var(--text-primary) !important;
+        }}
 
-    /* Verification Results Banner */
-    .risk-banner {
-        background: rgba(11, 21, 43, 0.92);
-        backdrop-filter: blur(14px);
-        border: 1px solid rgba(51, 65, 85, 0.9);
-        border-radius: 20px;
-        padding: 1.6rem 2rem;
-        margin-bottom: 1.45rem;
-        box-shadow: var(--shadow-card);
-        animation: cardEntrance 0.4s ease-out;
-    }
-    .risk-banner-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 1rem;
-        padding-bottom: 1.15rem;
-        border-bottom: 1px solid rgba(30, 41, 59, 0.9);
-    }
-    .doc-meta-badge {
-        font-size: 0.78rem;
-        color: #22D3EE;
-        font-family: 'JetBrains Mono', monospace;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-        display: inline-flex;
-        align-items: center;
-        gap: 0.5rem;
-    }
-    .risk-status-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.5rem;
-        padding: 0.5rem 1.25rem;
-        border-radius: 9999px;
-        font-size: 0.92rem;
-        font-weight: 800;
-        letter-spacing: 0.02em;
-    }
-    .risk-score-display {
-        display: flex;
-        align-items: baseline;
-        gap: 0.5rem;
-        margin: 0.85rem 0 0.35rem 0;
-    }
-    .risk-score-num {
-        font-size: 3.4rem;
-        font-weight: 900;
-        font-family: 'JetBrains Mono', monospace;
-        line-height: 1;
-        letter-spacing: -0.03em;
-    }
-    .risk-score-total {
-        font-size: 1.1rem;
-        color: #94A3B8;
-        font-weight: 700;
-    }
-    .risk-summary-text {
-        font-size: 0.96rem;
-        color: #CBD5E1;
-        line-height: 1.6;
-        margin: 0.9rem 0 0.45rem 0;
-    }
-    .risk-bar-container {
-        width: 100%;
-        height: 11px;
-        background-color: #0F172A;
-        border: 1px solid #1E293B;
-        border-radius: 9999px;
-        margin: 1.15rem 0 0.6rem 0;
-        overflow: hidden;
-    }
-    .risk-bar-fill {
-        height: 100%;
-        border-radius: 9999px;
-        transition: width 0.85s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-    .risk-bar-ticks {
-        display: flex;
-        justify-content: space-between;
-        font-size: 0.76rem;
-        color: #94A3B8;
-        font-weight: 700;
-    }
+        /* Forms & Containers */
+        html body [data-testid="stForm"],
+        div[data-testid="stVerticalBlockBorderWrapper"] {{
+            background: var(--bg-surface) !important;
+            border: 1px solid var(--border-subtle) !important;
+            border-radius: 16px !important;
+            box-shadow: var(--shadow-card) !important;
+            padding: 20px !important;
+        }}
+        [data-testid="stExpander"] {{
+            background: var(--bg-surface) !important;
+            border: 1px solid var(--border-subtle) !important;
+            border-radius: 14px !important;
+        }}
+        [data-testid="stExpander"] summary,
+        [data-testid="stExpander"] summary p {{
+            color: var(--text-primary) !important;
+            font-weight: 600 !important;
+        }}
+        div[data-testid="stDialog"] > div > div,
+        div[role="dialog"] {{
+            background: var(--bg-surface) !important;
+            border: 1px solid var(--border-subtle) !important;
+            color: var(--text-primary) !important;
+            border-radius: 16px !important;
+        }}
 
-    /* Disclaimer box */
-    .disclaimer-box {
-        background-color: rgba(15, 23, 42, 0.85);
-        border: 1px solid rgba(30, 41, 59, 0.9);
-        border-left: 4px solid #06B6D4;
-        padding: 0.95rem 1.25rem;
-        border-radius: 12px;
-        font-size: 0.84rem;
-        color: #CBD5E1;
-        margin-top: 1.15rem;
-        line-height: 1.55;
-    }
+        /* Labels */
+        .main label,
+        .main [data-testid="stWidgetLabel"] p,
+        div[data-testid="stMainBlockContainer"] label,
+        div[data-testid="stMainBlockContainer"] [data-testid="stWidgetLabel"] p {{
+            color: var(--text-primary) !important;
+            font-weight: 600 !important;
+            font-size: 14px !important;
+        }}
 
-    /* Flagged Indicator Card */
-    .indicator-card {
-        background: rgba(15, 23, 42, 0.85);
-        border: 1px solid rgba(30, 41, 59, 0.9);
-        border-radius: 14px;
-        padding: 1.05rem 1.25rem;
-        margin-bottom: 0.75rem;
-        transition: all 0.25s ease;
-    }
-    .indicator-card:hover {
-        transform: translateX(4px);
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-        border-color: rgba(34, 211, 238, 0.45);
-    }
-    .indicator-card.high { border-left: 5px solid var(--crimson-glow); }
-    .indicator-card.medium { border-left: 5px solid var(--amber-glow); }
-    .indicator-card.low { border-left: 5px solid var(--emerald-glow); }
+        /* Tabs */
+        .stTabs [data-baseweb="tab-list"] {{
+            gap: 8px;
+            border-bottom: 1px solid var(--border-subtle);
+            padding-bottom: 4px;
+        }}
+        .stTabs [data-baseweb="tab"] {{
+            border-radius: 10px 10px 0 0;
+            padding: 10px 16px;
+            font-weight: 600;
+            font-size: 14px;
+            color: var(--text-secondary) !important;
+        }}
+        .stTabs [aria-selected="true"] {{
+            color: var(--accent-cyan) !important;
+            border-bottom: 2px solid var(--accent-cyan) !important;
+        }}
 
-    /* =========================================================================
-       UNIVERSAL KAVACH DARK CYBER-NAVY THEME ENFORCEMENT
-       ========================================================================= */
-    html, body, .stApp, [data-testid="stAppViewContainer"], .main, header[data-testid="stHeader"] {
-        background-color: #060B18 !important;
-        color: #F8FAFC !important;
-    }
-    header[data-testid="stHeader"] {
-        background: rgba(6, 11, 24, 0.85) !important;
-        backdrop-filter: blur(10px) !important;
-    }
+        /* Tables (Sticky Header + Row Hover) */
+        .ds-table-wrap {{
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: var(--shadow-card);
+            animation: fadeSlideUp 220ms ease-out;
+        }}
+        .ds-table-scroll {{
+            max-height: 520px;
+            overflow: auto;
+        }}
+        .ds-table {{
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 14px;
+        }}
+        .ds-table thead th {{
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            background: var(--bg-elevated);
+            color: var(--text-secondary);
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border-subtle);
+            white-space: nowrap;
+        }}
+        .ds-table tbody tr {{
+            border-bottom: 1px solid var(--border-subtle);
+            transition: background-color 150ms ease-out;
+        }}
+        .ds-table tbody tr:hover {{
+            background: var(--bg-surface-hover);
+        }}
+        .ds-table tbody td {{
+            padding: 14px 16px;
+            color: var(--text-primary);
+            vertical-align: middle;
+            white-space: nowrap;
+        }}
 
-    /* ALL BUTTONS GLOBALLY */
-    html body .stApp button,
-    html body [data-testid="stAppViewContainer"] button,
-    html body [data-testid="stButton"] button,
-    html body [data-testid="stDownloadButton"] button,
-    html body button[data-testid="baseButton-secondary"],
-    html body button[kind="secondary"],
-    div[class*="st-key-btn_"] button {
-        background-color: #112240 !important;
-        background: rgba(17, 34, 64, 0.9) !important;
-        color: #F1F5F9 !important;
-        border: 1px solid rgba(51, 65, 85, 0.9) !important;
-        border-radius: 12px !important;
-        font-weight: 700 !important;
-        font-size: 0.84rem !important;
-        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25) !important;
-        padding: 0.52rem 1rem !important;
-        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
-    }
-    html body .stApp button *,
-    html body [data-testid="stAppViewContainer"] button *,
-    html body [data-testid="stButton"] button *,
-    html body [data-testid="stDownloadButton"] button *,
-    html body button[data-testid="baseButton-secondary"] *,
-    div[class*="st-key-btn_"] button * {
-        color: #F1F5F9 !important;
-        font-weight: 700 !important;
-    }
+        /* Verdict & Scanning UI */
+        .ds-scan-stage {{
+            position: relative;
+            overflow: hidden;
+            border-radius: 14px;
+            border: 1px solid var(--border-strong);
+            background: var(--bg-elevated);
+            padding: 16px;
+        }}
+        .ds-scan-beam {{
+            position: absolute;
+            left: 0;
+            right: 0;
+            top: 0;
+            height: 3px;
+            background: linear-gradient(90deg, transparent, #06B6D4, transparent);
+            box-shadow: 0 0 14px #06B6D4;
+            animation: scanLineMove 2.2s ease-in-out infinite;
+            pointer-events: none;
+            z-index: 3;
+        }}
+        .ds-shield-pulse {{
+            width: 48px;
+            height: 48px;
+            border-radius: 14px;
+            background: var(--primary-grad);
+            color: #FFFFFF;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            animation: shieldPulse 1.8s ease-in-out infinite;
+        }}
 
-    /* ALL BUTTONS ON HOVER */
-    html body .stApp button:hover,
-    html body [data-testid="stAppViewContainer"] button:hover,
-    html body [data-testid="stButton"] button:hover,
-    html body [data-testid="stDownloadButton"] button:hover,
-    html body button[data-testid="baseButton-secondary"]:hover,
-    div[class*="st-key-btn_"] button:hover {
-        background-color: #1B3566 !important;
-        background: rgba(27, 53, 102, 0.95) !important;
-        border-color: #22D3EE !important;
-        color: #22D3EE !important;
-        transform: translateY(-2px) !important;
-        box-shadow: 0 6px 20px rgba(6, 182, 212, 0.22) !important;
-    }
-    html body .stApp button:hover *,
-    html body [data-testid="stAppViewContainer"] button:hover *,
-    html body [data-testid="stButton"] button:hover *,
-    html body [data-testid="stDownloadButton"] button:hover *,
-    div[class*="st-key-btn_"] button:hover * {
-        color: #22D3EE !important;
-    }
+        /* Split-Screen Login Hero Panel */
+        .ds-login-hero {{
+            background: linear-gradient(135deg, #4F46E5, #2563EB, #06B6D4);
+            background-size: 200% 200%;
+            animation: heroGradientShift 10s ease infinite;
+            border-radius: 16px;
+            padding: 32px;
+            color: #FFFFFF;
+            box-shadow: var(--shadow-card);
+            position: relative;
+            overflow: hidden;
+        }}
 
-    /* PRIMARY BUTTONS: Cyan-to-Blue Gradient with crisp white text */
-    html body .stApp button[kind="primary"],
-    html body button[data-testid="baseButton-primary"],
-    html body button[kind="primary"] *,
-    html body button[data-testid="baseButton-primary"] *,
-    html body [data-testid="stFormSubmitButton"] button,
-    html body [data-testid="stFormSubmitButton"] button * {
-        background: linear-gradient(135deg, #06B6D4 0%, #2563EB 100%) !important;
-        background-color: #06B6D4 !important;
-        color: #FFFFFF !important;
-        border: 1px solid rgba(34, 211, 238, 0.5) !important;
-        box-shadow: 0 6px 22px rgba(6, 182, 212, 0.3) !important;
-    }
-    html body .stApp button[kind="primary"]:hover,
-    html body button[data-testid="baseButton-primary"]:hover,
-    html body [data-testid="stFormSubmitButton"] button:hover {
-        background: linear-gradient(135deg, #22D3EE 0%, #3B82F6 100%) !important;
-        color: #FFFFFF !important;
-        box-shadow: 0 8px 26px rgba(34, 211, 238, 0.45) !important;
-        transform: translateY(-2px) !important;
-    }
-    html body .stApp button[kind="primary"]:hover *,
-    html body button[data-testid="baseButton-primary"]:hover *,
-    html body [data-testid="stFormSubmitButton"] button:hover * {
-        color: #FFFFFF !important;
-    }
+        /* Native DataFrame Overrides */
+        [data-testid="stDataFrame"],
+        div[data-testid="stDataFrame"] {{
+            background: var(--df-bg) !important;
+            border: 1px solid var(--df-border) !important;
+            border-radius: 14px !important;
+            --gdg-bg-cell: var(--df-bg) !important;
+            --gdg-bg-cell-medium: var(--df-cell-alt) !important;
+            --gdg-bg-header: var(--df-header) !important;
+            --gdg-text-dark: var(--df-text) !important;
+            --gdg-text-medium: var(--df-text) !important;
+            --gdg-border-color: var(--df-border) !important;
+        }}
 
-    /* COMPLETE SELECTBOX OVERRIDE */
-    html body [data-baseweb="select"],
-    html body [data-baseweb="select"] > div,
-    html body [data-baseweb="select"] div,
-    html body [data-baseweb="select"] *,
-    html body [data-baseweb="select"] svg {
-        background-color: #0F172A !important;
-        background: #0F172A !important;
-        color: #F8FAFC !important;
-        fill: #22D3EE !important;
-    }
-    html body [data-baseweb="select"] > div {
-        border: 1px solid #334155 !important;
-        border-radius: 12px !important;
-    }
-    html body [data-baseweb="select"] > div:focus-within {
-        border-color: #22D3EE !important;
-        box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.25) !important;
-    }
+        /* Suppress native tooltip icons in sidebar */
+        section[data-testid="stSidebar"] [data-testid="stTooltipHoverTarget"],
+        section[data-testid="stSidebar"] [data-testid="stTooltipIcon"],
+        section[data-testid="stSidebar"] button[data-testid="stWidgetLabelHelp"] {{
+            display: none !important;
+        }}
 
-    /* DROPDOWN POPUP MENU */
-    html body [data-baseweb="popover"],
-    html body [data-baseweb="menu"],
-    html body li[data-baseweb="menu-item"] {
-        background-color: #0B152B !important;
-        background: #0B152B !important;
-        color: #F1F5F9 !important;
-        border-color: #1E293B !important;
-    }
-    html body li[data-baseweb="menu-item"]:hover {
-        background-color: #112240 !important;
-        color: #22D3EE !important;
-    }
-
-    /* ALL TEXT INPUTS & ADMIN LOGIN INPUTS */
-    html body [data-testid="stTextInput"] input,
-    html body input[type="text"],
-    html body input[type="password"] {
-        background-color: #0F172A !important;
-        background: #0F172A !important;
-        color: #FFFFFF !important;
-        border: 1px solid #334155 !important;
-        border-radius: 12px !important;
-        padding: 0.6rem 0.9rem !important;
-    }
-    html body [data-testid="stTextInput"] input:focus {
-        border-color: #22D3EE !important;
-        box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.2) !important;
-    }
-
-    /* ADMIN LOGIN FORM CARD */
-    html body [data-testid="stForm"] {
-        background: rgba(11, 21, 43, 0.92) !important;
-        backdrop-filter: blur(16px) !important;
-        border: 1px solid rgba(51, 65, 85, 0.9) !important;
-        border-radius: 24px !important;
-        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), 0 0 30px rgba(6, 182, 212, 0.12) !important;
-        padding: 2rem !important;
-    }
-
-    /* FILE UPLOADER DROPZONE */
-    html body [data-testid="stFileUploaderDropzone"],
-    html body [data-testid="stFileUploader"] section {
-        background-color: rgba(15, 23, 42, 0.65) !important;
-        background: rgba(15, 23, 42, 0.65) !important;
-        border: 2px dashed #334155 !important;
-        border-radius: 16px !important;
-        transition: all 0.25s ease !important;
-    }
-    html body [data-testid="stFileUploaderDropzone"]:hover,
-    html body [data-testid="stFileUploader"] section:hover {
-        border-color: rgba(6, 182, 212, 0.65) !important;
-        background: rgba(15, 23, 42, 0.9) !important;
-    }
-    html body [data-testid="stFileUploaderDropzone"] *,
-    html body [data-testid="stFileUploader"] section * {
-        color: #E2E8F0 !important;
-    }
-    html body [data-testid="stFileUploaderDropzone"] button,
-    html body [data-testid="stFileUploader"] section button {
-        background-color: rgba(6, 182, 212, 0.14) !important;
-        background: rgba(6, 182, 212, 0.14) !important;
-        color: #22D3EE !important;
-        border: 1px solid rgba(6, 182, 212, 0.4) !important;
-        border-radius: 10px !important;
-        padding: 0.4rem 0.95rem !important;
-    }
-    html body [data-testid="stFileUploaderDropzone"] button *,
-    html body [data-testid="stFileUploader"] section button * {
-        color: #22D3EE !important;
-        font-weight: 700 !important;
-    }
-
-    /* ALL LABELS IN MAIN CONTENT AREA */
-    .main label,
-    .main [data-testid="stWidgetLabel"] p,
-    .main [data-testid="stSelectbox"] label p,
-    .main [data-testid="stTextInput"] label p,
-    .main [data-testid="stFileUploader"] label p,
-    div[data-testid="stMainBlockContainer"] label,
-    div[data-testid="stMainBlockContainer"] [data-testid="stWidgetLabel"] p {
-        color: #CBD5E1 !important;
-        font-weight: 700 !important;
-        font-size: 0.86rem !important;
-    }
-
-    /* Tabs */
-    .stTabs [data-baseweb="tab-list"] {
-        gap: 0.5rem;
-        border-bottom: 1px solid rgba(30, 41, 59, 0.9);
-        padding-bottom: 0.35rem;
-    }
-    .stTabs [data-baseweb="tab"] {
-        border-radius: 10px 10px 0 0;
-        padding: 0.7rem 1.25rem;
-        font-weight: 700;
-        font-size: 0.9rem;
-        color: #94A3B8 !important;
-        border: none;
-        transition: all 0.2s ease;
-    }
-    .stTabs [aria-selected="true"] {
-        color: #22D3EE !important;
-        background: rgba(6, 182, 212, 0.08) !important;
-        border-bottom: 2.5px solid #22D3EE !important;
-    }
-
-    /* Uploader Wrapper */
-    [data-testid="stFileUploader"] {
-        background: rgba(11, 21, 43, 0.75);
-        border: 1px solid rgba(30, 41, 59, 0.9);
-        border-radius: 16px;
-        padding: 1rem 1.2rem;
-        transition: all 0.25s ease;
-    }
-
-    /* Expanders, Alerts, Code, Dialogs */
-    [data-testid="stExpander"] {
-        background: rgba(11, 21, 43, 0.8) !important;
-        border: 1px solid rgba(30, 41, 59, 0.9) !important;
-        border-radius: 14px !important;
-        color: #F1F5F9 !important;
-    }
-    [data-testid="stExpander"] summary,
-    [data-testid="stExpander"] summary p {
-        color: #F8FAFC !important;
-        font-weight: 700 !important;
-    }
-    div[data-testid="stDialog"] > div > div,
-    div[role="dialog"] {
-        background: #0B152B !important;
-        border: 1px solid #1E293B !important;
-        color: #F8FAFC !important;
-        border-radius: 20px !important;
-    }
-    [data-testid="stCode"] pre, code {
-        background: #0F172A !important;
-        color: #22D3EE !important;
-        border: 1px solid #1E293B !important;
-        border-radius: 8px !important;
-    }
-
-    /* =========================================================================
-       KAVACH Security Dashboard & Cyber Glass Components
-       ========================================================================= */
-    .dashboard-header-wrapper {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 1.25rem;
-        margin-bottom: 1.35rem;
-    }
-    .dashboard-title-box {
-        border-left: 4.5px solid #06B6D4;
-        padding-left: 14px;
-    }
-    .dashboard-title {
-        font-size: 1.85rem;
-        font-weight: 900;
-        color: #FFFFFF;
-        margin: 0;
-        letter-spacing: -0.025em;
-    }
-    .dashboard-subtitle {
-        font-size: 0.9rem;
-        color: #94A3B8;
-        margin: 4px 0 0 0;
-        font-weight: 500;
-    }
-    .header-user-group {
-        display: flex;
-        align-items: center;
-        gap: 0.85rem;
-    }
-    .notification-bell-btn {
-        position: relative;
-        width: 40px;
-        height: 40px;
-        border-radius: 50%;
-        background: rgba(11, 21, 43, 0.9);
-        border: 1px solid #1E293B;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-        cursor: pointer;
-        transition: all 0.2s ease;
-    }
-    .notification-bell-btn:hover {
-        background: #112240;
-        border-color: #22D3EE;
-    }
-    .notification-badge {
-        position: absolute;
-        top: -3px;
-        right: -3px;
-        background: #EF4444;
-        color: #FFFFFF;
-        font-size: 0.65rem;
-        font-weight: 800;
-        border-radius: 50%;
-        width: 17px;
-        height: 17px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        border: 2px solid #060B18;
-    }
-    .profile-pill-box {
-        display: flex;
-        align-items: center;
-        gap: 0.6rem;
-        background: rgba(11, 21, 43, 0.9);
-        border: 1px solid #1E293B;
-        border-radius: 30px;
-        padding: 0.35rem 0.95rem 0.35rem 0.4rem;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-    }
-    .profile-avatar-circle {
-        width: 32px;
-        height: 32px;
-        border-radius: 50%;
-        background: linear-gradient(135deg, #06B6D4 0%, #2563EB 100%);
-        color: #FFFFFF;
-        font-weight: 800;
-        font-size: 0.8rem;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-    .profile-user-name {
-        font-size: 0.88rem;
-        font-weight: 700;
-        color: #F8FAFC;
-    }
-
-    /* Dashboard 3D Stat Cards */
-    .veritrust-stat-card {
-        background: linear-gradient(155deg, rgba(16, 30, 62, 0.94) 0%, rgba(8, 16, 36, 0.97) 100%);
-        border: 1px solid rgba(51, 65, 85, 0.9);
-        border-bottom-width: 3px;
-        border-radius: 18px;
-        padding: 1.3rem 1.35rem;
-        box-shadow: 0 14px 30px -6px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-        position: relative;
-        overflow: hidden;
-        transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s ease, border-color 0.28s ease;
-        margin-bottom: 0.85rem;
-        animation: cardEntrance 0.45s ease-out;
-    }
-    .veritrust-stat-card:hover {
-        transform: perspective(900px) rotateX(3deg) translateY(-6px);
-        box-shadow: 0 22px 44px -8px rgba(0, 0, 0, 0.7), 0 0 28px rgba(6, 182, 212, 0.2);
-        border-color: rgba(34, 211, 238, 0.6);
-    }
-    .veritrust-stat-card.tone-blue { border-color: rgba(59, 130, 246, 0.35); border-bottom-color: #3B82F6; }
-    .veritrust-stat-card.tone-green { border-color: rgba(16, 185, 129, 0.35); border-bottom-color: #10B981; }
-    .veritrust-stat-card.tone-amber { border-color: rgba(245, 158, 11, 0.35); border-bottom-color: #F59E0B; }
-    .veritrust-stat-card.tone-red { border-color: rgba(239, 68, 68, 0.35); border-bottom-color: #EF4444; }
-    .stat-icon-circle {
-        width: 48px;
-        height: 48px;
-        border-radius: 14px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1.35rem;
-        flex-shrink: 0;
-        box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.16);
-    }
-    .stat-icon-circle.blue { background: rgba(59, 130, 246, 0.15); color: #60A5FA; border: 1px solid rgba(59, 130, 246, 0.3); }
-    .stat-icon-circle.green { background: rgba(16, 185, 129, 0.15); color: #34D399; border: 1px solid rgba(16, 185, 129, 0.3); }
-    .stat-icon-circle.red { background: rgba(239, 68, 68, 0.15); color: #F87171; border: 1px solid rgba(239, 68, 68, 0.3); }
-    .stat-icon-circle.amber { background: rgba(245, 158, 11, 0.15); color: #FBBF24; border: 1px solid rgba(245, 158, 11, 0.3); }
-    .stat-card-label {
-        font-size: 0.8rem;
-        color: #94A3B8;
-        font-weight: 700;
-        margin-bottom: 0.2rem;
-    }
-    .stat-card-value {
-        font-size: 1.95rem;
-        font-weight: 900;
-        font-family: 'JetBrains Mono', monospace;
-        color: #FFFFFF;
-        line-height: 1.05;
-        letter-spacing: -0.025em;
-    }
-    .stat-card-trend {
-        font-size: 0.76rem;
-        margin-top: 0.35rem;
-        font-weight: 600;
-    }
-    .veritrust-chart-header {
-        margin-bottom: 0.5rem;
-    }
-    .veritrust-chart-title {
-        font-size: 1.05rem;
-        font-weight: 800;
-        color: #FFFFFF;
-        display: flex;
-        align-items: center;
-        gap: 0.45rem;
-    }
-
-    /* Dark Glass Table */
-    .veritrust-table-wrapper {
-        background: rgba(11, 21, 43, 0.85);
-        border: 1px solid #1E293B;
-        border-radius: 16px;
-        padding: 1.35rem 1.6rem;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-        margin-top: 0.5rem;
-    }
-    .veritrust-table {
-        width: 100%;
-        border-collapse: collapse;
-        margin-top: 0.75rem;
-        font-size: 0.86rem;
-    }
-    .veritrust-table th {
-        text-align: left;
-        padding: 0.75rem 0.65rem;
-        color: #94A3B8;
-        font-size: 0.75rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        border-bottom: 1px solid #1E293B;
-    }
-    .veritrust-table td {
-        padding: 0.85rem 0.65rem;
-        color: #E2E8F0;
-        border-bottom: 1px solid rgba(30, 41, 59, 0.6);
-        vertical-align: middle;
-    }
-    .veritrust-table tr:hover td {
-        background-color: rgba(30, 41, 59, 0.45);
-    }
-    .status-pill-verified {
-        background: rgba(16, 185, 129, 0.15);
-        color: #34D399;
-        border: 1px solid rgba(16, 185, 129, 0.35);
-        padding: 0.25rem 0.65rem;
-        border-radius: 9999px;
-        font-size: 0.76rem;
-        font-weight: 700;
-        display: inline-flex;
-        align-items: center;
-        gap: 0.35rem;
-    }
-    .status-pill-review {
-        background: rgba(245, 158, 11, 0.15);
-        color: #FBBF24;
-        border: 1px solid rgba(245, 158, 11, 0.35);
-        padding: 0.25rem 0.65rem;
-        border-radius: 9999px;
-        font-size: 0.76rem;
-        font-weight: 700;
-        display: inline-flex;
-        align-items: center;
-        gap: 0.35rem;
-    }
-    .status-pill-suspicious {
-        background: rgba(239, 68, 68, 0.15);
-        color: #F87171;
-        border: 1px solid rgba(239, 68, 68, 0.35);
-        padding: 0.25rem 0.65rem;
-        border-radius: 9999px;
-        font-size: 0.76rem;
-        font-weight: 700;
-        display: inline-flex;
-        align-items: center;
-        gap: 0.35rem;
-    }
-    .risk-pill-low {
-        background: rgba(16, 185, 129, 0.15);
-        color: #34D399;
-        border: 1px solid rgba(16, 185, 129, 0.3);
-        padding: 0.2rem 0.65rem;
-        border-radius: 6px;
-        font-weight: 700;
-        font-size: 0.74rem;
-    }
-    .risk-pill-medium {
-        background: rgba(245, 158, 11, 0.15);
-        color: #FBBF24;
-        border: 1px solid rgba(245, 158, 11, 0.3);
-        padding: 0.2rem 0.65rem;
-        border-radius: 6px;
-        font-weight: 700;
-        font-size: 0.74rem;
-    }
-    .risk-pill-high {
-        background: rgba(239, 68, 68, 0.15);
-        color: #F87171;
-        border: 1px solid rgba(239, 68, 68, 0.3);
-        padding: 0.2rem 0.65rem;
-        border-radius: 6px;
-        font-weight: 700;
-        font-size: 0.74rem;
-    }
-
-    /* Table column headers and interactive row buttons */
-    .tbl-hdr-text {
-        color: #94A3B8;
-        font-size: 0.74rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        padding-bottom: 0.35rem;
-    }
-    div[class*="st-key-btn_vd_"] button {
-        background: rgba(30, 41, 59, 0.85) !important;
-        border: 1px solid rgba(6, 182, 212, 0.35) !important;
-        color: #22D3EE !important;
-        padding: 0.25rem 0.65rem !important;
-        border-radius: 8px !important;
-        font-weight: 700 !important;
-        font-size: 0.76rem !important;
-        min-height: 32px !important;
-        height: 32px !important;
-        box-shadow: none !important;
-        transition: all 0.2s ease !important;
-        width: 100% !important;
-    }
-    div[class*="st-key-btn_vd_"] button * {
-        color: #22D3EE !important;
-    }
-    div[class*="st-key-btn_vd_"] button:hover {
-        background: rgba(6, 182, 212, 0.18) !important;
-        border-color: #22D3EE !important;
-        color: #FFFFFF !important;
-        transform: translateY(-1px) !important;
-    }
-    div[class*="st-key-btn_vd_"] button:hover * {
-        color: #FFFFFF !important;
-    }
-    .st-key-btn_view_all_records button {
-        background: transparent !important;
-        border: none !important;
-        color: #22D3EE !important;
-        font-weight: 700 !important;
-        font-size: 0.85rem !important;
-        padding: 0.2rem 0.5rem !important;
-        min-height: auto !important;
-        box-shadow: none !important;
-        float: right !important;
-        justify-content: flex-end !important;
-    }
-    .st-key-btn_view_all_records button * {
-        color: #22D3EE !important;
-    }
-    .st-key-btn_view_all_records button:hover {
-        background: transparent !important;
-        text-decoration: underline !important;
-        color: #67E8F9 !important;
-    }
-    div[class*="st-key-tf_"] button {
-        border-radius: 8px !important;
-        font-size: 0.75rem !important;
-        font-weight: 700 !important;
-        padding: 0.2rem 0.55rem !important;
-        min-height: 28px !important;
-        height: 28px !important;
-    }
-
-    /* Modern container border wrapper */
-    div[data-testid="stVerticalBlockBorderWrapper"] {
-        background: rgba(11, 21, 43, 0.82) !important;
-        border: 1px solid rgba(30, 41, 59, 0.9) !important;
-        border-radius: 16px !important;
-        box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35) !important;
-        padding: 1.15rem 1.4rem !important;
-    }
-
-    /* Sidebar Navigation Pill Buttons (Replaces native radio circles cleanly) */
-    section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button {
-        justify-content: flex-start !important;
-        text-align: left !important;
-        background: transparent !important;
-        border: 1px solid transparent !important;
-        color: #CBD5E1 !important;
-        padding: 0.65rem 0.95rem !important;
-        border-radius: 11px !important;
-        font-weight: 600 !important;
-        font-size: 0.9rem !important;
-        box-shadow: none !important;
-        margin-bottom: 0.12rem !important;
-    }
-    section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button * {
-        color: #CBD5E1 !important;
-    }
-    section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button:hover {
-        background: rgba(30, 41, 59, 0.7) !important;
-        border-color: rgba(56, 189, 248, 0.3) !important;
-        color: #FFFFFF !important;
-        transform: translateX(3px) !important;
-    }
-    section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button:hover * {
-        color: #FFFFFF !important;
-    }
-    section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button[kind="primary"] {
-        background: linear-gradient(90deg, rgba(2, 132, 199, 0.35) 0%, rgba(37, 99, 235, 0.38) 100%) !important;
-        border: 1px solid rgba(56, 189, 248, 0.55) !important;
-        color: #FFFFFF !important;
-        font-weight: 800 !important;
-        box-shadow: 0 6px 20px rgba(2, 132, 199, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
-    }
-    section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button[kind="primary"] * {
-        color: #FFFFFF !important;
-    }
-
-    /* =========================================================================
-       SIDEBAR HIGH CONTRAST & VISIBILITY (Dark Navy Cyber Sidebar)
-       ========================================================================= */
-    html body section[data-testid="stSidebar"],
-    html body section[data-testid="stSidebar"] *,
-    html body section[data-testid="stSidebar"] label,
-    html body section[data-testid="stSidebar"] label p,
-    html body section[data-testid="stSidebar"] label span,
-    html body section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p,
-    html body section[data-testid="stSidebar"] [data-testid="stCheckbox"] label,
-    html body section[data-testid="stSidebar"] [data-testid="stCheckbox"] label p,
-    html body section[data-testid="stSidebar"] [data-testid="stCheckbox"] label span,
-    html body section[data-testid="stSidebar"] [data-testid="stTextInput"] label,
-    html body section[data-testid="stSidebar"] [data-testid="stTextInput"] label p {
-        color: #FFFFFF !important;
-    }
-
-    /* Sidebar Checkbox Container Card */
-    html body section[data-testid="stSidebar"] [data-testid="stCheckbox"] {
-        background: rgba(17, 34, 64, 0.55) !important;
-        padding: 0.5rem 0.75rem !important;
-        border-radius: 10px !important;
-        border: 1px solid rgba(51, 65, 85, 0.85) !important;
-        margin-bottom: 0.45rem !important;
-        transition: all 0.2s ease !important;
-    }
-    html body section[data-testid="stSidebar"] [data-testid="stCheckbox"]:hover {
-        background: rgba(17, 34, 64, 0.85) !important;
-        border-color: rgba(34, 211, 238, 0.45) !important;
-    }
-    html body section[data-testid="stSidebar"] [data-testid="stCheckbox"] label p {
-        color: #F8FAFC !important;
-        font-size: 0.84rem !important;
-        font-weight: 600 !important;
-    }
-
-    /* Sidebar Input Labels & Inputs */
-    html body section[data-testid="stSidebar"] [data-testid="stTextInput"] label p {
-        color: #CBD5E1 !important;
-        font-size: 0.78rem !important;
-        font-weight: 700 !important;
-        text-transform: uppercase !important;
-        letter-spacing: 0.05em !important;
-    }
-    html body section[data-testid="stSidebar"] [data-testid="stTextInput"] input {
-        background-color: #0F172A !important;
-        color: #FFFFFF !important;
-        border: 1px solid #334155 !important;
-        border-radius: 10px !important;
-        font-size: 0.86rem !important;
-        font-weight: 600 !important;
-    }
-
-    /* Sidebar Action Buttons */
-    html body section[data-testid="stSidebar"] .stButton > button {
-        background-color: #112240 !important;
-        background: #112240 !important;
-        color: #F8FAFC !important;
-        border: 1px solid #334155 !important;
-        border-radius: 10px !important;
-        font-weight: 700 !important;
-        transition: all 0.2s ease !important;
-    }
-    html body section[data-testid="stSidebar"] .stButton > button * {
-        color: #F8FAFC !important;
-    }
-    html body section[data-testid="stSidebar"] .stButton > button:hover {
-        background: linear-gradient(135deg, #06B6D4 0%, #2563EB 100%) !important;
-        color: #FFFFFF !important;
-        border-color: #22D3EE !important;
-        box-shadow: 0 4px 16px rgba(6, 182, 212, 0.35) !important;
-    }
-    html body section[data-testid="stSidebar"] .stButton > button:hover * {
-        color: #FFFFFF !important;
-    }
-
-    /* Suppress tooltip help button boxes in sidebar */
-    section[data-testid="stSidebar"] [data-testid="stTooltipHoverTarget"],
-    section[data-testid="stSidebar"] [data-testid="stTooltipIcon"],
-    section[data-testid="stSidebar"] button[data-testid="stWidgetLabelHelp"],
-    section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] button,
-    section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] div[data-testid="stTooltipHoverTarget"] {
-        display: none !important;
-        visibility: hidden !important;
-        width: 0 !important;
-        height: 0 !important;
-        padding: 0 !important;
-        margin: 0 !important;
-        border: none !important;
-        background: transparent !important;
-    }
-
-    /* =========================================================================
-       DYNAMIC ANIMATIONS & HIGH-CONTRAST PALETTE
-       ========================================================================= */
-    @keyframes fadeInUp {
-        from {
-            opacity: 0;
-            transform: translateY(14px);
-        }
-        to {
-            opacity: 1;
-            transform: translateY(0);
-        }
-    }
-    @keyframes pulseGlowGreen {
-        0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6); }
-        50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
-    }
-    @keyframes pulseGlowRed {
-        0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); }
-        50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
-    }
-    @keyframes pulseGlowAmber {
-        0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.6); }
-        50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
-    }
-    @keyframes borderGlowPulse {
-        0%, 100% { border-color: rgba(37, 99, 235, 0.25); }
-        50% { border-color: rgba(37, 99, 235, 0.6); }
-    }
-    @keyframes shimmerHighlight {
-        0% { background-position: -200% 0; }
-        100% { background-position: 200% 0; }
-    }
-
-    /* KPI Summary Cards Grid */
-    .history-kpi-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-        gap: 1rem;
-        margin-bottom: 1.25rem;
-    }
-    .history-kpi-card {
-        background: rgba(11, 21, 43, 0.85);
-        backdrop-filter: blur(12px);
-        border: 1px solid rgba(30, 41, 59, 0.95);
-        border-radius: 16px;
-        padding: 1.05rem 1.25rem;
-        display: flex;
-        align-items: center;
-        gap: 0.95rem;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-        transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-        animation: fadeInUp 0.4s ease-out;
-    }
-    .history-kpi-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 12px 28px rgba(6, 182, 212, 0.16);
-        border-color: rgba(34, 211, 238, 0.5);
-    }
-    .history-kpi-icon {
-        width: 44px;
-        height: 44px;
-        border-radius: 12px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1.25rem;
-        flex-shrink: 0;
-    }
-    .history-kpi-label {
-        font-size: 0.74rem;
-        font-weight: 700;
-        color: #94A3B8;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-    }
-    .history-kpi-value {
-        font-size: 1.45rem;
-        font-weight: 900;
-        font-family: 'JetBrains Mono', monospace;
-        color: #FFFFFF;
-        line-height: 1.2;
-        margin-top: 0.15rem;
-    }
-
-    /* Forensic Registry Table Container */
-    .forensic-registry-card {
-        background: rgba(11, 21, 43, 0.88);
-        backdrop-filter: blur(12px);
-        border: 1px solid #1E293B;
-        border-radius: 18px;
-        overflow: hidden;
-        box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
-        margin-top: 1rem;
-        margin-bottom: 1.25rem;
-        animation: fadeInUp 0.45s cubic-bezier(0.16, 1, 0.3, 1);
-        transition: box-shadow 0.3s ease, border-color 0.3s ease;
-    }
-    .forensic-registry-card:hover {
-        border-color: rgba(6, 182, 212, 0.4);
-        box-shadow: 0 14px 38px rgba(6, 182, 212, 0.12);
-    }
-    .forensic-table-top-bar {
-        background: linear-gradient(135deg, #060B18 0%, #0F1E3E 100%);
-        padding: 0.95rem 1.35rem;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        border-bottom: 1px solid #1E293B;
-    }
-    .forensic-table-top-title {
-        color: #FFFFFF;
-        font-weight: 800;
-        font-size: 0.94rem;
-        display: flex;
-        align-items: center;
-        gap: 0.55rem;
-        letter-spacing: 0.01em;
-    }
-    .forensic-table-top-badge {
-        background: rgba(6, 182, 212, 0.15);
-        color: #22D3EE;
-        border: 1px solid rgba(34, 211, 238, 0.35);
-        padding: 0.22rem 0.65rem;
-        border-radius: 999px;
-        font-size: 0.76rem;
-        font-weight: 700;
-    }
-    .forensic-table-scroll-area {
-        width: 100%;
-        overflow-x: auto;
-    }
-    .forensic-main-table {
-        width: 100%;
-        border-collapse: collapse;
-        text-align: left;
-    }
-    .forensic-main-table thead th {
-        background: rgba(15, 23, 42, 0.9);
-        color: #94A3B8;
-        font-size: 0.72rem;
-        font-weight: 800;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        padding: 0.88rem 1.15rem;
-        border-bottom: 1px solid #1E293B;
-        white-space: nowrap;
-    }
-    .forensic-main-table tbody tr {
-        border-bottom: 1px solid rgba(30, 41, 59, 0.65);
-        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-    .forensic-main-table tbody tr:hover {
-        background: rgba(30, 41, 59, 0.55);
-        transform: translateX(3px);
-    }
-    .forensic-main-table tbody tr:last-child {
-        border-bottom: none;
-    }
-    .forensic-main-table tbody td {
-        padding: 0.9rem 1.15rem;
-        font-size: 0.86rem;
-        color: #E2E8F0;
-        vertical-align: middle;
-        white-space: nowrap;
-    }
-
-    /* Cyber Document ID Pill */
-    .cyber-doc-pill {
-        background: rgba(6, 182, 212, 0.12);
-        color: #22D3EE;
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.78rem;
-        font-weight: 700;
-        padding: 0.24rem 0.55rem;
-        border-radius: 6px;
-        border: 1px solid rgba(6, 182, 212, 0.3);
-        display: inline-flex;
-        align-items: center;
-        gap: 0.28rem;
-        letter-spacing: 0.02em;
-        transition: all 0.2s ease;
-    }
-    .cyber-doc-pill:hover {
-        border-color: #22D3EE;
-        color: #FFFFFF;
-        background: rgba(6, 182, 212, 0.25);
-    }
-
-    /* Status and Risk Badges */
-    .badge-status-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.38rem;
-        padding: 0.3rem 0.72rem;
-        border-radius: 9999px;
-        font-size: 0.76rem;
-        font-weight: 800;
-        letter-spacing: 0.02em;
-        white-space: nowrap;
-    }
-    .badge-low-risk {
-        background: rgba(16, 185, 129, 0.15);
-        color: #34D399;
-        border: 1px solid rgba(16, 185, 129, 0.35);
-    }
-    .badge-med-risk {
-        background: rgba(245, 158, 11, 0.15);
-        color: #FBBF24;
-        border: 1px solid rgba(245, 158, 11, 0.35);
-    }
-    .badge-high-risk {
-        background: rgba(239, 68, 68, 0.15);
-        color: #F87171;
-        border: 1px solid rgba(239, 68, 68, 0.35);
-    }
-    .pulse-dot-green {
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: #10B981;
-        display: inline-block;
-        animation: pulseGlowGreen 2s infinite;
-    }
-    .pulse-dot-amber {
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: #F59E0B;
-        display: inline-block;
-        animation: pulseGlowAmber 2s infinite;
-    }
-    .pulse-dot-red {
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: #EF4444;
-        display: inline-block;
-        animation: pulseGlowRed 2s infinite;
-    }
-
-    /* Micro Risk Meter Bar */
-    .micro-meter-container {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-    }
-    .micro-meter-track {
-        width: 52px;
-        height: 6px;
-        background: #1E293B;
-        border-radius: 99px;
-        overflow: hidden;
-    }
-    .micro-meter-fill {
-        height: 100%;
-        border-radius: 99px;
-    }
-
-    /* Universal Streamlit Dataframe Dark Theme Overrides */
-    [data-testid="stDataFrame"],
-    [data-testid="stDataFrameGlideDataGrid"],
-    div[data-testid="stDataFrame"] {
-        background: #0B152B !important;
-        border: 1px solid #1E293B !important;
-        border-radius: 14px !important;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4) !important;
-        animation: fadeInUp 0.4s ease-out !important;
-        --gdg-bg-cell: #0B152B !important;
-        --gdg-bg-cell-medium: #0F172A !important;
-        --gdg-bg-header: #112240 !important;
-        --gdg-text-dark: #F8FAFC !important;
-        --gdg-text-medium: #CBD5E1 !important;
-        --gdg-border-color: #1E293B !important;
-    }
-    </style>
-    """
-)
+        @media (max-width: 768px) {{
+            .main .block-container,
+            div[data-testid="stMainBlockContainer"] {{
+                padding-top: 3rem !important;
+                padding-left: 12px !important;
+                padding-right: 12px !important;
+            }}
+            .ds-navbar {{
+                padding: 12px 14px;
+            }}
+        }}
+        </style>
+        """
+    )
 
 
 # -----------------------------------------------------------------------------
-# Firebase Service Singleton
+# Firebase Service Singleton & Caching Helpers
 # -----------------------------------------------------------------------------
 @st.cache_resource
 def get_firebase_service() -> FirebaseService:
@@ -1704,17 +800,25 @@ def _get_cached_demo_pdf():
 # Session State Initialization
 # -----------------------------------------------------------------------------
 def _init_session_state() -> None:
-    if "session_history" not in st.session_state:
-        st.session_state["session_history"] = []
-    if "latest_result" not in st.session_state:
-        st.session_state["latest_result"] = None
-    if "demo_file" not in st.session_state:
-        st.session_state["demo_file"] = None
-    if "uploader_ver" not in st.session_state:
-        st.session_state["uploader_ver"] = 0
+    defaults: Dict[str, Any] = {
+        "session_history": [],
+        "latest_result": None,
+        "demo_file": None,
+        "uploader_ver": 0,
+        "ui_theme": "dark",
+        "nav_page": "Overview",
+        "activity_tf": "7D",
+        "scan_durations": [],
+        "dash_page": 0,
+        "hist_page": 0,
+        "global_search": "",
+    }
+    for k, v in defaults.items():
+        if k not in st.session_state:
+            st.session_state[k] = v
 
 
-def _record_session_history(res: AnalysisOutput) -> None:
+def _record_session_history(res: Any) -> None:
     record = {
         "document_id": res.document_id,
         "filename": res.validation.sanitized_filename,
@@ -1754,102 +858,123 @@ def _generate_document_preview_thumbnail(file_name: str, file_bytes: bytes) -> O
 
 
 # -----------------------------------------------------------------------------
-# Enterprise Top Navigation Bar
+# Reusable Top Bar (Title, Search, Notifications, Theme Toggle, Profile)
 # -----------------------------------------------------------------------------
-def _render_top_navbar(active_page: str, fb_service: FirebaseService, analyst_id: str) -> None:
-    now_utc = datetime.now(timezone.utc).strftime("%d %b %Y &bull; %H:%M UTC")
+def _render_top_navbar(active_page: str, fb_service: FirebaseService, analyst_id: str, alert_count: int = 0) -> None:
+    is_dark = st.session_state.get("ui_theme", "dark") == "dark"
+    cloud_pill = (
+        f'<span class="ds-pill success">{lucide_svg("database", 13, "#10B981")} Firestore Synced</span>'
+        if fb_service.is_connected
+        else f'<span class="ds-pill warning">{lucide_svg("database", 13, "#F59E0B")} Local Session</span>'
+    )
+    analyst_display = esc(analyst_id.strip() or "Auditor")
+    notif_badge = (
+        f'<span class="ds-pill danger">{lucide_svg("bell", 13, "#EF4444")} {alert_count} Flagged</span>'
+        if alert_count > 0
+        else f'<span class="ds-pill">{lucide_svg("bell", 13)} 0 Alerts</span>'
+    )
 
-    if fb_service.is_connected:
-        cloud_html = '<div class="status-badge online"><span class="radar-dot"></span>Firestore Sync Active</div>'
-    else:
-        cloud_html = '<div class="status-badge local"><span style="width:8px; height:8px; border-radius:50%; background:#F59E0B; display:inline-block;"></span>Local Auditing Mode</div>'
-
-    analyst_display = analyst_id.strip() if analyst_id.strip() else "Inspector (Guest)"
-
-    html = f"""
-    <div class="top-navbar-wrapper">
-        <div class="top-nav-left">
-            <div class="brand-logo-pill"><span>🛡️</span> KAVACH <span style="font-size:0.68rem; background:rgba(6,182,212,0.22); color:#67E8F9; border:1px solid rgba(34,211,238,0.4); padding:0.1rem 0.38rem; border-radius:5px;">AI</span></div>
-            <div>
-                <div class="top-nav-title">{active_page}</div>
-                <div class="top-nav-subtitle">Detect. Verify. Protect. &bull; AI Document Security &amp; Tampering Defense</div>
+    render_html(
+        f"""
+        <div class="ds-navbar" role="banner" aria-label="Workspace navigation bar">
+            <div style="display:flex; align-items:center; gap:12px;">
+                <div class="ds-brand-mark">{lucide_svg("shield-check", 20, "#FFFFFF")}</div>
+                <div>
+                    <p class="ds-nav-title">{esc(active_page)}</p>
+                    <p class="ds-nav-sub">DocuShield AI &bull; Defensive Document Forensics</p>
+                </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span class="ds-pill cyan">{lucide_svg("activity", 13, "#06B6D4")} Pipeline Ready</span>
+                {cloud_pill}
+                {notif_badge}
+                <span class="ds-pill">{lucide_svg("user", 13)} {analyst_display}</span>
             </div>
         </div>
-        <div class="top-nav-right">
-            <div class="status-badge online"><span class="radar-dot"></span>AI Engine Online</div>
-            {cloud_html}
-            <div class="status-badge auditor"><span>👤</span> {analyst_display}</div>
-            <div style="font-size:0.78rem; color:#94A3B8; font-weight:700; margin-left:0.25rem;">{now_utc}</div>
-        </div>
-    </div>
-    """
-    render_html(html)
+        """
+    )
+
+    # Interactive Top Utility Strip (Search jump + Theme Toggle)
+    u_col1, u_col2, u_col3 = st.columns([6.5, 2.2, 1.3], vertical_alignment="center")
+    with u_col1:
+        q = st.text_input(
+            "Search documents",
+            value=st.session_state.get("global_search", ""),
+            placeholder="Search verified scans by Document ID, company, or filename...",
+            label_visibility="collapsed",
+            key=f"top_search_{active_page.lower().replace(' ', '_')}",
+        )
+        if q != st.session_state.get("global_search", ""):
+            st.session_state["global_search"] = q
+    with u_col2:
+        if st.button("Search Registry", key=f"top_go_hist_{active_page.lower().replace(' ', '_')}", use_container_width=True):
+            st.session_state["nav_page"] = "Verification History"
+            st.rerun()
+    with u_col3:
+        toggle_label = "Light Mode" if is_dark else "Dark Mode"
+        if st.button(toggle_label, key=f"theme_toggle_{active_page.lower().replace(' ', '_')}", use_container_width=True):
+            st.session_state["ui_theme"] = "light" if is_dark else "dark"
+            st.rerun()
 
 
 # -----------------------------------------------------------------------------
-# Verification Results Banner & Visual Gauges
+# Reusable Verdict Banner with Animated Confidence Ring
 # -----------------------------------------------------------------------------
-def _render_risk_banner(res: AnalysisOutput) -> None:
-    score = res.risk.score
-    color = res.risk.color_hex
+def _render_risk_banner(res: Any) -> None:
+    score = int(res.risk.score)
+    confidence = max(0, min(100, 100 - score))
 
     if score <= 29:
-        status_bg = "rgba(16, 185, 129, 0.16)"
-        status_text = "#34D399"
-        status_border = "rgba(16, 185, 129, 0.4)"
-        banner_glow = "0 0 28px rgba(16, 185, 129, 0.16)"
-        status_label = "VERIFIED AUTHENTIC &bull; LOW RISK"
-        badge_icon = "✓"
+        verdict_title = "Authentic"
+        pill_cls = "success"
+        ring_color = "#10B981"
+        icon_name = "shield-check"
     elif score <= 59:
-        status_bg = "rgba(245, 158, 11, 0.16)"
-        status_text = "#FBBF24"
-        status_border = "rgba(245, 158, 11, 0.4)"
-        banner_glow = "0 0 28px rgba(245, 158, 11, 0.16)"
-        status_label = "REQUIRES AUDIT &bull; MEDIUM RISK"
-        badge_icon = "⚠️"
+        verdict_title = "Review Advised"
+        pill_cls = "warning"
+        ring_color = "#F59E0B"
+        icon_name = "alert-triangle"
     else:
-        status_bg = "rgba(239, 68, 68, 0.16)"
-        status_text = "#F87171"
-        status_border = "rgba(239, 68, 68, 0.45)"
-        banner_glow = "0 0 30px rgba(239, 68, 68, 0.22)"
-        status_label = "TAMPERING DETECTED &bull; HIGH RISK"
-        badge_icon = "🚨"
+        verdict_title = "Suspicious"
+        pill_cls = "danger"
+        ring_color = "#EF4444"
+        icon_name = "shield-alert"
 
-    progress_percent = min(max(score, 0), 100)
+    circumference = 251.2
+    dash_offset = round(circumference * (1.0 - (confidence / 100.0)), 2)
 
     html = f"""
-    <div class="risk-banner" style="border-top: 4px solid {color}; box-shadow: {banner_glow};">
-        <div class="risk-banner-header">
-            <div>
-                <div class="doc-meta-badge">
-                    <span>DOC ID: {res.document_id}</span>
-                    <span>&bull;</span>
-                    <span>{res.document_type}</span>
-                    <span>&bull;</span>
-                    <span>{res.validation.sanitized_filename}</span>
+    <div class="ds-card" style="border-top: 3px solid {ring_color}; margin-bottom: 16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px;">
+            <div style="display:flex; align-items:center; gap:20px; flex-wrap:wrap;">
+                <div style="position:relative; width:96px; height:96px; flex-shrink:0;" aria-label="Authenticity confidence ring">
+                    <svg width="96" height="96" viewBox="0 0 96 96">
+                        <circle cx="48" cy="48" r="40" fill="none" stroke="var(--border-subtle)" stroke-width="8" />
+                        <circle cx="48" cy="48" r="40" fill="none" stroke="{ring_color}" stroke-width="8"
+                            stroke-linecap="round" stroke-dasharray="{circumference}" stroke-dashoffset="{dash_offset}"
+                            transform="rotate(-90 48 48)" style="animation: ringDraw 600ms ease-out;" />
+                    </svg>
+                    <div style="position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;">
+                        <span style="font-size:20px; font-weight:800; color:var(--text-primary); line-height:1;">{confidence}%</span>
+                        <span style="font-size:10px; font-weight:600; color:var(--text-secondary);">TRUST</span>
+                    </div>
                 </div>
-                <div class="risk-score-display">
-                    <span class="risk-score-num" style="color:{color};">{score}</span>
-                    <span class="risk-score-total">/ 100 Heuristic Risk Index</span>
+                <div>
+                    <div style="font-size:12px; color:var(--text-secondary); font-weight:600; margin-bottom:4px;">
+                        {esc(res.document_id)} &bull; {esc(res.document_type)} &bull; {esc(res.validation.sanitized_filename)}
+                    </div>
+                    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                        <span style="font-size:28px; font-weight:800; color:var(--text-primary); letter-spacing:-0.02em;">{verdict_title}</span>
+                        <span class="ds-pill {pill_cls}">{lucide_svg(icon_name, 14, ring_color)} Risk Index: {score}/100</span>
+                    </div>
+                    <p style="font-size:14px; color:var(--text-secondary); margin:8px 0 0 0; line-height:1.5; max-width:760px;">
+                        {esc(res.risk.summary)}
+                    </p>
                 </div>
             </div>
-            <div class="risk-status-pill" style="background:{status_bg}; color:{status_text}; border:1.5px solid {status_border}; box-shadow: 0 4px 16px {status_bg};">
-                <span>{badge_icon}</span> {status_label}
-            </div>
         </div>
-
-        <div class="risk-bar-container">
-            <div class="risk-bar-fill" style="width: {progress_percent}%; background-color: {color}; box-shadow: 0 0 12px {color};"></div>
-        </div>
-        <div class="risk-bar-ticks">
-            <span style="color:#34D399;">0 Low Risk (Authentic)</span>
-            <span style="color:#FBBF24;">30 Medium Risk (Audit Advised)</span>
-            <span style="color:#F87171;">60–100 High Risk (Tampering Suspected)</span>
-        </div>
-
-        <p class="risk-summary-text">{res.risk.summary}</p>
-        <div class="disclaimer-box">
-            <strong style="color:#22D3EE;">Forensic Guidance:</strong> {SHORT_DISCLAIMER}
+        <div style="margin-top:16px; padding:12px 16px; border-radius:12px; background:var(--bg-elevated); border-left:3px solid #06B6D4; font-size:12px; color:var(--text-secondary); line-height:1.5;">
+            <strong style="color:var(--text-primary);">Forensic Notice:</strong> {esc(SHORT_DISCLAIMER)}
         </div>
     </div>
     """
@@ -1857,17 +982,22 @@ def _render_risk_banner(res: AnalysisOutput) -> None:
 
 
 # -----------------------------------------------------------------------------
-# Forensic Analysis Details Component (Results Page)
+# Forensic Analysis Details Component (Results Screen)
 # -----------------------------------------------------------------------------
-def _render_analysis_details(res: AnalysisOutput) -> None:
+def _render_analysis_details(res: Any) -> None:
     import pandas as pd
+
+    is_dark = st.session_state.get("ui_theme", "dark") == "dark"
+    chart_bg = "#121A2F" if is_dark else "#FFFFFF"
+    chart_fg = "#F8FAFC" if is_dark else "#0F172A"
+    grid_col = "rgba(255,255,255,0.08)" if is_dark else "rgba(15,23,42,0.08)"
 
     _render_risk_banner(res)
 
-    dl_col1, dl_col2 = st.columns([2, 3])
+    dl_col1, dl_col2, dl_col3 = st.columns([2.2, 1.8, 3.0], vertical_alignment="center")
     with dl_col1:
         st.download_button(
-            label="📄 Download Official PDF Forensic Report",
+            label="Download PDF Report",
             data=res.pdf_report_bytes,
             file_name=f"{res.document_id}_kavach_report.pdf",
             mime="application/pdf",
@@ -1875,35 +1005,32 @@ def _render_analysis_details(res: AnalysisOutput) -> None:
             use_container_width=True,
         )
     with dl_col2:
+        with st.popover("Share Summary", use_container_width=True):
+            share_txt = (
+                f"DocuShield AI Verification Summary\n"
+                f"Document ID: {res.document_id}\n"
+                f"File: {res.validation.sanitized_filename}\n"
+                f"Type: {res.document_type}\n"
+                f"Risk Score: {res.risk.score}/100 ({res.risk.level})\n"
+                f"Summary: {res.risk.summary}"
+            )
+            st.code(share_txt, language="text")
+    with dl_col3:
         if res.firebase_saved:
-            st.success(f"✓ Cloud Record: {res.firebase_message}")
+            st.success(f"Cloud Record Synced: {res.firebase_message}")
         else:
             st.info(f"Local Session Record: {res.firebase_message}")
 
-    st.markdown("<div style='height: 0.6rem;'></div>", unsafe_allow_html=True)
-
     tab_vis, tab_ocr, tab_cons, tab_risk = st.tabs(
         [
-            "🔍 Visual Highlighting & Forensics",
-            "🧾 Extracted Fields (OCR)",
-            "✅ Internal Consistency Checks",
-            "📊 Heuristic Risk Breakdown",
+            "Visual Forensics",
+            "Extracted Entities",
+            "Consistency Checks",
+            "Risk Breakdown",
         ]
     )
 
-    # TAB 1: Visual Highlighting
     with tab_vis:
-        render_html(
-            """
-            <div style="margin: 0.5rem 0 1rem 0;">
-                <h4 style="margin:0; font-size:1.08rem; color:#FFFFFF; font-weight:800;">Multi-Modal Forensic Inspection</h4>
-                <p style="margin:0.2rem 0 0 0; font-size:0.86rem; color:#94A3B8;">
-                    Visual anomaly segmentation, Error Level Analysis (ELA) re-compression deltas, and localized editing boundaries.
-                </p>
-            </div>
-            """
-        )
-
         page_nums = sorted(res.annotated_pages_rgb.keys())
         selected_page = (
             st.selectbox("Select Document Page", page_nums, format_func=lambda p: f"Page {p}")
@@ -1922,199 +1049,106 @@ def _render_analysis_details(res: AnalysisOutput) -> None:
         ela_img = res.tampering.ela_previews_rgb.get(selected_page)
 
         if view_mode == "Annotated Bounding Boxes":
-            st.image(
-                annot_img,
-                caption=f"Defensive Forensic Inspection — Suspicious Regions Highlighted (Page {selected_page})",
-                use_container_width=True,
-            )
+            st.image(annot_img, caption=f"Suspicious Regions Highlighted (Page {selected_page})", use_container_width=True)
         elif view_mode == "Side-by-Side (Original vs Annotated)":
             c1, c2 = st.columns(2)
             c1.image(orig_img, caption="Original Rendered Page", use_container_width=True)
-            c2.image(annot_img, caption="Forensic Bounding Boxes & Flags", use_container_width=True)
+            c2.image(annot_img, caption="Forensic Bounding Boxes", use_container_width=True)
         else:
             if ela_img is not None:
                 c1, c2 = st.columns(2)
                 c1.image(annot_img, caption="Annotated Regions", use_container_width=True)
-                c2.image(
-                    ela_img,
-                    caption="Error Level Analysis (ELA) Residual Heatmap (Bright areas indicate local re-compression disparity)",
-                    use_container_width=True,
-                )
+                c2.image(ela_img, caption="Error Level Analysis (ELA) Residual Heatmap", use_container_width=True)
             else:
-                st.image(annot_img, caption="Annotated Regions (ELA preview unavailable for this document)", use_container_width=True)
+                st.image(annot_img, caption="Annotated Regions (ELA preview unavailable)", use_container_width=True)
 
-        st.markdown("<div style='height: 1rem;'></div>", unsafe_allow_html=True)
-        st.subheader("Flagged Tampering Indicators (Heuristic)")
-
+        st.subheader("Flagged Tampering Indicators")
         if not res.tampering.indicators:
-            st.success("✓ No localized pixel editing, copy-move duplication, or structural PDF anomalies detected.")
+            st.success("No localized pixel editing, copy-move duplication, or structural PDF anomalies detected.")
         else:
             for idx, ind in enumerate(res.tampering.indicators, start=1):
-                sev_color = "#F87171" if ind.severity == "High" else ("#FBBF24" if ind.severity == "Medium" else "#34D399")
-                sev_bg = "rgba(239, 68, 68, 0.16)" if ind.severity == "High" else ("rgba(245, 158, 11, 0.16)" if ind.severity == "Medium" else "rgba(16, 185, 129, 0.16)")
-                sev_border = "rgba(239, 68, 68, 0.4)" if ind.severity == "High" else ("rgba(245, 158, 11, 0.4)" if ind.severity == "Medium" else "rgba(16, 185, 129, 0.4)")
+                sev_cls = "danger" if ind.severity == "High" else ("warning" if ind.severity == "Medium" else "success")
+                sev_color = "#EF4444" if ind.severity == "High" else ("#F59E0B" if ind.severity == "Medium" else "#10B981")
                 loc = f"Page {ind.page}" + (f" | Box {ind.bbox}" if ind.bbox else " | Document-wide")
-
-                ind_html = f"""
-                <div class="indicator-card {ind.severity.lower()}">
-                    <div style="display:flex; align-items:center; gap:0.5rem; margin-bottom:0.35rem; flex-wrap:wrap;">
-                        <span style="font-size:0.8rem; font-weight:800; color:#22D3EE;">#{idx}</span>
-                        <span style="font-weight:800; font-size:0.96rem; color:#FFFFFF;">{ind.title}</span>
-                        <span style="background:{sev_bg}; color:{sev_color}; border:1px solid {sev_border}; font-size:0.74rem; font-weight:800; padding:0.18rem 0.6rem; border-radius:9999px;">
-                            {ind.severity} Severity
-                        </span>
-                        <span style="background:rgba(30, 41, 59, 0.9); color:#CBD5E1; border:1px solid #334155; font-size:0.74rem; font-weight:700; padding:0.18rem 0.6rem; border-radius:6px;">
-                            {ind.category}
-                        </span>
+                render_html(
+                    f"""
+                    <div class="ds-card" style="border-left: 4px solid {sev_color}; margin-bottom: 12px; padding: 16px;">
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+                            <span style="font-size:12px; font-weight:700; color:var(--accent-cyan);">#{idx}</span>
+                            <span style="font-size:16px; font-weight:700; color:var(--text-primary);">{esc(ind.title)}</span>
+                            <span class="ds-pill {sev_cls}">{esc(ind.severity)} Severity</span>
+                            <span class="ds-pill">{esc(ind.category)}</span>
+                        </div>
+                        <p style="font-size:14px; color:var(--text-secondary); margin:0 0 6px 0; line-height:1.5;">{esc(ind.description)}</p>
+                        <div style="font-size:12px; color:var(--text-muted); font-weight:600;">
+                            Location: {esc(loc)} &bull; Evidence Strength: {int(round(ind.evidence_strength * 100))}%
+                        </div>
                     </div>
-                    <div style="font-size:0.86rem; color:#CBD5E1; line-height:1.5;">
-                        {ind.description}
-                    </div>
-                    <div style="font-size:0.76rem; color:#94A3B8; margin-top:0.4rem; font-family:'JetBrains Mono', monospace; font-weight:600;">
-                        Location: {loc} &bull; Confidence Strength: {int(round(ind.evidence_strength * 100))}%
-                    </div>
-                </div>
-                """
-                render_html(ind_html)
+                    """
+                )
 
         with st.expander("PDF & Image Structural Metadata"):
             st.json(res.tampering.metadata_summary)
 
-    # TAB 2: Extracted Fields
     with tab_ocr:
         render_html(
             f"""
-            <div style="margin: 0.5rem 0 1rem 0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin:8px 0 16px 0;">
                 <div>
-                    <h4 style="margin:0; font-size:1.08rem; color:#FFFFFF; font-weight:800;">Structured Business Data Extraction</h4>
-                    <p style="margin:0.2rem 0 0 0; font-size:0.86rem; color:#94A3B8;">
-                        Extracted via optical character recognition and digital PDF text stream parsing.
-                    </p>
+                    <h4 style="margin:0; font-size:18px; color:var(--text-primary); font-weight:700;">Structured Business Data Extraction</h4>
+                    <p style="margin:4px 0 0 0; font-size:13px; color:var(--text-secondary);">Extracted via OCR and PDF text stream parsing.</p>
                 </div>
-                <div style="background:rgba(6, 182, 212, 0.12); border:1px solid rgba(6, 182, 212, 0.35); padding:0.28rem 0.75rem; border-radius:8px; font-size:0.82rem; font-weight:700; color:#22D3EE;">
-                    Engine: <code>{res.fields.ocr_engine_used}</code>
-                </div>
+                <span class="ds-pill cyan">{lucide_svg("cpu", 13, "#06B6D4")} Engine: {esc(res.fields.ocr_engine_used)}</span>
             </div>
             """
         )
 
         if res.fields.ocr_warnings:
             for warn in res.fields.ocr_warnings:
-                st.warning(f"⚠️ {warn}")
+                st.warning(warn)
 
         c1, c2, c3 = st.columns(3)
-        with c1:
-            render_html(
-                f"""
-                <div class="kpi-card">
-                    <div class="kpi-header">
-                        <span class="kpi-label">Company Name</span>
-                        <span class="kpi-icon-bubble" style="background:#EFF6FF; color:#2563EB;">🏢</span>
+        ent_cards = [
+            (c1, "Company Name", res.fields.company_name or "Not detected", "Registered Entity", "layers"),
+            (c2, "GSTIN / Tax ID", res.fields.gstin or "Not detected", "15-Character Tax ID", "file-check"),
+            (c3, "Document No.", res.fields.invoice_number or "Not detected", "Audit Reference", "file-text"),
+        ]
+        for col, lbl, val, sub, ico in ent_cards:
+            with col:
+                render_html(
+                    f"""
+                    <div class="ds-kpi-card">
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <span class="ds-kpi-label">{lbl}</span>
+                            <span class="ds-kpi-icon" style="background:rgba(79,70,229,0.12); color:#4F46E5;">{lucide_svg(ico, 16, "#4F46E5")}</span>
+                        </div>
+                        <div style="font-size:18px; font-weight:700; color:var(--text-primary); margin-top:8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{esc(val)}</div>
+                        <div style="font-size:12px; color:var(--text-muted); margin-top:4px;">{sub}</div>
                     </div>
-                    <div class="kpi-value" style="font-size:1.35rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-                        {res.fields.company_name or "Not detected"}
-                    </div>
-                    <div class="kpi-subtext">Registered Legal Entity</div>
-                </div>
-                """
-            )
-        with c2:
-            render_html(
-                f"""
-                <div class="kpi-card">
-                    <div class="kpi-header">
-                        <span class="kpi-label">GSTIN / Tax ID</span>
-                        <span class="kpi-icon-bubble" style="background:#EFF6FF; color:#2563EB;">🆔</span>
-                    </div>
-                    <div class="kpi-value" style="font-size:1.35rem; font-family:'JetBrains Mono', monospace;">
-                        {res.fields.gstin or "Not detected"}
-                    </div>
-                    <div class="kpi-subtext">Indian GST Identification</div>
-                </div>
-                """
-            )
-        with c3:
-            render_html(
-                f"""
-                <div class="kpi-card">
-                    <div class="kpi-header">
-                        <span class="kpi-label">Invoice / Document No.</span>
-                        <span class="kpi-icon-bubble" style="background:#EFF6FF; color:#2563EB;">#️⃣</span>
-                    </div>
-                    <div class="kpi-value" style="font-size:1.35rem; font-family:'JetBrains Mono', monospace;">
-                        {res.fields.invoice_number or "Not detected"}
-                    </div>
-                    <div class="kpi-subtext">Audit Reference Number</div>
-                </div>
-                """
-            )
+                    """
+                )
 
         c4, c5, c6, c7 = st.columns(4)
-        with c4:
-            render_html(
-                f"""
-                <div class="kpi-card">
-                    <div class="kpi-header">
-                        <span class="kpi-label">Document Date</span>
-                        <span class="kpi-icon-bubble" style="background:#EFF6FF; color:#2563EB;">📅</span>
+        fin_cards = [
+            (c4, "Document Date", res.fields.invoice_date or "Not detected", "Issuance Date"),
+            (c5, "Subtotal", f"INR {res.fields.subtotal:,.2f}" if res.fields.subtotal is not None else "N/A", "Taxable Value"),
+            (c6, "Total Tax", f"INR {res.fields.total_tax:,.2f}" if res.fields.total_tax is not None else "N/A", "CGST + SGST + IGST"),
+            (c7, "Grand Total", f"INR {res.fields.grand_total:,.2f}" if res.fields.grand_total is not None else "N/A", "Final Payable"),
+        ]
+        for col, lbl, val, sub in fin_cards:
+            with col:
+                render_html(
+                    f"""
+                    <div class="ds-kpi-card" style="margin-top:12px;">
+                        <div class="ds-kpi-label">{lbl}</div>
+                        <div style="font-size:18px; font-weight:700; color:var(--text-primary); margin-top:8px;">{esc(val)}</div>
+                        <div style="font-size:12px; color:var(--text-muted); margin-top:4px;">{sub}</div>
                     </div>
-                    <div class="kpi-value" style="font-size:1.35rem;">
-                        {res.fields.invoice_date or "Not detected"}
-                    </div>
-                    <div class="kpi-subtext">Issuance / Statement Date</div>
-                </div>
-                """
-            )
-        with c5:
-            render_html(
-                f"""
-                <div class="kpi-card">
-                    <div class="kpi-header">
-                        <span class="kpi-label">Subtotal</span>
-                        <span class="kpi-icon-bubble" style="background:#EFF6FF; color:#2563EB;">💵</span>
-                    </div>
-                    <div class="kpi-value" style="font-size:1.35rem;">
-                        {f"INR {res.fields.subtotal:,.2f}" if res.fields.subtotal is not None else "N/A"}
-                    </div>
-                    <div class="kpi-subtext">Taxable Amount</div>
-                </div>
-                """
-            )
-        with c6:
-            render_html(
-                f"""
-                <div class="kpi-card">
-                    <div class="kpi-header">
-                        <span class="kpi-label">Total Tax</span>
-                        <span class="kpi-icon-bubble" style="background:#EFF6FF; color:#2563EB;">📊</span>
-                    </div>
-                    <div class="kpi-value" style="font-size:1.35rem;">
-                        {f"INR {res.fields.total_tax:,.2f}" if res.fields.total_tax is not None else "N/A"}
-                    </div>
-                    <div class="kpi-subtext">CGST + SGST + IGST</div>
-                </div>
-                """
-            )
-        with c7:
-            render_html(
-                f"""
-                <div class="kpi-card primary">
-                    <div class="kpi-header">
-                        <span class="kpi-label">Grand Total</span>
-                        <span class="kpi-icon-bubble">💰</span>
-                    </div>
-                    <div class="kpi-value" style="font-size:1.35rem; color:#34D399;">
-                        {f"INR {res.fields.grand_total:,.2f}" if res.fields.grand_total is not None else "N/A"}
-                    </div>
-                    <div class="kpi-subtext">Final Payable Amount</div>
-                </div>
-                """
-            )
+                    """
+                )
 
-        st.markdown("<div style='height: 0.6rem;'></div>", unsafe_allow_html=True)
         st.subheader("Tax Breakdown & Banking Details")
-        st.caption("🔒 Sensitive banking account numbers are automatically masked for privacy compliance.")
-
+        st.caption("Sensitive banking account numbers are automatically masked for privacy compliance.")
         detail_df = pd.DataFrame(
             [
                 {"Field": "CGST (Central Tax)", "Value": f"INR {res.fields.cgst:,.2f}" if res.fields.cgst is not None else "N/A"},
@@ -2130,19 +1164,7 @@ def _render_analysis_details(res: AnalysisOutput) -> None:
         with st.expander("Inspect Raw Extracted Text (Sensitive Account Digits Masked)"):
             st.code(res.fields.raw_text_masked or "No text extracted from document.", language="text")
 
-    # TAB 3: Consistency Checks
     with tab_cons:
-        render_html(
-            """
-            <div style="margin: 0.5rem 0 1rem 0;">
-                <h4 style="margin:0; font-size:1.08rem; color:#FFFFFF; font-weight:800;">Mathematical &amp; Format Consistency Audit</h4>
-                <p style="margin:0.2rem 0 0 0; font-size:0.86rem; color:#94A3B8;">
-                    Validates internal line item arithmetic, tax slab calculations, date plausibility, and mod-36 GSTIN check digits.
-                </p>
-            </div>
-            """
-        )
-
         chk_rows = [
             {
                 "Check": chk.check_name,
@@ -2155,32 +1177,9 @@ def _render_analysis_details(res: AnalysisOutput) -> None:
         ]
         st.dataframe(pd.DataFrame(chk_rows), use_container_width=True, hide_index=True)
 
-        render_html(
-            """
-            <div class="disclaimer-box" style="margin-top:1.25rem;">
-                <strong style="color:#22D3EE;">Verification Scope Note:</strong> Format and arithmetic checks validate internal document consistency.
-                GSTIN validation verifies the official 15-character structure and mod-36 checksum locally — it does not query live government GSTN portal records.
-            </div>
-            """
-        )
-
-    # TAB 4: Risk Breakdown
     with tab_risk:
-        render_html(
-            f"""
-            <div style="margin: 0.5rem 0 1rem 0;">
-                <h4 style="margin:0; font-size:1.08rem; color:#FFFFFF; font-weight:800;">Transparent Risk Factor Accounting</h4>
-                <p style="margin:0.2rem 0 0 0; font-size:0.86rem; color:#94A3B8;">
-                    <strong style="color:#E2E8F0;">Scoring Standard:</strong> <code>0–29</code> Low Risk (Authentic) &bull; 
-                    <code>30–59</code> Medium Risk (Review Required) &bull; 
-                    <code>60–100</code> High Risk (Potential Tampering Flagged)
-                </p>
-            </div>
-            """
-        )
-
         if not res.risk.factors:
-            st.success("✓ 0 Risk Points Assigned: Document displays no visual, structural, or arithmetic anomalies.")
+            st.success("0 Risk Points Assigned: Document displays no visual, structural, or arithmetic anomalies.")
         else:
             import plotly.express as px
 
@@ -2191,18 +1190,18 @@ def _render_analysis_details(res: AnalysisOutput) -> None:
                 y="factor",
                 color="source",
                 orientation="h",
-                title="Heuristic Risk Contribution by Flagged Factor",
-                labels={"points": "Risk Points Added", "factor": "Forensic Factor", "source": "Detection Subsystem"},
-                color_discrete_sequence=["#06B6D4", "#3B82F6", "#F59E0B", "#EF4444"],
+                title="Risk Contribution by Flagged Factor",
+                labels={"points": "Risk Points", "factor": "Forensic Factor", "source": "Subsystem"},
+                color_discrete_sequence=["#4F46E5", "#06B6D4", "#F59E0B", "#EF4444"],
             )
             fig.update_layout(
-                plot_bgcolor="#0B152B",
-                paper_bgcolor="#0B152B",
-                font=dict(family="Inter, sans-serif", color="#F1F5F9"),
+                plot_bgcolor=chart_bg,
+                paper_bgcolor=chart_bg,
+                font=dict(family="Inter, sans-serif", color=chart_fg),
                 yaxis={"categoryorder": "total ascending"},
-                xaxis=dict(showgrid=True, gridcolor="#1E293B", zeroline=False),
-                margin=dict(l=20, r=20, t=40, b=20),
-                height=max(280, 55 * len(factor_df)),
+                xaxis=dict(showgrid=True, gridcolor=grid_col, zeroline=False),
+                margin=dict(l=16, r=16, t=40, b=16),
+                height=max(260, 52 * len(factor_df)),
             )
             st.plotly_chart(fig, use_container_width=True)
             st.dataframe(factor_df, use_container_width=True, hide_index=True)
@@ -2211,220 +1210,88 @@ def _render_analysis_details(res: AnalysisOutput) -> None:
 
 
 # -----------------------------------------------------------------------------
-# Page 1: Analyze Document (Upload & Execution)
+# Page 1: Verify Document (Upload & Scanning Experience)
 # -----------------------------------------------------------------------------
 def page_analyze(fb_service: FirebaseService, persist_fb: bool, upload_storage: bool, analyst_id: str) -> None:
-    _render_top_navbar("Document Verification", fb_service, analyst_id)
+    _render_top_navbar("Verify Document", fb_service, analyst_id)
 
     render_html(
         f"""
-        <div class="kavach-hero">
-            <div class="scan-laser-beam"></div>
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:1rem;">
+        <div class="ds-card" style="margin-bottom:20px; border-left:4px solid #4F46E5;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
                 <div>
-                    <div class="hero-pill-badge">🛡️ Automated 5-Stage Verification Pipeline</div>
-                    <h1>Upload Business <span class="hero-gradient-text">Document</span></h1>
-                    <p>
-                        Defensive AI Document Forensics &bull; Multi-Modal Tampering Detection &bull; 
-                        OCR Business Extraction &bull; Mathematical Consistency Verification &bull; Heuristic Risk Scoring
+                    <span class="ds-pill cyan" style="margin-bottom:8px;">{lucide_svg("file-scan", 13, "#06B6D4")} 5-Stage Verification Pipeline</span>
+                    <h1 style="margin:4px 0 6px 0; font-size:28px; font-weight:800; color:var(--text-primary); letter-spacing:-0.02em;">{esc(APP_TITLE)}</h1>
+                    <p style="margin:0; font-size:14px; color:var(--text-secondary); line-height:1.5;">
+                        Upload an invoice, GST certificate, or bank statement to inspect pixel tampering, PDF structure, and arithmetic consistency.
                     </p>
                 </div>
-                <div style="display:inline-flex; align-items:center; gap:0.5rem; background:rgba(6, 182, 212, 0.14); border:1px solid rgba(34, 211, 238, 0.35); backdrop-filter:blur(10px); padding:0.45rem 0.9rem; border-radius:9999px; font-size:0.78rem; font-weight:700; color:#67E8F9;">
-                    <span class="radar-dot"></span> Tampering Defense v{APP_VERSION}
-                </div>
+                <span class="ds-pill">{lucide_svg("shield-check", 14, "#10B981")} v{esc(APP_VERSION)}</span>
             </div>
         </div>
         """
     )
 
-    render_html(
-        """
-        <div class="glass-panel" style="display:flex; align-items:center; justify-content:space-between; margin-top:-0.4rem; margin-bottom:0.85rem; padding: 0.7rem 1.2rem; border-radius: 14px;">
-            <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
-                <span style="font-size:0.9rem; font-weight:800; color:#FFFFFF; letter-spacing:0.01em;">⚡ Active Forensic Subsystems</span>
-                <span style="font-size:0.78rem; color:#94A3B8; font-weight:500;">&bull; Click any algorithm below to inspect technical mechanics, formulas &amp; thresholds</span>
-            </div>
-            <div style="display:flex; align-items:center; gap:0.45rem;">
-                <span class="radar-dot"></span>
-                <span style="font-size:0.76rem; font-weight:700; color:#34D399; background:rgba(16,185,129,0.14); padding:0.22rem 0.65rem; border-radius:9999px; border:1px solid rgba(16,185,129,0.35);">5 / 5 Engines Operational</span>
-            </div>
-        </div>
-        """
-    )
-
+    # Forensic Subsystems Inspector Strip
     active_tab = st.session_state.get("active_forensic_tab")
-
     b1, b2, b3, b4, b5 = st.columns(5)
-    with b1:
-        is_sel = (active_tab == "ela")
-        lbl = "▼ ELA Forensics (Active)" if is_sel else "✓ JPEG ELA Forensics"
-        if st.button(lbl, key="btn_ela", type="primary" if is_sel else "secondary", use_container_width=True, help="Error Level Analysis: Surfaces JPEG re-compression quantization disparities"):
-            st.session_state["active_forensic_tab"] = None if is_sel else "ela"
-            st.rerun()
-    with b2:
-        is_sel = (active_tab == "lap")
-        lbl = "▼ Laplacian Noise (Active)" if is_sel else "✓ Laplacian Variance"
-        if st.button(lbl, key="btn_lap", type="primary" if is_sel else "secondary", use_container_width=True, help="Laplacian Noise Floor: 32x32 block spatial kernel detecting airbrushed/smoothed edits (>3.0σ)"):
-            st.session_state["active_forensic_tab"] = None if is_sel else "lap"
-            st.rerun()
-    with b3:
-        is_sel = (active_tab == "orb")
-        lbl = "▼ Copy-Move (Active)" if is_sel else "✓ ORB Copy-Move"
-        if st.button(lbl, key="btn_orb", type="primary" if is_sel else "secondary", use_container_width=True, help="ORB Feature Matching: FAST & Rotated BRIEF detecting cloned signatures, stamps, or duplicate digits"):
-            st.session_state["active_forensic_tab"] = None if is_sel else "orb"
-            st.rerun()
-    with b4:
-        is_sel = (active_tab == "pdf")
-        lbl = "▼ PDF %%EOF (Active)" if is_sel else "✓ PDF Metadata & %%EOF"
-        if st.button(lbl, key="btn_pdf", type="primary" if is_sel else "secondary", use_container_width=True, help="PDF Structural Audit: Multiple %%EOF revisions, trailer traversal, timestamp divergences & whiteout overlays"):
-            st.session_state["active_forensic_tab"] = None if is_sel else "pdf"
-            st.rerun()
-    with b5:
-        is_sel = (active_tab == "gst")
-        lbl = "▼ Mod-36 GSTIN (Active)" if is_sel else "✓ Mod-36 GSTIN"
-        if st.button(lbl, key="btn_gst", type="primary" if is_sel else "secondary", use_container_width=True, help="Indian GSTN Checksum: ISO/IEC 7064 Mod 36,36 polynomial validation (100% local, zero data leakage)"):
-            st.session_state["active_forensic_tab"] = None if is_sel else "gst"
-            st.rerun()
-
-    if active_tab == "ela":
-        render_html(
-            """
-            <div class="enterprise-card" style="border-left: 5px solid #22D3EE; box-shadow: 0 10px 28px rgba(6,182,212,0.18); margin-bottom: 0.85rem;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
-                    <h4 style="margin:0; color:#FFFFFF; font-weight:800; font-size:1.08rem;">
-                        🔬 Forensic Subsystem: JPEG Error Level Analysis (ELA)
-                    </h4>
-                    <span style="background:rgba(6,182,212,0.15); color:#22D3EE; border:1px solid rgba(34,211,238,0.35); font-size:0.78rem; font-weight:800; padding:0.25rem 0.75rem; border-radius:9999px;">
-                        Active &bull; Quantization Delta 95%
-                    </span>
-                </div>
-                <p style="margin:0.55rem 0; font-size:0.88rem; color:#CBD5E1; line-height:1.6;">
-                    <strong style="color:#FFFFFF;">Detection Mechanics:</strong> Re-compresses document bitmaps at a calibrated 95% JPEG quality level and calculates absolute difference residuals against the incoming pixel matrix. Spliced text, pasted numerical digits, and manipulated totals exhibit starkly different error floors, highlighting tampering as luminous clusters in the residual heatmap.
-                </p>
-                <div style="display:flex; gap:1.25rem; flex-wrap:wrap; font-size:0.82rem; color:#94A3B8; margin-top:0.6rem; padding-top:0.6rem; border-top:1px solid #1E293B;">
-                    <span><strong style="color:#22D3EE;">Target Anomaly:</strong> Cut-and-paste splicing &amp; localized retouching</span>
-                    <span><strong style="color:#22D3EE;">Visual Output:</strong> Residual Difference Heatmap Preview</span>
-                    <span><strong style="color:#22D3EE;">Weight:</strong> +12 to +25 Heuristic Risk Points</span>
-                </div>
-            </div>
-            """
-        )
-    elif active_tab == "lap":
-        render_html(
-            """
-            <div class="enterprise-card" style="border-left: 5px solid #10B981; box-shadow: 0 10px 28px rgba(16,185,129,0.18); margin-bottom: 0.85rem;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
-                    <h4 style="margin:0; color:#FFFFFF; font-weight:800; font-size:1.08rem;">
-                        🔬 Forensic Subsystem: Laplacian Noise-Floor Outlier Variance
-                    </h4>
-                    <span style="background:rgba(16,185,129,0.15); color:#34D399; border:1px solid rgba(16,185,129,0.35); font-size:0.78rem; font-weight:800; padding:0.25rem 0.75rem; border-radius:9999px;">
-                        Active &bull; 32x32 Block Spatial Kernel
-                    </span>
-                </div>
-                <p style="margin:0.55rem 0; font-size:0.88rem; color:#CBD5E1; line-height:1.6;">
-                    <strong style="color:#FFFFFF;">Detection Mechanics:</strong> Divides document pages into 32x32 pixel spatial tiles and computes the variance of the second-order Laplacian derivative to evaluate high-frequency sensor noise. Digitally erased fields, smoothed background textures, or cloned patches deviate beyond 3.0 standard deviations from the global noise distribution.
-                </p>
-                <div style="display:flex; gap:1.25rem; flex-wrap:wrap; font-size:0.82rem; color:#94A3B8; margin-top:0.6rem; padding-top:0.6rem; border-top:1px solid #1E293B;">
-                    <span><strong style="color:#34D399;">Target Anomaly:</strong> Digital erasing, artificial smoothing &amp; patch insertion</span>
-                    <span><strong style="color:#34D399;">Threshold:</strong> 3.0σ standard deviation cutoff</span>
-                    <span><strong style="color:#34D399;">Weight:</strong> +10 to +18 Heuristic Risk Points</span>
-                </div>
-            </div>
-            """
-        )
-    elif active_tab == "orb":
-        render_html(
-            """
-            <div class="enterprise-card" style="border-left: 5px solid #8B5CF6; box-shadow: 0 10px 28px rgba(139,92,246,0.18); margin-bottom: 0.85rem;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
-                    <h4 style="margin:0; color:#FFFFFF; font-weight:800; font-size:1.08rem;">
-                        🔬 Forensic Subsystem: ORB Keypoint Copy-Move Duplication
-                    </h4>
-                    <span style="background:rgba(139,92,246,0.15); color:#C4B5FD; border:1px solid rgba(139,92,246,0.35); font-size:0.78rem; font-weight:800; padding:0.25rem 0.75rem; border-radius:9999px;">
-                        Active &bull; FAST &amp; Rotated BRIEF
-                    </span>
-                </div>
-                <p style="margin:0.55rem 0; font-size:0.88rem; color:#CBD5E1; line-height:1.6;">
-                    <strong style="color:#FFFFFF;">Detection Mechanics:</strong> Computes scale- and rotation-invariant Oriented FAST and Rotated BRIEF descriptors across the document image. Clusters cross-matching vectors with spatial displacement filters to isolate cloned company seals, duplicated signatures, or cloned numerical rows within the same page.
-                </p>
-                <div style="display:flex; gap:1.25rem; flex-wrap:wrap; font-size:0.82rem; color:#94A3B8; margin-top:0.6rem; padding-top:0.6rem; border-top:1px solid #1E293B;">
-                    <span><strong style="color:#C4B5FD;">Target Anomaly:</strong> Cloned signatures, duplicate stamps &amp; digit replication</span>
-                    <span><strong style="color:#C4B5FD;">Filter:</strong> Euclidean spatial displacement clustering</span>
-                    <span><strong style="color:#C4B5FD;">Weight:</strong> +15 to +28 Heuristic Risk Points</span>
-                </div>
-            </div>
-            """
-        )
-    elif active_tab == "pdf":
-        render_html(
-            """
-            <div class="enterprise-card" style="border-left: 5px solid #EF4444; box-shadow: 0 10px 28px rgba(239,68,68,0.18); margin-bottom: 0.85rem;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
-                    <h4 style="margin:0; color:#FFFFFF; font-weight:800; font-size:1.08rem;">
-                        🔬 Forensic Subsystem: PDF Low-Level Structure &amp; Revision Traversal
-                    </h4>
-                    <span style="background:rgba(239,68,68,0.15); color:#F87171; border:1px solid rgba(239,68,68,0.35); font-size:0.78rem; font-weight:800; padding:0.25rem 0.75rem; border-radius:9999px;">
-                        Active &bull; PyMuPDF XREF &amp; EOF Audit
-                    </span>
-                </div>
-                <p style="margin:0.55rem 0; font-size:0.88rem; color:#CBD5E1; line-height:1.6;">
-                    <strong style="color:#FFFFFF;">Detection Mechanics:</strong> Audits the physical PDF byte stream for multiple <code>%%EOF</code> markers (proving the document was modified or appended post-creation), checks for <code>CreationDate</code> vs <code>ModDate</code> discrepancies, identifies opaque whiteout overlay rectangles (drawn over original numbers), and flags mixed font families in table rows.
-                </p>
-                <div style="display:flex; gap:1.25rem; flex-wrap:wrap; font-size:0.82rem; color:#94A3B8; margin-top:0.6rem; padding-top:0.6rem; border-top:1px solid #1E293B;">
-                    <span><strong style="color:#F87171;">Target Anomaly:</strong> Post-signing edits, whiteout rectangles &amp; mixed fonts</span>
-                    <span><strong style="color:#F87171;">Parser:</strong> Low-level xref table &amp; trailer scanner</span>
-                    <span><strong style="color:#F87171;">Weight:</strong> +12 to +25 Heuristic Risk Points</span>
-                </div>
-            </div>
-            """
-        )
-    elif active_tab == "gst":
-        render_html(
-            """
-            <div class="enterprise-card" style="border-left: 5px solid #F59E0B; box-shadow: 0 10px 28px rgba(245,158,11,0.18); margin-bottom: 0.85rem;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
-                    <h4 style="margin:0; color:#FFFFFF; font-weight:800; font-size:1.08rem;">
-                        🔬 Forensic Subsystem: Indian GSTN 15-Character Luhn Mod-36 Checksum
-                    </h4>
-                    <span style="background:rgba(245,158,11,0.15); color:#FBBF24; border:1px solid rgba(245,158,11,0.35); font-size:0.78rem; font-weight:800; padding:0.25rem 0.75rem; border-radius:9999px;">
-                        Active &bull; Mod-36 Algorithm (Zero Leakage)
-                    </span>
-                </div>
-                <p style="margin:0.55rem 0; font-size:0.88rem; color:#CBD5E1; line-height:1.6;">
-                    <strong style="color:#FFFFFF;">Detection Mechanics:</strong> Validates Indian Goods &amp; Services Tax Identification Numbers locally: checks 2-digit state code (01-38), 10-character PAN structure (AAAAA9999A), entity code, constant 'Z', and calculates the official 15th mod-36 check character. Runs 100% locally with zero external network leakage.
-                </p>
-                <div style="display:flex; gap:1.25rem; flex-wrap:wrap; font-size:0.82rem; color:#94A3B8; margin-top:0.6rem; padding-top:0.6rem; border-top:1px solid #1E293B;">
-                    <span><strong style="color:#FBBF24;">Target Anomaly:</strong> Fabricated GSTINs, fake vendor identities &amp; invalid check digits</span>
-                    <span><strong style="color:#FBBF24;">Verification:</strong> Local Mod-36 checksum calculation</span>
-                    <span><strong style="color:#FBBF24;">Weight:</strong> +20 Points in consistency audit if invalid</span>
-                </div>
-            </div>
-            """
-        )
-
-    if active_tab:
-        c_close, _ = st.columns([2, 8])
-        with c_close:
-            if st.button("✕ Close Forensic Inspector", key="btn_close_insp", type="secondary"):
-                st.session_state["active_forensic_tab"] = None
+    subsystem_specs = [
+        (b1, "ela", "JPEG ELA Forensics", "btn_ela"),
+        (b2, "lap", "Laplacian Variance", "btn_lap"),
+        (b3, "orb", "ORB Copy-Move", "btn_orb"),
+        (b4, "pdf", "PDF Structure & EOF", "btn_pdf"),
+        (b5, "gst", "Mod-36 GSTIN", "btn_gst"),
+    ]
+    for col, tab_id, label, key in subsystem_specs:
+        with col:
+            is_sel = active_tab == tab_id
+            if st.button(label, key=key, type="primary" if is_sel else "secondary", use_container_width=True):
+                st.session_state["active_forensic_tab"] = None if is_sel else tab_id
                 st.rerun()
+
+    subsystem_details = {
+        "ela": ("JPEG Error Level Analysis (ELA)", "Re-compresses document bitmaps at calibrated JPEG quality to surface localized splicing or altered digits.", "#06B6D4"),
+        "lap": ("Laplacian Noise-Floor Variance", "Evaluates high-frequency spatial noise tiles to detect digital erasing or smoothed patches (>3.0 sigma).", "#10B981"),
+        "orb": ("ORB Keypoint Copy-Move Detection", "Clusters scale- and rotation-invariant keypoints to flag cloned stamps, signatures, or numerical rows.", "#4F46E5"),
+        "pdf": ("PDF Low-Level Byte & EOF Audit", "Inspects physical %%EOF revision trailers, CreationDate/ModDate mismatches, whiteout overlays, and mixed fonts.", "#EF4444"),
+        "gst": ("Indian GSTIN Luhn Mod-36 Checksum", "Validates 15-character state code, PAN format, and mod-36 check digit locally with zero external API calls.", "#F59E0B"),
+    }
+    if active_tab in subsystem_details:
+        title, desc, accent = subsystem_details[active_tab]
+        render_html(
+            f"""
+            <div class="ds-card" style="border-left:4px solid {accent}; margin:12px 0;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                    <h4 style="margin:0; font-size:16px; font-weight:700; color:var(--text-primary);">{esc(title)}</h4>
+                    <span class="ds-pill cyan">Active Subsystem</span>
+                </div>
+                <p style="margin:8px 0 0 0; font-size:14px; color:var(--text-secondary); line-height:1.55;">{esc(desc)}</p>
+            </div>
+            """
+        )
+        if st.button("Close Inspector", key="btn_close_insp", type="secondary"):
+            st.session_state["active_forensic_tab"] = None
+            st.rerun()
 
     col_left, col_right = st.columns([13, 8])
 
     with col_left:
         render_html(
-            """
-            <div class="enterprise-card">
-                <div class="enterprise-card-title"><span>📤</span> Document Ingestion &amp; Classification</div>
-                <div class="enterprise-card-desc">Upload official business invoices, GST certificates, or bank statements for automated 5-stage forensic auditing.</div>
+            f"""
+            <div class="ds-card" style="margin-bottom:12px; padding:16px;">
+                <div style="display:flex; align-items:center; gap:8px; font-size:16px; font-weight:700; color:var(--text-primary);">
+                    {lucide_svg("upload-cloud", 18, "#06B6D4")} Document Ingestion &amp; Classification
+                </div>
+                <p style="margin:4px 0 0 0; font-size:13px; color:var(--text-secondary);">
+                    Supports PDF, PNG, JPG up to {MAX_FILE_SIZE_MB} MB with magic-byte header validation.
+                </p>
             </div>
             """
         )
 
         doc_type = st.selectbox("Document Classification Type", DOCUMENT_TYPES, key="doc_type_select")
-
         uploaded = st.file_uploader(
-            f"Upload Document (PDF, JPG, JPEG, PNG — Maximum {MAX_FILE_SIZE_MB} MB)",
+            f"Drop document here or browse (PDF, JPG, JPEG, PNG — Max {MAX_FILE_SIZE_MB} MB)",
             type=["pdf", "jpg", "jpeg", "png"],
             key=f"doc_uploader_{st.session_state.get('uploader_ver', 0)}",
             help="File is validated via header magic bytes and sanitized against traversal attacks.",
@@ -2432,31 +1299,33 @@ def page_analyze(fb_service: FirebaseService, persist_fb: bool, upload_storage: 
 
     with col_right:
         render_html(
-            """
-            <div class="enterprise-card" style="border-color: rgba(245, 158, 11, 0.35);">
-                <div style="font-size:0.82rem; font-weight:800; text-transform:uppercase; letter-spacing:0.06em; color:#FBBF24; margin-bottom:0.4rem;">
-                    ✨ Judge Demo Suite (Synthetic Samples)
+            f"""
+            <div class="ds-card" style="margin-bottom:12px; padding:16px;">
+                <div style="display:flex; align-items:center; gap:8px; font-size:14px; font-weight:700; color:var(--text-primary);">
+                    {lucide_svg("file-check", 16, "#4F46E5")} Safe Forensic Testbench
                 </div>
-                <div class="enterprise-card-desc" style="margin-bottom:0;">Instant ground-truth fictional samples designed for hackathon judges without exposing real customer data.</div>
+                <p style="margin:4px 0 0 0; font-size:13px; color:var(--text-secondary);">
+                    Load synthetic ground-truth samples without exposing customer records.
+                </p>
             </div>
             """
         )
 
         d1, d2, d3 = st.columns(3)
         with d1:
-            if st.button("🟢 Clean Invoice", key="btn_demo_clean", use_container_width=True, help="100% Valid arithmetic, proper GSTIN, zero tampering (Target: Low Risk)"):
+            if st.button("Clean Invoice", key="btn_demo_clean", use_container_width=True):
                 st.session_state["demo_file"] = _get_cached_demo_png(tampered=False)
                 st.session_state["latest_result"] = None
                 st.session_state["uploader_ver"] = st.session_state.get("uploader_ver", 0) + 1
                 st.rerun()
         with d2:
-            if st.button("⚠️ Tampered PNG", key="btn_demo_tamper_png", use_container_width=True, help="Visual pixel manipulation, noise floor anomaly (Target: Med/High Risk)"):
+            if st.button("Tampered PNG", key="btn_demo_tamper_png", use_container_width=True):
                 st.session_state["demo_file"] = _get_cached_demo_png(tampered=True)
                 st.session_state["latest_result"] = None
                 st.session_state["uploader_ver"] = st.session_state.get("uploader_ver", 0) + 1
                 st.rerun()
         with d3:
-            if st.button("🚨 Tampered PDF", key="btn_demo_tamper_pdf", use_container_width=True, help="Multiple %%EOF, whiteout rectangle, mixed fonts (Target: High Risk)"):
+            if st.button("Tampered PDF", key="btn_demo_tamper_pdf", use_container_width=True):
                 st.session_state["demo_file"] = _get_cached_demo_pdf()
                 st.session_state["latest_result"] = None
                 st.session_state["uploader_ver"] = st.session_state.get("uploader_ver", 0) + 1
@@ -2467,22 +1336,22 @@ def page_analyze(fb_service: FirebaseService, persist_fb: bool, upload_storage: 
             size_kb = len(demo_bytes) / 1024
             render_html(
                 f"""
-                <div style="background:rgba(6,182,212,0.12); border:1px solid rgba(34,211,238,0.35); border-radius:12px; padding:0.75rem 0.95rem; margin-top:0.75rem; box-shadow: 0 4px 16px rgba(6,182,212,0.14);">
-                    <div style="font-size:0.76rem; font-weight:800; color:#22D3EE; letter-spacing:0.04em;">ACTIVE DEMO SAMPLE:</div>
-                    <div style="font-size:0.86rem; color:#FFFFFF; font-family:'JetBrains Mono', monospace; font-weight:600; word-break:break-all; margin-top:0.2rem;">
-                        {demo_name} ({size_kb:,.1f} KB)
+                <div class="ds-card" style="margin-top:12px; padding:12px 16px; border-color:rgba(6,182,212,0.4);">
+                    <div style="font-size:11px; font-weight:700; color:#06B6D4; text-transform:uppercase; letter-spacing:0.05em;">Active Sample Staged</div>
+                    <div style="font-size:13px; font-weight:600; color:var(--text-primary); margin-top:2px; word-break:break-all;">
+                        {esc(demo_name)} ({size_kb:,.1f} KB)
                     </div>
                 </div>
                 """
             )
-            if st.button("Clear Synthetic Sample", key="btn_demo_clear", use_container_width=True):
+            if st.button("Clear Sample", key="btn_demo_clear", use_container_width=True):
                 st.session_state["demo_file"] = None
                 st.session_state["latest_result"] = None
                 st.rerun()
 
-    with st.expander("⚙️ Advanced Pipeline Parameters"):
+    with st.expander("Advanced Pipeline Parameters"):
         force_ocr = st.checkbox(
-            "Force image-level EasyOCR even on digital PDFs (slower, compares visual pixels against embedded font streams)",
+            "Force image-level EasyOCR even on digital PDFs (compares visual pixels against embedded text streams)",
             value=False,
         )
 
@@ -2501,91 +1370,118 @@ def page_analyze(fb_service: FirebaseService, persist_fb: bool, upload_storage: 
 
         render_html(
             f"""
-            <div class="glass-panel" style="border-radius:14px; padding:0.95rem 1.35rem; margin: 1rem 0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.6rem; border-color:rgba(6,182,212,0.35);">
-                <div style="display:flex; align-items:center; gap:0.85rem;">
-                    <span style="font-size:1.6rem;">📄</span>
+            <div class="ds-card" style="margin:16px 0; padding:14px 18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                <div style="display:flex; align-items:center; gap:12px;">
+                    <span class="ds-kpi-icon" style="background:rgba(6,182,212,0.12); color:#06B6D4;">{lucide_svg("file-text", 18, "#06B6D4")}</span>
                     <div>
-                        <div style="font-weight:800; font-size:0.98rem; color:#FFFFFF;">Ready for Analysis: <code>{target_name}</code></div>
-                        <div style="font-size:0.8rem; color:#94A3B8; font-weight:500;">Format: {file_ext} &bull; Size: {file_size_kb:,.1f} KB &bull; Type: {doc_type}</div>
+                        <div style="font-size:15px; font-weight:700; color:var(--text-primary);">Ready: {esc(target_name)}</div>
+                        <div style="font-size:12px; color:var(--text-secondary);">{esc(file_ext)} &bull; {file_size_kb:,.1f} KB &bull; {esc(doc_type)}</div>
                     </div>
                 </div>
-                <div style="font-size:0.8rem; font-weight:800; color:#34D399; background:rgba(16,185,129,0.14); border:1px solid rgba(16,185,129,0.35); padding:0.32rem 0.8rem; border-radius:9999px;">
-                    ✓ Staged &amp; Verified
-                </div>
+                <span class="ds-pill success">{lucide_svg("check-circle-2", 13, "#10B981")} Magic-Byte Validated</span>
             </div>
             """
         )
 
         prev_bytes = _generate_document_preview_thumbnail(target_name, target_bytes)
+        scan_preview_placeholder = st.empty()
         if prev_bytes:
-            with st.expander("👁️ Document Preview (Staged File)", expanded=True):
+            with st.expander("Document Preview (Staged File)", expanded=True):
                 c_prev, c_meta = st.columns([1, 1])
                 with c_prev:
-                    st.image(prev_bytes, caption=f"Staged Preview: {target_name}", use_container_width=True)
+                    st.image(prev_bytes, caption=f"Preview: {target_name}", use_container_width=True)
                 with c_meta:
                     render_html(
                         f"""
-                        <div style="padding:1.15rem; background:#0F172A; border:1px solid #1E293B; border-radius:12px;">
-                            <h5 style="margin:0 0 0.5rem 0; color:#FFFFFF; font-size:1rem; font-weight:800;">Pre-Analysis Verification</h5>
-                            <p style="font-size:0.85rem; color:#94A3B8; margin:0 0 0.85rem 0; line-height:1.5;">
-                                Document binary header validated. Click below to begin multi-modal forensic inspection and OCR extraction.
-                            </p>
-                            <div style="font-size:0.84rem; color:#CBD5E1; line-height:1.85;">
-                                <div><strong style="color:#22D3EE;">Target:</strong> <code>{target_name}</code></div>
-                                <div><strong style="color:#22D3EE;">Category:</strong> {doc_type}</div>
-                                <div><strong style="color:#22D3EE;">Payload Size:</strong> {file_size_kb:,.1f} KB</div>
-                                <div><strong style="color:#22D3EE;">Header Check:</strong> Magic byte validation passed</div>
+                        <div style="padding:16px; background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:12px;">
+                            <h5 style="margin:0 0 8px 0; font-size:15px; font-weight:700; color:var(--text-primary);">Pre-Scan Checklist</h5>
+                            <div style="font-size:13px; color:var(--text-secondary); line-height:1.85;">
+                                <div><strong style="color:var(--text-primary);">Target:</strong> {esc(target_name)}</div>
+                                <div><strong style="color:var(--text-primary);">Category:</strong> {esc(doc_type)}</div>
+                                <div><strong style="color:var(--text-primary);">Payload Size:</strong> {file_size_kb:,.1f} KB</div>
+                                <div><strong style="color:var(--text-primary);">Security Check:</strong> Filename sanitized &amp; header verified</div>
                             </div>
                         </div>
                         """
                     )
 
-        col_run, _ = st.columns([1, 2])
+        col_run, _ = st.columns([1.2, 2.8])
         with col_run:
-            run_clicked = st.button("🚀 Run Forensic Verification", key="btn_run_forensic", type="primary", use_container_width=True)
+            run_clicked = st.button("Run Forensic Verification", key="btn_run_forensic", type="primary", use_container_width=True)
 
         if run_clicked:
-            with st.spinner("Executing defensive computer vision, ELA decomposition, PyMuPDF inspection, OCR and arithmetic checks..."):
-                try:
-                    from core.pipeline import analyze_document
+            progress_bar = st.progress(10, text="Step 1/4: Uploading & validating binary header...")
+            with scan_preview_placeholder.container():
+                render_html(
+                    f"""
+                    <div class="ds-scan-stage" style="margin-bottom:16px;" aria-live="polite">
+                        <div class="ds-scan-beam"></div>
+                        <div style="display:flex; align-items:center; gap:14px;">
+                            <div class="ds-shield-pulse">{lucide_svg("shield", 22, "#FFFFFF")}</div>
+                            <div>
+                                <div style="font-size:15px; font-weight:700; color:var(--text-primary);">Scanning {esc(target_name)}...</div>
+                                <div style="font-size:13px; color:var(--text-secondary);">Uploading &rarr; Analyzing ELA &amp; OCR &rarr; Verifying Consistency &rarr; Done</div>
+                            </div>
+                        </div>
+                    </div>
+                    """
+                )
+            t0 = time.perf_counter()
+            try:
+                progress_bar.progress(38, text="Step 2/4: Analyzing visual forensics & OCR entities...")
+                from core.pipeline import analyze_document
 
-                    result = analyze_document(
-                        filename=target_name,
-                        file_bytes=target_bytes,
-                        document_type=doc_type,
-                        firebase_service=fb_service,
-                        persist_to_firebase=persist_fb,
-                        upload_to_storage=upload_storage,
-                        force_ocr=force_ocr,
-                        analyst_id=analyst_id.strip() or None,
-                    )
-                    st.session_state["latest_result"] = result
-                    _record_session_history(result)
-                    _fetch_firestore_cached.clear()
-                except (ValueError, DocumentLoadError) as exc:
-                    st.error(f"Document rejected or could not be processed safely: {exc}")
-                except Exception as exc:
-                    st.error(f"Unexpected analysis error: {exc}")
+                progress_bar.progress(68, text="Step 3/4: Verifying arithmetic & GSTIN checksums (waking OCR engine if cold)...")
+                result = analyze_document(
+                    filename=target_name,
+                    file_bytes=target_bytes,
+                    document_type=doc_type,
+                    firebase_service=fb_service,
+                    persist_to_firebase=persist_fb,
+                    upload_to_storage=upload_storage,
+                    force_ocr=force_ocr,
+                    analyst_id=analyst_id.strip() or None,
+                )
+                elapsed = round(time.perf_counter() - t0, 2)
+                st.session_state["scan_durations"].append(elapsed)
+                progress_bar.progress(100, text=f"Step 4/4: Done in {elapsed:.2f}s")
+                scan_preview_placeholder.empty()
+                st.session_state["latest_result"] = result
+                _record_session_history(result)
+                _fetch_firestore_cached.clear()
+                st.toast(f"Verification complete ({result.risk.level}) in {elapsed:.2f}s")
+            except (ValueError, DocumentLoadError) as exc:
+                progress_bar.empty()
+                scan_preview_placeholder.empty()
+                st.toast("Document validation failed")
+                st.error(f"Document rejected or could not be processed safely: {exc}")
+            except Exception as exc:
+                progress_bar.empty()
+                scan_preview_placeholder.empty()
+                st.toast("Unexpected analysis error")
+                st.error(f"Unexpected analysis error: {exc}")
     else:
         render_html(
-            """
-            <div class="glass-panel" style="border:1.5px dashed #334155; border-radius:16px; padding:1.6rem; text-align:center; margin:1.25rem 0;">
-                <div style="font-size:1.9rem; margin-bottom:0.4rem;">🛡️</div>
-                <div style="font-weight:800; font-size:1.05rem; color:#FFFFFF;">Document Ingestion Standby</div>
-                <div style="font-size:0.86rem; color:#94A3B8; margin-top:0.35rem; max-width:650px; margin-left:auto; margin-right:auto; line-height:1.55;">
-                    Upload an official invoice, statement or certificate above, or click one of the <strong style="color:#FBBF24;">Judge Demo Samples</strong> (<span style="color:#34D399; font-weight:700;">Clean Invoice</span>, <span style="color:#FBBF24; font-weight:700;">Tampered PNG</span>, <span style="color:#F87171; font-weight:700;">Tampered PDF</span>) to stage a test document.
+            f"""
+            <div class="ds-card" style="text-align:center; border:2px dashed var(--border-strong); padding:32px; margin-top:16px;">
+                <div style="margin:0 auto 10px auto; width:48px; height:48px; border-radius:14px; background:rgba(79,70,229,0.12); color:#4F46E5; display:flex; align-items:center; justify-content:center;">
+                    {lucide_svg("upload-cloud", 24, "#4F46E5")}
                 </div>
+                <div style="font-size:16px; font-weight:700; color:var(--text-primary);">No Document Staged</div>
+                <p style="font-size:14px; color:var(--text-secondary); max-width:520px; margin:6px auto 0 auto;">
+                    Drag a PDF, JPG, or PNG file into the dropzone above, or choose a synthetic sample from the Safe Forensic Testbench.
+                </p>
             </div>
             """
         )
 
     if st.session_state.get("latest_result") is not None:
-        st.markdown("<div style='height: 1.5rem;'></div>", unsafe_allow_html=True)
+        st.markdown("<div style='height: 16px;'></div>", unsafe_allow_html=True)
         _render_analysis_details(st.session_state["latest_result"])
 
 
 # -----------------------------------------------------------------------------
-# Dynamic Database Helpers & Interactive Modals
+# Dynamic Database Helpers & Details Modal
 # -----------------------------------------------------------------------------
 def _get_all_records(fb_service: FirebaseService) -> List[Dict[str, Any]]:
     """Retrieve deduplicated verified document records from cached Cloud Firestore and session history."""
@@ -2611,25 +1507,22 @@ def _get_all_records(fb_service: FirebaseService) -> List[Dict[str, Any]]:
 
 
 def _format_timestamp(ts_val: Any) -> str:
-    """Safely format an ISO or raw timestamp into 'Nov 25, 2026 – HH:MM' format."""
     if not ts_val:
-        return datetime.now().strftime("%b %d, %Y – %H:%M")
+        return datetime.now().strftime("%b %d, %Y %H:%M")
     try:
         s = str(ts_val)
         if "T" in s:
             dt = datetime.fromisoformat(s)
-            return dt.strftime("%b %d, %Y – %H:%M")
+            return dt.strftime("%b %d, %Y %H:%M")
         return s[:16]
     except Exception:
         return str(ts_val)[:16]
 
 
 def _get_activity_data(records: List[Dict[str, Any]], timeframe: str = "7D") -> Tuple[List[str], List[int]]:
-    """Dynamically aggregate real verification records by date across chosen timeframe."""
     now = datetime.now(timezone.utc)
     if timeframe == "30D":
-        labels = []
-        intervals = []
+        labels, intervals = [], []
         for i in range(5, -1, -1):
             d = now - timedelta(days=i * 5)
             labels.append(d.strftime("%b %d"))
@@ -2647,9 +1540,8 @@ def _get_activity_data(records: List[Dict[str, Any]], timeframe: str = "7D") -> 
                 except Exception:
                     pass
         return labels, counts
-    elif timeframe == "90D":
-        labels = []
-        intervals = []
+    if timeframe == "90D":
+        labels, intervals = [], []
         for i in range(5, -1, -1):
             d = now - timedelta(days=i * 15)
             labels.append(d.strftime("%b %d"))
@@ -2667,25 +1559,24 @@ def _get_activity_data(records: List[Dict[str, Any]], timeframe: str = "7D") -> 
                 except Exception:
                     pass
         return labels, counts
-    else:  # "7D"
-        days = []
-        day_dates = []
-        for i in range(6, -1, -1):
-            d = now - timedelta(days=i)
-            days.append(d.strftime("%a"))
-            day_dates.append(d.date())
-        counts = [0] * 7
-        for r in records:
-            ts = r.get("upload_timestamp")
-            if ts:
-                try:
-                    rd = datetime.fromisoformat(str(ts)).date()
-                    for idx, dt in enumerate(day_dates):
-                        if rd == dt:
-                            counts[idx] += 1
-                except Exception:
-                    pass
-        return days, counts
+
+    days, day_dates = [], []
+    for i in range(6, -1, -1):
+        d = now - timedelta(days=i)
+        days.append(d.strftime("%a"))
+        day_dates.append(d.date())
+    counts = [0] * 7
+    for r in records:
+        ts = r.get("upload_timestamp")
+        if ts:
+            try:
+                rd = datetime.fromisoformat(str(ts)).date()
+                for idx, dt in enumerate(day_dates):
+                    if rd == dt:
+                        counts[idx] += 1
+            except Exception:
+                pass
+    return days, counts
 
 
 @st.dialog("Document Forensic Inspection Details", width="large")
@@ -2695,40 +1586,38 @@ def show_document_details_dialog(rec: Dict[str, Any]) -> None:
     doc_type = rec.get("document_type", "Official Document")
     sc = int(rec.get("risk_score", 0))
     ts_fmt = _format_timestamp(rec.get("upload_timestamp"))
-    analyst = rec.get("analyst_id") or "Arpit Patil"
+    analyst = rec.get("analyst_id") or "Auditor"
     info = rec.get("extracted_info") or {}
 
     if sc <= 29:
-        status_bg = "rgba(16, 185, 129, 0.16)"
-        status_color = "#34D399"
-        status_label = "AUTHENTIC (LOW RISK)"
-        icon = "🛡️"
+        pill_cls = "success"
+        status_label = "Authentic (Low Risk)"
+        icon_name = "shield-check"
+        col_hex = "#10B981"
     elif sc <= 59:
-        status_bg = "rgba(245, 158, 11, 0.16)"
-        status_color = "#FBBF24"
-        status_label = "REVIEW REQUIRED (MEDIUM RISK)"
-        icon = "⚠️"
+        pill_cls = "warning"
+        status_label = "Review Required"
+        icon_name = "alert-triangle"
+        col_hex = "#F59E0B"
     else:
-        status_bg = "rgba(239, 68, 68, 0.16)"
-        status_color = "#F87171"
-        status_label = "SUSPICIOUS (HIGH RISK)"
-        icon = "🚨"
+        pill_cls = "danger"
+        status_label = "Suspicious (High Risk)"
+        icon_name = "shield-alert"
+        col_hex = "#EF4444"
 
     render_html(
         f"""
-        <div style="background:#0F172A; border:1px solid #1E293B; border-radius:14px; padding:1.15rem 1.35rem; margin-bottom:1rem; box-shadow:0 8px 24px rgba(0,0,0,0.4);">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+        <div class="ds-card" style="margin-bottom:16px; padding:16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                 <div>
-                    <div style="font-size:1.18rem; font-weight:800; color:#FFFFFF; display:flex; align-items:center; gap:0.4rem;">
-                        <span>📄</span> {fname}
+                    <div style="font-size:18px; font-weight:700; color:var(--text-primary); display:flex; align-items:center; gap:8px;">
+                        {lucide_svg("file-text", 18, "#06B6D4")} {esc(fname)}
                     </div>
-                    <div style="font-size:0.8rem; color:#22D3EE; margin-top:0.25rem; font-family:'JetBrains Mono', monospace;">
-                        ID: {doc_id} &bull; Type: {doc_type} &bull; {ts_fmt}
+                    <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">
+                        {esc(doc_id)} &bull; {esc(doc_type)} &bull; {esc(ts_fmt)}
                     </div>
                 </div>
-                <div style="background:{status_bg}; color:{status_color}; border:1px solid {status_color}; border-radius:9999px; padding:0.35rem 0.85rem; font-size:0.8rem; font-weight:800;">
-                    {icon} {status_label} &bull; {sc}%
-                </div>
+                <span class="ds-pill {pill_cls}">{lucide_svg(icon_name, 14, col_hex)} {status_label} &bull; {sc}%</span>
             </div>
         </div>
         """
@@ -2738,13 +1627,13 @@ def show_document_details_dialog(rec: Dict[str, Any]) -> None:
     with c1:
         render_html(
             f"""
-            <div style="background:#0F172A; border:1px solid #1E293B; border-radius:12px; padding:1rem; height:100%;">
-                <div style="font-size:0.92rem; font-weight:800; color:#FFFFFF; margin-bottom:0.6rem;">🛡️ Forensic Assessment</div>
-                <div style="font-size:0.84rem; color:#CBD5E1; line-height:1.75;">
-                    <div><strong style="color:#94A3B8;">Risk Score:</strong> <span style="color:{status_color}; font-weight:800;">{sc} / 100</span></div>
-                    <div><strong style="color:#94A3B8;">Classification:</strong> {rec.get('risk_level', 'Standard')}</div>
-                    <div><strong style="color:#94A3B8;">Analyst / Auditor:</strong> {analyst}</div>
-                    <div><strong style="color:#94A3B8;">Registry Storage:</strong> {'✓ Cloud Firestore Synced' if rec.get('document_id') else 'Local Session Mode'}</div>
+            <div class="ds-card" style="padding:16px; height:100%;">
+                <div style="font-size:15px; font-weight:700; color:var(--text-primary); margin-bottom:10px;">Forensic Assessment</div>
+                <div style="font-size:13px; color:var(--text-secondary); line-height:1.8;">
+                    <div><strong style="color:var(--text-primary);">Risk Score:</strong> <span style="color:{col_hex}; font-weight:700;">{sc} / 100</span></div>
+                    <div><strong style="color:var(--text-primary);">Classification:</strong> {esc(rec.get('risk_level', 'Standard'))}</div>
+                    <div><strong style="color:var(--text-primary);">Auditor:</strong> {esc(analyst)}</div>
+                    <div><strong style="color:var(--text-primary);">Storage:</strong> {'Cloud Firestore Synced' if rec.get('document_id') else 'Local Session'}</div>
                 </div>
             </div>
             """
@@ -2755,308 +1644,126 @@ def show_document_details_dialog(rec: Dict[str, Any]) -> None:
         gst = info.get("gstin") or "—"
         gt = info.get("grand_total")
         gt_str = f"INR {gt:,.2f}" if gt is not None else "—"
-        ocr_eng = info.get("ocr_engine_used") or "EasyOCR / PyMuPDF"
+        ocr_eng = info.get("ocr_engine_used") or "PyMuPDF / EasyOCR"
         render_html(
             f"""
-            <div style="background:#0F172A; border:1px solid #1E293B; border-radius:12px; padding:1rem; height:100%;">
-                <div style="font-size:0.92rem; font-weight:800; color:#FFFFFF; margin-bottom:0.6rem;">🏢 Extracted Business Entities</div>
-                <div style="font-size:0.84rem; color:#CBD5E1; line-height:1.75;">
-                    <div><strong style="color:#94A3B8;">Entity Name:</strong> {comp}</div>
-                    <div><strong style="color:#94A3B8;">Document / Inv #:</strong> {inv_no}</div>
-                    <div><strong style="color:#94A3B8;">GSTIN / Tax ID:</strong> <code style="color:#22D3EE;">{gst}</code></div>
-                    <div><strong style="color:#94A3B8;">Grand Total:</strong> {gt_str}</div>
-                    <div><strong style="color:#94A3B8;">OCR Engine:</strong> {ocr_eng}</div>
+            <div class="ds-card" style="padding:16px; height:100%;">
+                <div style="font-size:15px; font-weight:700; color:var(--text-primary); margin-bottom:10px;">Extracted Business Entities</div>
+                <div style="font-size:13px; color:var(--text-secondary); line-height:1.8;">
+                    <div><strong style="color:var(--text-primary);">Entity:</strong> {esc(comp)}</div>
+                    <div><strong style="color:var(--text-primary);">Document No:</strong> {esc(inv_no)}</div>
+                    <div><strong style="color:var(--text-primary);">GSTIN:</strong> {esc(gst)}</div>
+                    <div><strong style="color:var(--text-primary);">Grand Total:</strong> {esc(gt_str)}</div>
+                    <div><strong style="color:var(--text-primary);">OCR Engine:</strong> {esc(ocr_eng)}</div>
                 </div>
             </div>
             """
         )
 
-    st.markdown("<div style='height: 1.25rem;'></div>", unsafe_allow_html=True)
-    b_left, b_right = st.columns([1, 1])
+    st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
+    b_left, b_right = st.columns(2)
     with b_left:
         if st.button("Close Window", key=f"dlg_close_{doc_id}", use_container_width=True):
             st.rerun()
     with b_right:
-        if st.button("Open in Audit Registry →", key=f"dlg_goto_hist_{doc_id}", type="primary", use_container_width=True):
+        if st.button("Open in Verification History", key=f"dlg_goto_hist_{doc_id}", type="primary", use_container_width=True):
             st.session_state["nav_page"] = "Verification History"
             st.rerun()
 
 
 # -----------------------------------------------------------------------------
-# Page 2: Executive Overview Dashboard (Matching VeriTrust SaaS Design)
+# Page 2: Executive Overview Dashboard
 # -----------------------------------------------------------------------------
 def page_dashboard(fb_service: FirebaseService, analyst_id: str) -> None:
-    _render_top_navbar("Security Dashboard", fb_service, analyst_id)
+    is_dark = st.session_state.get("ui_theme", "dark") == "dark"
+    chart_bg = "#121A2F" if is_dark else "#FFFFFF"
+    chart_fg = "#F8FAFC" if is_dark else "#0F172A"
+    grid_col = "rgba(255,255,255,0.08)" if is_dark else "rgba(15,23,42,0.08)"
 
-    # KAVACH Hero Showcase + Interactive Scanning Card (from UI/UX Spec)
-    hero_l, hero_r = st.columns([1.25, 1.0], vertical_alignment="center")
-    with hero_l:
+    records = _get_all_records(fb_service)
+    real_count = len(records)
+    real_low = sum(1 for r in records if int(r.get("risk_score", 0)) <= 29)
+    real_med = sum(1 for r in records if 30 <= int(r.get("risk_score", 0)) <= 59)
+    real_high = sum(1 for r in records if int(r.get("risk_score", 0)) >= 60)
+    flagged_total = real_med + real_high
+
+    _render_top_navbar("Security Overview", fb_service, analyst_id, alert_count=flagged_total)
+
+    # Executive Header & Primary Actions
+    h_left, h_right = st.columns([6.5, 3.5], vertical_alignment="center")
+    with h_left:
         render_html(
             """
-            <div style="padding: 0.4rem 0.6rem 0.4rem 0.2rem; animation: cardEntrance 0.45s ease-out;">
-                <div class="hero-pill-badge">✨ Enterprise AI Document Defense System</div>
-                <h1 style="margin:0; font-size:2.45rem; font-weight:900; color:#FFFFFF; line-height:1.12; letter-spacing:-0.03em;">
-                    Defend Against <br/>
-                    <span class="hero-gradient-text">Forged &amp; Tampered</span> <br/>
-                    Business Documents.
+            <div style="margin-bottom:12px;">
+                <h1 style="margin:0; font-size:28px; font-weight:800; color:var(--text-primary); letter-spacing:-0.02em;">
+                    Document Verification Dashboard
                 </h1>
-                <p style="margin:0.95rem 0; color:#CBD5E1; font-size:0.95rem; line-height:1.6; max-width:600px;">
-                    Fake suppliers submit photoshopped invoices, manipulated bank balances, and edited GST certificates.
-                    <strong style="color:#FFFFFF;">KAVACH</strong> inspects pixel forensics, validates arithmetic, evaluates GSTIN checksums, and exposes tampering before payment disbursement.
+                <p style="margin:4px 0 0 0; font-size:14px; color:var(--text-secondary);">
+                    Monitor scanning throughput, visual tampering alerts, and arithmetic audits in real time.
                 </p>
-                <div style="font-size:0.82rem; font-weight:800; letter-spacing:0.06em; text-transform:uppercase; color:#22D3EE; margin-bottom:1.1rem; display:flex; align-items:center; gap:0.45rem;">
-                    <span>🛡️</span> Tagline: &ldquo;Detect. Verify. Protect.&rdquo;
-                </div>
-                <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:1rem; padding-top:0.95rem; border-top:1px solid #1E293B; max-width:540px;">
-                    <div>
-                        <div style="font-size:1.35rem; font-weight:900; color:#FFFFFF;">5-Stage</div>
-                        <div style="font-size:0.74rem; color:#94A3B8; font-weight:600;">Deep Inspection Pipeline</div>
-                    </div>
-                    <div>
-                        <div style="font-size:1.35rem; font-weight:900; color:#22D3EE;">0.05%</div>
-                        <div style="font-size:0.74rem; color:#94A3B8; font-weight:600;">Pixel Error Sensitivity</div>
-                    </div>
-                    <div>
-                        <div style="font-size:1.35rem; font-weight:900; color:#34D399;">100%</div>
-                        <div style="font-size:0.74rem; color:#94A3B8; font-weight:600;">Deterministic Checks</div>
-                    </div>
-                </div>
             </div>
             """
         )
-        cta1, cta2 = st.columns([1.15, 1.0])
-        with cta1:
-            if st.button("Verify Document Now →", type="primary", use_container_width=True, key="btn_hero_verify"):
+    with h_right:
+        c_act1, c_act2 = st.columns(2)
+        with c_act1:
+            if st.button("Scan Document", type="primary", use_container_width=True, key="btn_hero_verify"):
                 st.session_state["nav_page"] = "Verify Document"
                 st.rerun()
-        with cta2:
-            if st.button("✨ Try Judge Demo Samples", use_container_width=True, key="btn_hero_demos"):
+        with c_act2:
+            if st.button("Load Demo PDF", use_container_width=True, key="btn_hero_demos"):
                 st.session_state["nav_page"] = "Verify Document"
                 st.session_state["demo_file"] = _get_cached_demo_pdf()
                 st.session_state["latest_result"] = None
                 st.session_state["uploader_ver"] = st.session_state.get("uploader_ver", 0) + 1
                 st.rerun()
 
-    with hero_r:
-        render_html(
-            """
-            <div class="hero-3d-stage">
-                <div class="orbit-ring-3d-1"></div>
-                <div class="orbit-ring-3d-2"></div>
-                <div class="hero-scan-outer" style="position:relative; z-index:2;">
-                    <div class="hero-scan-inner">
-                        <div class="scan-laser-beam"></div>
-                        <div style="display:flex; align-items:center; justify-content:space-between; padding-bottom:0.85rem; border-bottom:1px solid #1E293B;">
-                            <div style="display:flex; align-items:center; gap:0.65rem;">
-                                <div style="width:36px; height:36px; border-radius:10px; background:rgba(56,189,248,0.16); border:1px solid rgba(56,189,248,0.4); display:flex; align-items:center; justify-content:center; color:#38BDF8; font-size:1.05rem;">📄</div>
-                                <div>
-                                    <div style="font-size:0.84rem; font-weight:800; color:#FFFFFF;">TAX_INVOICE_8841.PDF</div>
-                                    <div style="font-size:0.7rem; color:#94A3B8;">Apex Industrial Solutions Pvt Ltd</div>
-                                </div>
-                            </div>
-                            <span style="padding:0.2rem 0.55rem; border-radius:6px; font-size:0.66rem; font-weight:800; background:rgba(239,68,68,0.16); color:#F87171; border:1px solid rgba(239,68,68,0.4);">
-                                TAMPER DETECTED
-                            </span>
-                        </div>
+    # 4 KPI Cards with Trend Sparklines
+    durations = st.session_state.get("scan_durations", [])
+    avg_time_str = f"{(sum(durations) / len(durations)):.2f}s" if durations else "—"
+    low_pct = round(real_low / real_count * 100, 1) if real_count else 0.0
+    flag_pct = round(flagged_total / real_count * 100, 1) if real_count else 0.0
 
-                        <div style="margin:1rem 0; padding:0.9rem; border-radius:12px; background:rgba(4,8,20,0.88); border:1px solid rgba(30,41,59,0.95); font-family:'JetBrains Mono', monospace; font-size:0.74rem;">
-                            <div style="display:flex; justify-content:space-between; color:#94A3B8; margin-bottom:0.45rem;">
-                                <span>Hydraulic Valve 4-Inch (Qty 2)</span>
-                                <span style="color:#E2E8F0;">₹30,000.00</span>
-                            </div>
-                            <div style="display:flex; justify-content:space-between; color:#94A3B8; margin-bottom:0.45rem;">
-                                <span>Industrial Gasket Set (Qty 4)</span>
-                                <span style="color:#E2E8F0;">₹20,000.00</span>
-                            </div>
-                            <div style="display:flex; justify-content:space-between; color:#94A3B8; margin-bottom:0.65rem;">
-                                <span>Subtotal (Item Sums):</span>
-                                <span style="color:#34D399; font-weight:700;">₹50,000.00</span>
-                            </div>
-                            <div style="position:relative; padding:0.6rem; border-radius:10px; border:1.5px solid #EF4444; background:rgba(127,29,29,0.24); box-shadow:0 0 20px rgba(239,68,68,0.25);">
-                                <div style="display:flex; justify-content:space-between; align-items:center; color:#FECACA; font-weight:700;">
-                                    <span>⚠️ Grand Total (Manipulated):</span>
-                                    <span style="color:#F87171; text-decoration:line-through;">₹89,000.00</span>
-                                </div>
-                                <div style="display:flex; justify-content:space-between; font-size:0.68rem; color:#CBD5E1; margin-top:0.25rem;">
-                                    <span>Expected Total (Subtotal + GST):</span>
-                                    <span style="color:#34D399; font-weight:700;">₹59,000.00</span>
-                                </div>
-                            </div>
-                            <div style="padding-top:0.55rem; margin-top:0.65rem; border-top:1px solid #1E293B; display:flex; justify-content:space-between; color:#94A3B8; font-size:0.7rem;">
-                                <span>GSTIN: 27AAACA9999P1ZL</span>
-                                <span style="color:#34D399;">✓ Luhn Valid</span>
-                            </div>
-                        </div>
-
-                        <div style="display:flex; align-items:center; justify-content:space-between; padding:0.65rem 0.85rem; border-radius:12px; background:rgba(15,23,42,0.9); border:1px solid #1E293B;">
-                            <div style="display:flex; align-items:center; gap:0.65rem;">
-                                <div style="width:34px; height:34px; border-radius:8px; background:rgba(239,68,68,0.18); color:#F87171; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:0.86rem;">80</div>
-                                <div>
-                                    <div style="font-size:0.78rem; font-weight:700; color:#FFFFFF;">Risk Score: 80 / 100</div>
-                                    <div style="font-size:0.68rem; color:#94A3B8;">Sample Anomaly Preview</div>
-                                </div>
-                            </div>
-                            <span style="font-size:0.72rem; font-weight:700; color:#38BDF8;">3D Scanner Ready ✓</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            """
-        )
-
-    st.markdown("<div style='height: 1.15rem;'></div>", unsafe_allow_html=True)
-
-    # Query real records from cached Firestore and session history
-    records = _get_all_records(fb_service)
-
-    real_count = len(records)
-    real_low = sum(1 for r in records if int(r.get("risk_score", 0)) <= 29)
-    real_med = sum(1 for r in records if 30 <= int(r.get("risk_score", 0)) <= 59)
-    real_high = sum(1 for r in records if int(r.get("risk_score", 0)) >= 60)
-    alert_count = real_med + real_high
-
-    # Top Header Row for Live Security Dashboard
-    col_head_left, col_head_right = st.columns([6.8, 3.2], vertical_alignment="center")
-    with col_head_left:
-        render_html(
-            """
-            <div class="dashboard-title-box">
-                <h2 class="dashboard-title" style="font-size:1.55rem;">Security Dashboard</h2>
-                <p class="dashboard-subtitle">Real-time defense monitoring of incoming business invoices, GST certificates, and bank statements.</p>
-            </div>
-            """
-        )
-    with col_head_right:
-        c_user, c_btn = st.columns([1.1, 1.3], vertical_alignment="center")
-        with c_user:
-            badge_html = f'<span class="notification-badge">{alert_count}</span>' if alert_count > 0 else ""
+    _, act_series = _get_activity_data(records, "7D")
+    k1, k2, k3, k4 = st.columns(4)
+    kpi_specs = [
+        (k1, "Documents Scanned", f"{real_count:,}", "100% pipeline coverage", "file-scan", "#4F46E5", "rgba(79,70,229,0.14)", act_series, "#4F46E5"),
+        (k2, "Verified Authentic", f"{real_low:,}", f"{low_pct:.1f}% pass rate", "shield-check", "#10B981", "rgba(16,185,129,0.14)", [max(0, x) for x in act_series], "#10B981"),
+        (k3, "Flagged Suspicious", f"{flagged_total:,}", f"{flag_pct:.1f}% require review", "shield-alert", "#EF4444", "rgba(239,68,68,0.14)", [min(x, flagged_total) for x in act_series] if flagged_total else [0, 0, 0, 0], "#EF4444"),
+        (k4, "Avg Scan Time", avg_time_str, f"{len(durations)} session scans" if durations else "Run a scan to measure", "clock", "#06B6D4", "rgba(6,182,212,0.14)", [max(1, int(round(d * 10))) for d in durations[-6:]] if len(durations) >= 2 else [3, 4, 3, 2, 3], "#06B6D4"),
+    ]
+    for col, title, val, sub, ico, ico_col, ico_bg, spark_pts, spark_col in kpi_specs:
+        with col:
             render_html(
                 f"""
-                <div style="display:flex; align-items:center; gap:0.5rem; justify-content:flex-end;">
-                    <div class="notification-bell-btn" title="{alert_count} Flagged Documents">
-                        <span style="font-size:1.05rem;">🔔</span>
-                        {badge_html}
+                <div class="ds-kpi-card">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+                        <div>
+                            <div class="ds-kpi-label">{title}</div>
+                            <div class="ds-kpi-value">{esc(val)}</div>
+                        </div>
+                        <div class="ds-kpi-icon" style="background:{ico_bg}; color:{ico_col};">{lucide_svg(ico, 18, ico_col)}</div>
                     </div>
-                    <div class="profile-pill-box">
-                        <div class="profile-avatar-circle">AP</div>
-                        <span class="profile-user-name">{analyst_id.strip() or 'Arpit Patil'}</span>
+                    <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:12px;">
+                        <span style="font-size:12px; font-weight:500; color:var(--text-secondary);">{esc(sub)}</span>
+                        {_sparkline_svg(spark_pts, spark_col)}
                     </div>
                 </div>
                 """
             )
-        with c_btn:
-            if st.button("⚡ Upload Document →", type="primary", use_container_width=True, key="btn_goto_verify_dash"):
-                st.session_state["nav_page"] = "Verify Document"
-                st.rerun()
 
-    total_val_str = f"{real_count:,}"
-    auth_val_str = f"{real_low:,}"
-    flagged_val_str = f"{real_med + real_high:,}"
-    high_val_str = f"{real_high:,}"
+    st.markdown("<div style='height:16px;'></div>", unsafe_allow_html=True)
 
-    if real_count > 0:
-        low_pct = round(real_low / real_count * 100, 1)
-        med_pct = round(real_med / real_count * 100, 1)
-        high_pct = round(real_high / real_count * 100, 1)
-        trend_total = '<span style="color:#22D3EE; font-weight:700;">↑ 100%</span><span style="color:#94A3B8; font-weight:500;"> verified via AI</span>'
-        trend_auth = f'<span style="color:#34D399; font-weight:700;">↑ {low_pct:.1f}%</span><span style="color:#94A3B8; font-weight:500;"> pass rate</span>'
-        trend_flagged = f'<span style="color:#FBBF24; font-weight:700;">{med_pct + high_pct:.1f}%</span><span style="color:#94A3B8; font-weight:500;"> flagged for review</span>'
-        trend_high = f'<span style="color:#F87171; font-weight:700;">{high_pct:.1f}%</span><span style="color:#94A3B8; font-weight:500;"> critical risk</span>'
-    else:
-        low_pct = 0.0
-        med_pct = 0.0
-        high_pct = 0.0
-        trend_total = '<span style="color:#94A3B8; font-weight:500;">Standby for upload</span>'
-        trend_auth = '<span style="color:#94A3B8; font-weight:500;">0 verified authentic</span>'
-        trend_flagged = '<span style="color:#94A3B8; font-weight:500;">0 flagged</span>'
-        trend_high = '<span style="color:#94A3B8; font-weight:500;">0 high risk</span>'
-
-    # 4 Metric Cards Row
-    k1, k2, k3, k4 = st.columns(4)
-
-    with k1:
-        render_html(
-            f"""
-            <div class="veritrust-stat-card tone-blue">
-                <div style="display:flex; align-items:flex-start; gap:0.95rem;">
-                    <div class="stat-icon-circle blue">📄</div>
-                    <div>
-                        <div class="stat-card-label">Documents Analysed</div>
-                        <div class="stat-card-value">{total_val_str}</div>
-                        <div class="stat-card-trend">{trend_total}</div>
-                    </div>
-                </div>
-            </div>
-            """
-        )
-
-    with k2:
-        render_html(
-            f"""
-            <div class="veritrust-stat-card tone-green">
-                <div style="display:flex; align-items:flex-start; gap:0.95rem;">
-                    <div class="stat-icon-circle green">🛡️</div>
-                    <div>
-                        <div class="stat-card-label">Original / Low Risk</div>
-                        <div class="stat-card-value">{auth_val_str}</div>
-                        <div class="stat-card-trend">{trend_auth}</div>
-                    </div>
-                </div>
-            </div>
-            """
-        )
-
-    with k3:
-        render_html(
-            f"""
-            <div class="veritrust-stat-card tone-amber">
-                <div style="display:flex; align-items:flex-start; gap:0.95rem;">
-                    <div class="stat-icon-circle amber">⚠️</div>
-                    <div>
-                        <div class="stat-card-label">Suspicious Documents</div>
-                        <div class="stat-card-value">{flagged_val_str}</div>
-                        <div class="stat-card-trend">{trend_flagged}</div>
-                    </div>
-                </div>
-            </div>
-            """
-        )
-
-    with k4:
-        render_html(
-            f"""
-            <div class="veritrust-stat-card tone-red">
-                <div style="display:flex; align-items:flex-start; gap:0.95rem;">
-                    <div class="stat-icon-circle red">🚨</div>
-                    <div>
-                        <div class="stat-card-label">High-Risk Tampered</div>
-                        <div class="stat-card-value">{high_val_str}</div>
-                        <div class="stat-card-trend">{trend_high}</div>
-                    </div>
-                </div>
-            </div>
-            """
-        )
-
-    st.markdown("<div style='height: 0.5rem;'></div>", unsafe_allow_html=True)
-
-    # Middle Row: Verification Activity Area Line Chart & Risk Distribution Donut Chart
+    # Charts Row (Lazy-loaded Plotly)
     import plotly.graph_objects as go
 
-    chart_c1, chart_c2 = st.columns([6.8, 3.2])
-
+    chart_c1, chart_c2 = st.columns([6.6, 3.4])
     with chart_c1:
         curr_tf = st.session_state.get("activity_tf", "7D")
-        c_act_title, c_act_btns = st.columns([6.2, 3.8], vertical_alignment="center")
-        with c_act_title:
-            render_html(
-                """
-                <div class="veritrust-chart-header" style="margin-bottom:0;">
-                    <div class="veritrust-chart-title"><span>📊</span> Verification Activity</div>
-                </div>
-                """
-            )
-        with c_act_btns:
+        c_title, c_btns = st.columns([6.0, 4.0], vertical_alignment="center")
+        with c_title:
+            render_html(f'<h3 style="margin:0; font-size:16px; font-weight:700; color:var(--text-primary);">{lucide_svg("activity", 16, "#06B6D4")} Scan Activity</h3>')
+        with c_btns:
             p1, p2, p3 = st.columns(3)
             with p1:
                 if st.button("7D", key="tf_7d", type="primary" if curr_tf == "7D" else "secondary", use_container_width=True):
@@ -3073,85 +1780,44 @@ def page_dashboard(fb_service: FirebaseService, analyst_id: str) -> None:
 
         act_labels, act_counts = _get_activity_data(records, curr_tf)
         max_c = max(act_counts) if act_counts else 0
-
-        if max_c == 0:
-            y_max = 5
-            t_vals = [0, 1, 2, 3, 4, 5]
-            t_texts = ["0", "1", "2", "3", "4", "5"]
-        elif max_c <= 10:
-            y_max = max(5, max_c + 2)
-            step = max(1, y_max // 4)
-            t_vals = list(range(0, y_max + 1, step))
-            t_texts = [str(v) for v in t_vals]
-        else:
-            y_max = int(max_c * 1.35) + 1
-            step = max(1, y_max // 4)
-            t_vals = [0, step, step * 2, step * 3, y_max]
-            t_texts = [f"{v:,}" for v in t_vals]
+        y_max = max(5, max_c + 2) if max_c <= 10 else int(max_c * 1.35) + 1
 
         fig_activity = go.Figure()
         fig_activity.add_trace(
             go.Scatter(
                 x=act_labels,
                 y=act_counts,
-                mode="lines",
-                line=dict(color="rgba(34, 211, 238, 0.25)", width=10, shape="spline"),
-                hoverinfo="skip",
-                showlegend=False,
-            )
-        )
-        fig_activity.add_trace(
-            go.Scatter(
-                x=act_labels,
-                y=act_counts,
                 mode="lines+markers",
-                line=dict(color="#22D3EE", width=3, shape="spline"),
-                marker=dict(size=9, color="#22D3EE", line=dict(color="#060B18", width=2)),
+                line=dict(color="#06B6D4", width=3, shape="spline"),
+                marker=dict(size=7, color="#4F46E5", line=dict(color="#06B6D4", width=2)),
                 fill="tozeroy",
-                fillcolor="rgba(6, 182, 212, 0.16)",
-                name="Verifications",
+                fillcolor="rgba(6, 182, 212, 0.14)",
+                name="Scans",
             )
         )
         fig_activity.update_layout(
-            paper_bgcolor="#0B152B",
-            plot_bgcolor="#0B152B",
-            font=dict(family="Inter, sans-serif", color="#E2E8F0", size=12),
-            margin=dict(l=35, r=15, t=10, b=30),
-            yaxis=dict(
-                range=[0, y_max],
-                tickvals=t_vals,
-                ticktext=t_texts,
-                gridcolor="#1E293B",
-                zeroline=False,
-            ),
+            paper_bgcolor=chart_bg,
+            plot_bgcolor=chart_bg,
+            font=dict(family="Inter, sans-serif", color=chart_fg, size=12),
+            margin=dict(l=30, r=12, t=10, b=26),
+            yaxis=dict(range=[0, y_max], gridcolor=grid_col, zeroline=False),
             xaxis=dict(showgrid=False),
-            height=270,
+            height=260,
         )
         st.plotly_chart(fig_activity, use_container_width=True)
 
     with chart_c2:
-        render_html(
-            """
-            <div class="veritrust-chart-header">
-                <div class="veritrust-chart-title"><span>🎯</span> Risk Distribution</div>
-            </div>
-            """
-        )
+        render_html(f'<h3 style="margin:0 0 8px 0; font-size:16px; font-weight:700; color:var(--text-primary);">{lucide_svg("shield-check", 16, "#10B981")} Verification Status</h3>')
         if real_count > 0:
-            donut_labels = [f"Low Risk ({low_pct}%)", f"Medium Risk ({med_pct}%)", f"High Risk ({high_pct}%)"]
+            donut_labels = [f"Verified ({low_pct}%)", f"Review ({round(real_med / real_count * 100, 1)}%)", f"Flagged ({round(real_high / real_count * 100, 1)}%)"]
             donut_vals = [real_low, real_med, real_high]
             donut_colors = ["#10B981", "#F59E0B", "#EF4444"]
-            if low_pct >= 50.0:
-                center_text = f"<b>{low_pct:.1f}%</b><br><span style='font-size:12px; color:#34D399; font-weight:700;'>Safe</span>"
-            elif med_pct >= high_pct:
-                center_text = f"<b>{med_pct:.1f}%</b><br><span style='font-size:12px; color:#FBBF24; font-weight:700;'>Medium Risk</span>"
-            else:
-                center_text = f"<b>{high_pct:.1f}%</b><br><span style='font-size:12px; color:#F87171; font-weight:700;'>High Risk</span>"
+            center_text = f"<b>{real_count}</b><br><span style='font-size:11px; color:#94A3B8;'>Total</span>"
         else:
-            donut_labels = ["Low Risk (0.0%)", "Medium Risk (0.0%)", "High Risk (0.0%)"]
-            donut_vals = [1, 0, 0]
-            donut_colors = ["#1E293B", "#1E293B", "#1E293B"]
-            center_text = "<b>0</b><br><span style='font-size:12px; color:#94A3B8; font-weight:700;'>No Data</span>"
+            donut_labels = ["No Data"]
+            donut_vals = [1]
+            donut_colors = [grid_col]
+            center_text = "<b>0</b><br><span style='font-size:11px; color:#94A3B8;'>No Scans</span>"
 
         fig_donut = go.Figure(
             data=[
@@ -3159,228 +1825,183 @@ def page_dashboard(fb_service: FirebaseService, analyst_id: str) -> None:
                     labels=donut_labels,
                     values=donut_vals,
                     hole=0.72,
-                    pull=[0.04, 0.04, 0.06] if real_count > 0 else [0, 0, 0],
-                    marker=dict(
-                        colors=donut_colors,
-                        line=dict(color="#060B18", width=3),
-                    ),
+                    marker=dict(colors=donut_colors, line=dict(color=chart_bg, width=3)),
                     textinfo="none",
-                    direction="clockwise",
                     sort=False,
                 )
             ]
         )
-        fig_donut.add_annotation(
-            text=center_text,
-            showarrow=False,
-            font=dict(size=22, family="Inter, sans-serif", color="#FFFFFF"),
-        )
+        fig_donut.add_annotation(text=center_text, showarrow=False, font=dict(size=20, family="Inter, sans-serif", color=chart_fg))
         fig_donut.update_layout(
-            paper_bgcolor="#0B152B",
-            plot_bgcolor="#0B152B",
-            font=dict(family="Inter, sans-serif", color="#E2E8F0", size=12),
-            margin=dict(l=10, r=10, t=10, b=10),
-            height=270,
-            legend=dict(
-                orientation="v",
-                yanchor="middle",
-                y=0.5,
-                xanchor="left",
-                x=0.85,
-                font=dict(size=11, color="#CBD5E1"),
-            ),
+            paper_bgcolor=chart_bg,
+            plot_bgcolor=chart_bg,
+            font=dict(family="Inter, sans-serif", color=chart_fg, size=11),
+            margin=dict(l=8, r=8, t=10, b=10),
+            height=260,
+            legend=dict(orientation="h", yanchor="top", y=-0.05, xanchor="center", x=0.5),
         )
         st.plotly_chart(fig_donut, use_container_width=True)
 
-    # Bottom Row: Recent Verifications Table
-    st.markdown("<div style='height: 0.5rem;'></div>", unsafe_allow_html=True)
-    col_tbl_head_l, col_tbl_head_r = st.columns([8.2, 1.8], vertical_alignment="center")
-    with col_tbl_head_l:
-        render_html(
-            """
-            <div style="font-size:1.08rem; font-weight:800; color:#FFFFFF; display:flex; align-items:center; gap:0.45rem;">
-                <span>🕒</span> Recent Verification Activity
-            </div>
-            """
-        )
-    with col_tbl_head_r:
-        if st.button("View All History →", key="btn_view_all_records", use_container_width=True):
+    # Recent Scans Table with Search, Sort, Pagination & Empty State
+    st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
+    rt_l, rt_sort, rt_all = st.columns([5.8, 2.4, 1.8], vertical_alignment="center")
+    with rt_l:
+        render_html(f'<h3 style="margin:0; font-size:18px; font-weight:700; color:var(--text-primary);">{lucide_svg("clock", 18, "#4F46E5")} Recent Scans</h3>')
+    with rt_sort:
+        sort_choice = st.selectbox("Sort recent", ["Newest First", "Highest Risk", "Lowest Risk"], label_visibility="collapsed", key="dash_sort_sel")
+    with rt_all:
+        if st.button("View All History", key="btn_view_all_records", use_container_width=True):
             st.session_state["nav_page"] = "Verification History"
             st.rerun()
 
     if not records:
         render_html(
-            """
-            <div class="glass-panel" style="border-radius:16px; padding:2.5rem 1.5rem; text-align:center; margin-top:0.5rem;">
-                <div style="font-size:2.2rem; margin-bottom:0.4rem;">📁</div>
-                <div style="font-size:1.05rem; font-weight:800; color:#FFFFFF;">No Verified Documents Yet</div>
-                <div style="font-size:0.85rem; color:#94A3B8; margin-top:0.25rem; max-width:480px; margin-left:auto; margin-right:auto;">
-                    Upload an official document in <strong style="color:#22D3EE;">Verify Document</strong> to run defensive AI forensics and populate real-time verification logs.
+            f"""
+            <div class="ds-card" style="text-align:center; padding:36px 24px; margin-top:8px;">
+                <div style="width:52px; height:52px; border-radius:16px; margin:0 auto 12px auto; background:rgba(79,70,229,0.12); color:#4F46E5; display:flex; align-items:center; justify-content:center;">
+                    {lucide_svg("shield-check", 26, "#4F46E5")}
                 </div>
+                <div style="font-size:18px; font-weight:700; color:var(--text-primary);">No Verified Documents Yet</div>
+                <p style="font-size:14px; color:var(--text-secondary); max-width:460px; margin:6px auto 16px auto;">
+                    Upload an invoice, GST certificate, or bank statement to populate your verification registry.
+                </p>
             </div>
             """
         )
+        if st.button("Verify Your First Document", type="primary", key="btn_empty_cta"):
+            st.session_state["nav_page"] = "Verify Document"
+            st.rerun()
     else:
+        filtered_recs = list(records)
+        g_q = st.session_state.get("global_search", "").strip().lower()
+        if g_q:
+            filtered_recs = [
+                r for r in filtered_recs
+                if g_q in str(r.get("filename", "")).lower()
+                or g_q in str(r.get("document_id", "")).lower()
+                or g_q in str((r.get("extracted_info") or {}).get("company_name", "")).lower()
+            ]
+        if sort_choice == "Highest Risk":
+            filtered_recs.sort(key=lambda r: int(r.get("risk_score", 0)), reverse=True)
+        elif sort_choice == "Lowest Risk":
+            filtered_recs.sort(key=lambda r: int(r.get("risk_score", 0)))
+
+        page_size = 8
+        total_pages = max(1, (len(filtered_recs) + page_size - 1) // page_size)
+        cur_p = min(st.session_state.get("dash_page", 0), total_pages - 1)
+        page_slice = filtered_recs[cur_p * page_size : (cur_p + 1) * page_size]
+
         with st.container(border=True):
-            # Header Row
-            h_cols = st.columns([0.6, 3.2, 2.2, 1.3, 1.2, 2.4, 1.8], vertical_alignment="center")
-            h_cols[0].markdown("<div class='tbl-hdr-text'>#</div>", unsafe_allow_html=True)
-            h_cols[1].markdown("<div class='tbl-hdr-text'>DOCUMENT NAME</div>", unsafe_allow_html=True)
-            h_cols[2].markdown("<div class='tbl-hdr-text'>VERIFICATION STATUS</div>", unsafe_allow_html=True)
-            h_cols[3].markdown("<div class='tbl-hdr-text'>RISK LEVEL</div>", unsafe_allow_html=True)
-            h_cols[4].markdown("<div class='tbl-hdr-text'>RISK SCORE</div>", unsafe_allow_html=True)
-            h_cols[5].markdown("<div class='tbl-hdr-text'>DATE &amp; TIME</div>", unsafe_allow_html=True)
-            h_cols[6].markdown("<div class='tbl-hdr-text' style='text-align:center;'>ACTION</div>", unsafe_allow_html=True)
+            h_cols = st.columns([0.5, 3.1, 2.0, 1.4, 2.2, 1.6], vertical_alignment="center")
+            for idx_h, lbl in enumerate(["#", "Document", "Status", "Risk Score", "Timestamp", "Action"]):
+                h_cols[idx_h].markdown(f"<div style='font-size:12px; font-weight:700; text-transform:uppercase; color:var(--text-secondary);'>{lbl}</div>", unsafe_allow_html=True)
+            render_html("<div style='border-bottom:1px solid var(--border-subtle); margin:6px 0 8px 0;'></div>")
 
-            render_html("<div style='border-bottom: 1px solid #1E293B; margin-top: -0.2rem; margin-bottom: 0.45rem;'></div>")
-
-            for idx, rec in enumerate(records[:10], start=1):
+            for idx, rec in enumerate(page_slice, start=cur_p * page_size + 1):
                 sc = int(rec.get("risk_score", 0))
                 if sc <= 29:
-                    status_html = '<span class="status-pill-verified">✓ Verified</span>'
-                    risk_html = '<span class="risk-pill-low">Low</span>'
+                    st_pill = f'<span class="ds-pill success">{lucide_svg("check-circle-2", 12, "#10B981")} Verified</span>'
                 elif sc <= 59:
-                    status_html = '<span class="status-pill-review">⚠️ Review Required</span>'
-                    risk_html = '<span class="risk-pill-medium">Medium</span>'
+                    st_pill = f'<span class="ds-pill warning">{lucide_svg("alert-triangle", 12, "#F59E0B")} Review</span>'
                 else:
-                    status_html = '<span class="status-pill-suspicious">🚨 Suspicious</span>'
-                    risk_html = '<span class="risk-pill-high">High</span>'
+                    st_pill = f'<span class="ds-pill danger">{lucide_svg("shield-alert", 12, "#EF4444")} Suspicious</span>'
 
-                doc_name = rec.get("filename", "Verified_Document.pdf")
+                doc_name = rec.get("filename", "Document.pdf")
                 ts_str = _format_timestamp(rec.get("upload_timestamp"))
-
-                r_cols = st.columns([0.6, 3.2, 2.2, 1.3, 1.2, 2.4, 1.8], vertical_alignment="center")
-                r_cols[0].markdown(f"<div style='font-weight:700; color:#94A3B8; font-size:0.86rem;'>{idx}</div>", unsafe_allow_html=True)
-                r_cols[1].markdown(f"<div style='font-weight:700; color:#FFFFFF; font-size:0.86rem; word-break:break-all;'><span style='color:#22D3EE; margin-right:0.35rem;'>📄</span> {doc_name}</div>", unsafe_allow_html=True)
-                r_cols[2].markdown(status_html, unsafe_allow_html=True)
-                r_cols[3].markdown(risk_html, unsafe_allow_html=True)
-                r_cols[4].markdown(f"<div style='font-weight:800; color:#22D3EE; font-family:monospace; font-size:0.88rem;'>{sc}%</div>", unsafe_allow_html=True)
-                r_cols[5].markdown(f"<div style='color:#94A3B8; font-size:0.82rem;'>{ts_str}</div>", unsafe_allow_html=True)
-                with r_cols[6]:
-                    if st.button("👁️ Inspect", key=f"btn_vd_{idx}", use_container_width=True):
+                r_cols = st.columns([0.5, 3.1, 2.0, 1.4, 2.2, 1.6], vertical_alignment="center")
+                r_cols[0].markdown(f"<span style='font-size:13px; font-weight:600; color:var(--text-secondary);'>{idx}</span>", unsafe_allow_html=True)
+                r_cols[1].markdown(f"<span style='font-size:14px; font-weight:600; color:var(--text-primary);'>{lucide_svg('file-text', 14, '#06B6D4')} {esc(doc_name)}</span>", unsafe_allow_html=True)
+                r_cols[2].markdown(st_pill, unsafe_allow_html=True)
+                r_cols[3].markdown(f"<span style='font-size:14px; font-weight:700; color:var(--text-primary);'>{sc}%</span>", unsafe_allow_html=True)
+                r_cols[4].markdown(f"<span style='font-size:12px; color:var(--text-secondary);'>{esc(ts_str)}</span>", unsafe_allow_html=True)
+                with r_cols[5]:
+                    if st.button("Inspect", key=f"btn_vd_{idx}", use_container_width=True):
                         show_document_details_dialog(rec)
 
-                render_html("<div style='border-bottom: 1px solid rgba(30,41,59,0.65); margin-top: 0.2rem; margin-bottom: 0.25rem;'></div>")
+        if total_pages > 1:
+            pg1, pg2, pg3 = st.columns([1.2, 7.6, 1.2], vertical_alignment="center")
+            with pg1:
+                if st.button("Previous", key="dash_prev", disabled=(cur_p == 0), use_container_width=True):
+                    st.session_state["dash_page"] = max(0, cur_p - 1)
+                    st.rerun()
+            with pg2:
+                render_html(f"<div style='text-align:center; font-size:12px; color:var(--text-secondary);'>Page {cur_p + 1} of {total_pages}</div>")
+            with pg3:
+                if st.button("Next", key="dash_next", disabled=(cur_p >= total_pages - 1), use_container_width=True):
+                    st.session_state["dash_page"] = min(total_pages - 1, cur_p + 1)
+                    st.rerun()
 
-    # Comprehensive Verification Layers Grid (6 Interactive 3D Defense-in-Depth Cards)
-    render_html(
-        """
-        <div style="margin-top:2rem; margin-bottom:1.1rem; text-align:center;">
-            <div style="font-size:0.74rem; font-weight:800; text-transform:uppercase; letter-spacing:0.1em; color:#22D3EE;">Defense-in-Depth AI Engines</div>
-            <h3 style="margin:0.3rem 0; font-size:1.55rem; font-weight:900; color:#FFFFFF;">Comprehensive Verification Layers</h3>
-            <p style="margin:0 auto; max-width:680px; font-size:0.86rem; color:#94A3B8;">
-                KAVACH fuses computer vision forensics, deterministic mathematics, and PDF byte-level auditing into a defense-only architecture.
-            </p>
-        </div>
-        """
-    )
-    l_r1 = st.columns(3)
-    with l_r1[0]:
-        render_html(
-            """
-            <div class="kavach-feature-card">
-                <div class="kavach-feature-icon">👁️</div>
-                <div style="font-size:0.98rem; font-weight:800; color:#FFFFFF; margin-bottom:0.4rem;">Error Level Analysis (ELA)</div>
-                <div style="font-size:0.82rem; color:#94A3B8; line-height:1.55;">Analyzes JPEG compression rate deviations across document sections to detect spliced images, altered digits, and copy-pasted blocks.</div>
-            </div>
-            """
-        )
-        if st.button("Test Visual Forensics →", key="btn_layer_ela", use_container_width=True):
-            st.session_state["nav_page"] = "Verify Document"
-            st.session_state["active_forensic_tab"] = "ela"
-            st.rerun()
-    with l_r1[1]:
-        render_html(
-            """
-            <div class="kavach-feature-card">
-                <div class="kavach-feature-icon">🧮</div>
-                <div style="font-size:0.98rem; font-weight:800; color:#FFFFFF; margin-bottom:0.4rem;">Invoice Arithmetic Engine</div>
-                <div style="font-size:0.82rem; color:#94A3B8; line-height:1.55;">Independently calculates item quantities, unit rates, subtotals, applicable GST rates, and verifies grand total reconciliation.</div>
-            </div>
-            """
-        )
-        if st.button("Audit Calculations →", key="btn_layer_calc", use_container_width=True):
-            st.session_state["nav_page"] = "Verify Document"
-            st.session_state["active_forensic_tab"] = "pdf"
-            st.rerun()
-    with l_r1[2]:
-        render_html(
-            """
-            <div class="kavach-feature-card">
-                <div class="kavach-feature-icon">✅</div>
-                <div style="font-size:0.98rem; font-weight:800; color:#FFFFFF; margin-bottom:0.4rem;">GSTIN Luhn-mod-36 Checksum</div>
-                <div style="font-size:0.82rem; color:#94A3B8; line-height:1.55;">Validates 15-character Indian GSTIN structures against state code directories and executes the official modulo 36 check digit algorithm.</div>
-            </div>
-            """
-        )
-        if st.button("Verify GSTIN Structure →", key="btn_layer_gst", use_container_width=True):
-            st.session_state["nav_page"] = "Verify Document"
-            st.session_state["active_forensic_tab"] = "gst"
-            st.rerun()
-
-    st.markdown("<div style='height: 0.75rem;'></div>", unsafe_allow_html=True)
-    l_r2 = st.columns(3)
-    with l_r2[0]:
-        render_html(
-            """
-            <div class="kavach-feature-card">
-                <div class="kavach-feature-icon">📅</div>
-                <div style="font-size:0.98rem; font-weight:800; color:#FFFFFF; margin-bottom:0.4rem;">Date Chronology Audit</div>
-                <div style="font-size:0.82rem; color:#94A3B8; line-height:1.55;">Extracts dates, verifies formatting, checks for future registration dates, and ensures invoice issue dates logically precede due dates.</div>
-            </div>
-            """
-        )
-        if st.button("Check Date Logic →", key="btn_layer_date", use_container_width=True):
-            st.session_state["nav_page"] = "Verify Document"
-            st.rerun()
-    with l_r2[1]:
-        render_html(
-            """
-            <div class="kavach-feature-card">
-                <div class="kavach-feature-icon">🧬</div>
-                <div style="font-size:0.98rem; font-weight:800; color:#FFFFFF; margin-bottom:0.4rem;">ORB &amp; Laplacian Noise Forensics</div>
-                <div style="font-size:0.82rem; color:#94A3B8; line-height:1.55;">Clusters keypoint descriptors to catch cloned seals or signatures and flags localized noise variance outliers beyond 3.0σ.</div>
-            </div>
-            """
-        )
-        if st.button("Inspect ORB & Noise →", key="btn_layer_orb", use_container_width=True):
-            st.session_state["nav_page"] = "Verify Document"
-            st.session_state["active_forensic_tab"] = "orb"
-            st.rerun()
-    with l_r2[2]:
-        render_html(
-            """
-            <div class="kavach-feature-card">
-                <div class="kavach-feature-icon">📄</div>
-                <div style="font-size:0.98rem; font-weight:800; color:#FFFFFF; margin-bottom:0.4rem;">Institutional PDF Dossier</div>
-                <div style="font-size:0.82rem; color:#94A3B8; line-height:1.55;">Generates tamper-evident PDF audit reports complete with anomaly coordinates, heuristic risk breakdown, and cryptographic checksums.</div>
-            </div>
-            """
-        )
-        if st.button("View Dossier History →", key="btn_layer_hist", use_container_width=True):
-            st.session_state["nav_page"] = "Verification History"
-            st.rerun()
+    # Defense-in-Depth Subsystems Summary
+    st.markdown("<div style='height:20px;'></div>", unsafe_allow_html=True)
+    render_html('<h3 style="margin:0 0 12px 0; font-size:18px; font-weight:700; color:var(--text-primary);">Verification Subsystems</h3>')
+    layer_cards = [
+        ("Error Level Analysis", "Detects localized JPEG compression disparity and pasted blocks.", "eye", "btn_layer_ela", "ela"),
+        ("Arithmetic Reconciliation", "Verifies line items, GST slabs, and grand total sums.", "calculator", "btn_layer_calc", "pdf"),
+        ("GSTIN Mod-36 Audit", "Validates 15-character Indian GSTIN check digits locally.", "shield-check", "btn_layer_gst", "gst"),
+        ("Date Chronology", "Checks issuance and due date plausibility across records.", "calendar", "btn_layer_date", None),
+        ("ORB & Noise Floor", "Isolates cloned signatures and smoothed background patches.", "cpu", "btn_layer_orb", "orb"),
+        ("PDF Audit Dossier", "Generates signed forensic PDF reports with evidence crops.", "file-text", "btn_layer_hist", "history"),
+    ]
+    row_a = st.columns(3)
+    row_b = st.columns(3)
+    for i, (title, desc, ico, bkey, target_tab) in enumerate(layer_cards):
+        col = row_a[i] if i < 3 else row_b[i - 3]
+        with col:
+            render_html(
+                f"""
+                <div class="ds-card" style="margin-bottom:8px; padding:16px;">
+                    <div style="display:flex; align-items:center; gap:10px; margin-bottom:6px;">
+                        <span class="ds-kpi-icon" style="background:rgba(6,182,212,0.12); color:#06B6D4;">{lucide_svg(ico, 17, "#06B6D4")}</span>
+                        <span style="font-size:15px; font-weight:700; color:var(--text-primary);">{title}</span>
+                    </div>
+                    <p style="margin:0; font-size:13px; color:var(--text-secondary); line-height:1.5;">{desc}</p>
+                </div>
+                """
+            )
+            if st.button("Open Module", key=bkey, use_container_width=True):
+                if target_tab == "history":
+                    st.session_state["nav_page"] = "Verification History"
+                else:
+                    st.session_state["nav_page"] = "Verify Document"
+                    if target_tab:
+                        st.session_state["active_forensic_tab"] = target_tab
+                st.rerun()
 
 
 # -----------------------------------------------------------------------------
 # Page 3: Verification History Module
 # -----------------------------------------------------------------------------
 def page_history(fb_service: FirebaseService, analyst_id: str) -> None:
-    _render_top_navbar("Verification History", fb_service, analyst_id)
+    import pandas as pd
+
+    records = _get_all_records(fb_service)
+    flagged_total = sum(1 for r in records if int(r.get("risk_score", 0)) >= 30)
+    _render_top_navbar("Verification History", fb_service, analyst_id, alert_count=flagged_total)
 
     render_html(
         """
-        <div class="dashboard-title-box" style="margin-bottom:1.25rem;">
-            <h1 class="dashboard-title">Institutional Verification History</h1>
-            <p class="dashboard-subtitle">Complete searchable registry and audit trail of verified documents.</p>
+        <div style="margin-bottom:16px;">
+            <h1 style="margin:0; font-size:28px; font-weight:800; color:var(--text-primary); letter-spacing:-0.02em;">Institutional Verification History</h1>
+            <p style="margin:4px 0 0 0; font-size:14px; color:var(--text-secondary);">Searchable registry, sortable audit trail, and CSV export.</p>
         </div>
         """
     )
 
-    records = _get_all_records(fb_service)
-
     if not records:
-        st.info("No documents recorded yet. Navigate to 'Verify Document' to analyze a sample.")
+        render_html(
+            f"""
+            <div class="ds-card" style="text-align:center; padding:36px;">
+                <div style="margin:0 auto 12px auto; width:48px; height:48px; border-radius:14px; background:rgba(79,70,229,0.12); color:#4F46E5; display:flex; align-items:center; justify-content:center;">
+                    {lucide_svg("history", 22, "#4F46E5")}
+                </div>
+                <div style="font-size:16px; font-weight:700; color:var(--text-primary);">No Audit Records Found</div>
+                <p style="font-size:14px; color:var(--text-secondary); margin:6px 0 0 0;">Verify a document to start logging forensic records.</p>
+            </div>
+            """
+        )
+        if st.button("Go to Verify Document", type="primary", key="btn_hist_empty_go"):
+            st.session_state["nav_page"] = "Verify Document"
+            st.rerun()
         return
 
     table_rows = []
@@ -3404,66 +2025,32 @@ def page_history(fb_service: FirebaseService, analyst_id: str) -> None:
             }
         )
 
-    # Executive KPI Metric Cards
-    total_docs = len(table_rows)
-    low_count = sum(1 for r in table_rows if r["_raw_score"] <= 29)
-    med_count = sum(1 for r in table_rows if 30 <= r["_raw_score"] <= 59)
-    high_count = sum(1 for r in table_rows if r["_raw_score"] >= 60)
-
-    render_html(
-        f"""
-        <div class="history-kpi-grid">
-            <div class="history-kpi-card">
-                <div class="history-kpi-icon" style="background:rgba(6,182,212,0.15); color:#22D3EE; border:1px solid rgba(6,182,212,0.3);">📋</div>
-                <div>
-                    <div class="history-kpi-label">Total Verified</div>
-                    <div class="history-kpi-value">{total_docs}</div>
-                </div>
-            </div>
-            <div class="history-kpi-card">
-                <div class="history-kpi-icon" style="background:rgba(16,185,129,0.15); color:#34D399; border:1px solid rgba(16,185,129,0.3);">🛡️</div>
-                <div>
-                    <div class="history-kpi-label">Authentic (Low Risk)</div>
-                    <div class="history-kpi-value" style="color:#34D399;">{low_count}</div>
-                </div>
-            </div>
-            <div class="history-kpi-card">
-                <div class="history-kpi-icon" style="background:rgba(245,158,11,0.15); color:#FBBF24; border:1px solid rgba(245,158,11,0.3);">⚠️</div>
-                <div>
-                    <div class="history-kpi-label">Requires Review</div>
-                    <div class="history-kpi-value" style="color:#FBBF24;">{med_count}</div>
-                </div>
-            </div>
-            <div class="history-kpi-card">
-                <div class="history-kpi-icon" style="background:rgba(239,68,68,0.15); color:#F87171; border:1px solid rgba(239,68,68,0.3);">🚨</div>
-                <div>
-                    <div class="history-kpi-label">High Risk Flagged</div>
-                    <div class="history-kpi-value" style="color:#F87171;">{high_count}</div>
-                </div>
-            </div>
-        </div>
-        """
-    )
-
-    # Interactive Search, Filter & CSV Export
-    f_cols = st.columns([3.5, 2.0, 1.5], vertical_alignment="bottom")
-    with f_cols[0]:
-        search_q = st.text_input("🔍 Search Registry", placeholder="Search by Document ID, Company, or Filename...", label_visibility="collapsed")
-    with f_cols[1]:
+    f1, f2, f3, f4 = st.columns([3.4, 2.0, 1.8, 1.4], vertical_alignment="bottom")
+    with f1:
+        search_q = st.text_input(
+            "Search registry",
+            value=st.session_state.get("global_search", ""),
+            placeholder="Filter by Document ID, Company, GSTIN, or Filename...",
+            label_visibility="collapsed",
+        )
+    with f2:
         filter_risk = st.selectbox(
             "Filter Risk",
             ["All Risk Levels", "Low Risk (Authentic)", "Medium Risk (Review)", "High Risk (Flagged)"],
-            label_visibility="collapsed"
+            label_visibility="collapsed",
         )
-    with f_cols[2]:
-        import pandas as pd
-
+    with f3:
+        sort_by = st.selectbox(
+            "Sort order",
+            ["Newest First", "Highest Risk", "Lowest Risk", "Filename (A-Z)"],
+            label_visibility="collapsed",
+        )
+    with f4:
         export_df = pd.DataFrame([{k: v for k, v in r.items() if not k.startswith("_")} for r in table_rows])
         csv_data = export_df.to_csv(index=False).encode("utf-8")
-        st.download_button("📥 Export CSV", data=csv_data, file_name="kavach_audit_trail.csv", mime="text/csv", use_container_width=True)
+        st.download_button("Export CSV", data=csv_data, file_name="kavach_audit_trail.csv", mime="text/csv", use_container_width=True)
 
-    # Filter records
-    filtered = table_rows
+    filtered = list(table_rows)
     if search_q.strip():
         sq = search_q.strip().lower()
         filtered = [
@@ -3480,95 +2067,92 @@ def page_history(fb_service: FirebaseService, analyst_id: str) -> None:
     elif filter_risk == "High Risk (Flagged)":
         filtered = [r for r in filtered if r["_raw_score"] >= 60]
 
+    if sort_by == "Highest Risk":
+        filtered.sort(key=lambda r: r["_raw_score"], reverse=True)
+    elif sort_by == "Lowest Risk":
+        filtered.sort(key=lambda r: r["_raw_score"])
+    elif sort_by == "Filename (A-Z)":
+        filtered.sort(key=lambda r: r["Filename"].lower())
+
     if not filtered:
-        st.info("No documents match your search or filter criteria.")
+        st.info("No documents match your filter criteria.")
         return
 
-    # Build animated HTML Table
-    html_rows = []
-    for r in filtered:
+    page_size = 10
+    total_pages = max(1, (len(filtered) + page_size - 1) // page_size)
+    cur_p = min(st.session_state.get("hist_page", 0), total_pages - 1)
+    page_items = filtered[cur_p * page_size : (cur_p + 1) * page_size]
+
+    rows_html = []
+    for r in page_items:
         sc = r["_raw_score"]
         if sc <= 29:
-            badge_html = '<span class="badge-status-pill badge-low-risk"><span class="pulse-dot-green"></span>Low Risk</span>'
-            bar_color = "#10B981"
+            badge_html = f'<span class="ds-pill success">{lucide_svg("check-circle-2", 12, "#10B981")} Low Risk</span>'
         elif sc <= 59:
-            badge_html = '<span class="badge-status-pill badge-med-risk"><span class="pulse-dot-amber"></span>Medium Risk</span>'
-            bar_color = "#F59E0B"
+            badge_html = f'<span class="ds-pill warning">{lucide_svg("alert-triangle", 12, "#F59E0B")} Medium Risk</span>'
         else:
-            badge_html = '<span class="badge-status-pill badge-high-risk"><span class="pulse-dot-red"></span>High Risk</span>'
-            bar_color = "#EF4444"
+            badge_html = f'<span class="ds-pill danger">{lucide_svg("shield-alert", 12, "#EF4444")} High Risk</span>'
 
-        doc_id = r["Document ID"]
-        filename = r["Filename"]
-        doc_type = r["Type"]
-        company = r["Company"]
-        invoice_no = r["Invoice No"]
-        gstin = r["GSTIN"]
-        grand_total = r["Grand Total"]
-        timestamp = r["Timestamp"]
+        rows_html.append(
+            f"""
+            <tr>
+                <td><span class="ds-pill cyan">{esc(r['Document ID'])}</span></td>
+                <td>
+                    <div style="font-weight:600;">{lucide_svg("file-text", 14, "#06B6D4")} {esc(r['Filename'])}</div>
+                    <div style="font-size:12px; color:var(--text-secondary);">{esc(r['Type'])}</div>
+                </td>
+                <td>
+                    <div style="font-weight:600;">{esc(r['Company'])}</div>
+                    <div style="font-size:12px; color:var(--text-muted);">GSTIN: {esc(r['GSTIN'])}</div>
+                </td>
+                <td>
+                    <div style="font-weight:600;">{esc(r['Grand Total'])}</div>
+                    <div style="font-size:12px; color:var(--text-secondary);">Inv: {esc(r['Invoice No'])}</div>
+                </td>
+                <td style="font-weight:700;">{sc}%</td>
+                <td>{badge_html}</td>
+                <td style="font-size:12px; color:var(--text-secondary);">{esc(r['Timestamp'])}</td>
+            </tr>
+            """
+        )
 
-        row_html = f"""
-        <tr>
-            <td><span class="cyber-doc-pill"># {doc_id}</span></td>
-            <td>
-                <div style="font-weight:700; color:#FFFFFF; font-size:0.88rem;">📄 {filename}</div>
-                <div style="font-size:0.75rem; color:#94A3B8; margin-top:2px;">{doc_type}</div>
-            </td>
-            <td>
-                <div style="font-weight:600; color:#E2E8F0;">{company}</div>
-                <div style="font-size:0.75rem; color:#22D3EE; font-family:monospace; margin-top:2px;">GST: {gstin}</div>
-            </td>
-            <td>
-                <div style="font-weight:700; color:#34D399; font-family:'JetBrains Mono', monospace;">{grand_total}</div>
-                <div style="font-size:0.75rem; color:#94A3B8; margin-top:2px;">Inv: {invoice_no}</div>
-            </td>
-            <td>
-                <div class="micro-meter-container">
-                    <span style="font-weight:800; font-size:0.86rem; color:#FFFFFF; font-family:monospace; min-width:34px;">{sc}%</span>
-                    <div class="micro-meter-track">
-                        <div class="micro-meter-fill" style="width:{sc}%; background:{bar_color};"></div>
-                    </div>
-                </div>
-            </td>
-            <td>{badge_html}</td>
-            <td style="color:#94A3B8; font-size:0.80rem;">{timestamp}</td>
-        </tr>
-        """
-        html_rows.append(row_html)
-
-    table_body = "\n".join(html_rows)
     render_html(
         f"""
-        <div class="forensic-registry-card">
-            <div class="forensic-table-top-bar">
-                <div class="forensic-table-top-title">
-                    <span>🛡️ Institutional Verification Audit Registry</span>
-                </div>
-                <div class="forensic-table-top-badge">
-                    {len(filtered)} Records Indexed
-                </div>
-            </div>
-            <div class="forensic-table-scroll-area">
-                <table class="forensic-main-table">
+        <div class="ds-table-wrap" style="margin-top:12px;">
+            <div class="ds-table-scroll">
+                <table class="ds-table">
                     <thead>
                         <tr>
                             <th>Document ID</th>
-                            <th>File &amp; Category</th>
+                            <th>File &amp; Type</th>
                             <th>Entity &amp; GSTIN</th>
                             <th>Financial Total</th>
-                            <th>Risk Score</th>
-                            <th>Security Status</th>
-                            <th>Logged At</th>
+                            <th>Score</th>
+                            <th>Status</th>
+                            <th>Timestamp</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {table_body}
+                        {''.join(rows_html)}
                     </tbody>
                 </table>
             </div>
         </div>
         """
     )
+
+    if total_pages > 1:
+        p1, p2, p3 = st.columns([1.2, 7.6, 1.2], vertical_alignment="center")
+        with p1:
+            if st.button("Previous", key="hist_prev", disabled=(cur_p == 0), use_container_width=True):
+                st.session_state["hist_page"] = max(0, cur_p - 1)
+                st.rerun()
+        with p2:
+            render_html(f"<div style='text-align:center; font-size:12px; color:var(--text-secondary); margin-top:8px;'>Page {cur_p + 1} of {total_pages} ({len(filtered)} total records)</div>")
+        with p3:
+            if st.button("Next", key="hist_next", disabled=(cur_p >= total_pages - 1), use_container_width=True):
+                st.session_state["hist_page"] = min(total_pages - 1, cur_p + 1)
+                st.rerun()
 
 
 # -----------------------------------------------------------------------------
@@ -3579,9 +2163,9 @@ def page_reports(fb_service: FirebaseService, analyst_id: str) -> None:
 
     render_html(
         """
-        <div class="dashboard-title-box" style="margin-bottom:1.25rem;">
-            <h1 class="dashboard-title">Generated Forensic Reports</h1>
-            <p class="dashboard-subtitle">Download certified PDF audit certificates with cryptographic checksums.</p>
+        <div style="margin-bottom:16px;">
+            <h1 style="margin:0; font-size:28px; font-weight:800; color:var(--text-primary); letter-spacing:-0.02em;">Generated Forensic Reports</h1>
+            <p style="margin:4px 0 0 0; font-size:14px; color:var(--text-secondary);">Download certified PDF audit certificates generated during your session.</p>
         </div>
         """
     )
@@ -3590,21 +2174,35 @@ def page_reports(fb_service: FirebaseService, analyst_id: str) -> None:
     if latest and latest.pdf_report_bytes:
         render_html(
             f"""
-            <div class="enterprise-card">
-                <div class="enterprise-card-title">📄 Latest Certified PDF Audit Report</div>
-                <div class="enterprise-card-desc">Document ID: <code>{latest.document_id}</code> &bull; File: {latest.validation.sanitized_filename}</div>
+            <div class="ds-card" style="margin-bottom:16px;">
+                <div style="display:flex; align-items:center; gap:10px; font-size:18px; font-weight:700; color:var(--text-primary);">
+                    {lucide_svg("file-text", 20, "#06B6D4")} Latest Certified PDF Audit Report
+                </div>
+                <p style="font-size:14px; color:var(--text-secondary); margin:6px 0 0 0;">
+                    Document ID: <code>{esc(latest.document_id)}</code> &bull; File: {esc(latest.validation.sanitized_filename)}
+                </p>
             </div>
             """
         )
         st.download_button(
-            label=f"⬇️ Download PDF Report ({latest.document_id})",
+            label=f"Download PDF Report ({latest.document_id})",
             data=latest.pdf_report_bytes,
             file_name=f"{latest.document_id}_forensic_report.pdf",
             mime="application/pdf",
             type="primary",
         )
     else:
-        st.info("Run an analysis under 'Verify Document' to generate and download an official forensic PDF report.")
+        render_html(
+            f"""
+            <div class="ds-card" style="text-align:center; padding:32px;">
+                <div style="margin:0 auto 10px auto; width:48px; height:48px; border-radius:14px; background:rgba(6,182,212,0.12); color:#06B6D4; display:flex; align-items:center; justify-content:center;">
+                    {lucide_svg("download", 22, "#06B6D4")}
+                </div>
+                <div style="font-size:16px; font-weight:700; color:var(--text-primary);">No Session PDF Generated Yet</div>
+                <p style="font-size:14px; color:var(--text-secondary); margin:6px 0 0 0;">Run an analysis under Verify Document to generate a downloadable forensic PDF certificate.</p>
+            </div>
+            """
+        )
 
 
 # -----------------------------------------------------------------------------
@@ -3615,47 +2213,42 @@ def page_about(fb_service: FirebaseService, analyst_id: str) -> None:
 
     render_html(
         """
-        <div class="kavach-hero">
-            <h1>ℹ️ Defensive System Architecture &amp; Methodology</h1>
-            <p>
-                Transparent forensic review of multi-modal tampering heuristics, data security controls, 
-                and academic evaluation constraints.
+        <div class="ds-card" style="margin-bottom:20px; border-left:4px solid #4F46E5;">
+            <h1 style="margin:0 0 6px 0; font-size:28px; font-weight:800; color:var(--text-primary);">System Architecture &amp; Security Policy</h1>
+            <p style="margin:0; font-size:14px; color:var(--text-secondary);">
+                Transparent review of multi-modal tampering heuristics, data security controls, and evaluation boundaries.
             </p>
         </div>
         """
     )
 
     c1, c2 = st.columns(2)
-
     with c1:
         render_html(
             """
-            <div class="enterprise-card">
-                <div class="enterprise-card-title">🔬 Defensive Computer Vision Pipeline</div>
-                <div class="enterprise-card-desc">Multi-layered anomaly detection across visual and structural representations.</div>
-                <ul style="font-size:0.88rem; color:#CBD5E1; line-height:1.7; padding-left:1.2rem;">
-                    <li><strong style="color:#22D3EE;">Error Level Analysis (ELA):</strong> Surfaces compression disparity resulting from splicing or localized re-saving in JPEG quantization matrices.</li>
-                    <li><strong style="color:#22D3EE;">Laplacian Noise Variance:</strong> Analyzes block-level high-frequency noise variance to flag smoothed or patched fields.</li>
-                    <li><strong style="color:#22D3EE;">ORB Copy-Move Matching:</strong> Detects duplicated stamps, signatures, or cloned numerical digits via clustered keypoint matching.</li>
-                    <li><strong style="color:#22D3EE;">Font &amp; Baseline Consistency:</strong> Verifies typographical uniformity and detects mixed font families in digital document streams.</li>
-                    <li><strong style="color:#22D3EE;">PDF Structure &amp; Revision Traversal:</strong> Audits multiple <code>%%EOF</code> markers, incremental revision updates, and whiteout overlays.</li>
+            <div class="ds-card" style="height:100%;">
+                <h3 style="margin:0 0 8px 0; font-size:18px; font-weight:700; color:var(--text-primary);">Defensive Computer Vision Pipeline</h3>
+                <ul style="font-size:14px; color:var(--text-secondary); line-height:1.7; padding-left:18px; margin:0;">
+                    <li><strong style="color:var(--text-primary);">Error Level Analysis (ELA):</strong> Surfaces JPEG compression disparity from localized splicing.</li>
+                    <li><strong style="color:var(--text-primary);">Laplacian Noise Variance:</strong> Analyzes spatial block noise floors for patched fields.</li>
+                    <li><strong style="color:var(--text-primary);">ORB Copy-Move Matching:</strong> Detects duplicated stamps, signatures, or numerical rows.</li>
+                    <li><strong style="color:var(--text-primary);">Font &amp; Baseline Consistency:</strong> Flags mixed font families in digital PDF streams.</li>
+                    <li><strong style="color:var(--text-primary);">PDF Structure &amp; Revision Audit:</strong> Inspects multiple %%EOF trailers and whiteout overlays.</li>
                 </ul>
             </div>
             """
         )
-
     with c2:
         render_html(
             f"""
-            <div class="enterprise-card">
-                <div class="enterprise-card-title">🔒 Enterprise Security &amp; Compliance</div>
-                <div class="enterprise-card-desc">Defensive measures protecting enterprise workflows and confidential records.</div>
-                <ul style="font-size:0.88rem; color:#CBD5E1; line-height:1.7; padding-left:1.2rem;">
-                    <li><strong style="color:#34D399;">Strict Ingestion Validation:</strong> Enforces magic-byte verification, file extension checks, and maximum size limits ({MAX_FILE_SIZE_MB} MB).</li>
-                    <li><strong style="color:#34D399;">Masking of Sensitive Digits:</strong> Banking account numbers are automatically masked (<code>XXXX...1234</code>) in UI tables, logs, and PDF exports.</li>
-                    <li><strong style="color:#34D399;">Path Traversal Immunity:</strong> Filenames are sanitized through cryptographic hashing and basename stripping.</li>
-                    <li><strong style="color:#34D399;">Zero External Leakage:</strong> GSTIN checksums and arithmetic consistency checks run locally without pinging external APIs.</li>
-                    <li><strong style="color:#34D399;">Immutable Cloud Storage:</strong> Cloud Firestore and Firebase Storage connections run purely via server environment variables.</li>
+            <div class="ds-card" style="height:100%;">
+                <h3 style="margin:0 0 8px 0; font-size:18px; font-weight:700; color:var(--text-primary);">Enterprise Security &amp; Compliance</h3>
+                <ul style="font-size:14px; color:var(--text-secondary); line-height:1.7; padding-left:18px; margin:0;">
+                    <li><strong style="color:var(--text-primary);">Ingestion Validation:</strong> Magic-byte header verification and {MAX_FILE_SIZE_MB} MB limit.</li>
+                    <li><strong style="color:var(--text-primary);">Sensitive Digit Masking:</strong> Bank account numbers masked across UI, logs, and PDFs.</li>
+                    <li><strong style="color:var(--text-primary);">Path Traversal Immunity:</strong> Cryptographic hashing and basename sanitization.</li>
+                    <li><strong style="color:var(--text-primary);">Local GSTIN Checksum:</strong> Mod-36 validation runs locally with zero external API leakage.</li>
+                    <li><strong style="color:var(--text-primary);">Cloud Persistence:</strong> Configured purely via server environment variables.</li>
                 </ul>
             </div>
             """
@@ -3663,54 +2256,77 @@ def page_about(fb_service: FirebaseService, analyst_id: str) -> None:
 
     render_html(
         f"""
-        <div class="enterprise-card">
-            <div class="enterprise-card-title">⚖️ Heuristic Limitations &amp; Ethical Policy</div>
-            <p style="font-size:0.88rem; color:#CBD5E1; line-height:1.65;">
-                {FORENSIC_DISCLAIMER}
-            </p>
+        <div class="ds-card" style="margin-top:16px;">
+            <h3 style="margin:0 0 8px 0; font-size:16px; font-weight:700; color:var(--text-primary);">Heuristic Limitations &amp; Ethical Policy</h3>
+            <p style="font-size:14px; color:var(--text-secondary); line-height:1.6; margin:0;">{esc(FORENSIC_DISCLAIMER)}</p>
         </div>
         """
     )
 
 
 # -----------------------------------------------------------------------------
-# Enterprise Admin Authentication Gate
+# Split-Screen Login Gate
 # -----------------------------------------------------------------------------
 def _render_login_gate(expected_user: str, expected_pass: str) -> None:
-    """Render a secure, modern admin authentication screen matching the KAVACH Cyber-Navy theme."""
-    render_html(
-        """
-        <div style="max-width:440px; margin:3.5rem auto 1.2rem auto; text-align:center;">
-            <div style="width:60px; height:60px; margin:0 auto 1rem auto; border-radius:18px; background:linear-gradient(135deg, #06B6D4 0%, #1D4ED8 100%); display:flex; align-items:center; justify-content:center; box-shadow:0 10px 28px rgba(6,182,212,0.45);">
-                <span style="font-size:1.95rem;">🛡️</span>
-            </div>
-            <div style="font-size:1.7rem; font-weight:900; color:#FFFFFF; letter-spacing:-0.02em;">
-                Sign In to KAVACH
-            </div>
-            <div style="font-size:0.88rem; color:#94A3B8; margin-top:0.35rem; font-weight:500;">
-                Procurement &amp; Document Security Portal
-            </div>
-        </div>
-        """
-    )
+    """Render a split-screen SaaS authentication gateway."""
+    col_brand, col_auth = st.columns([1.15, 1.0], vertical_alignment="center")
 
-    _, col_form, _ = st.columns([1, 1.8, 1])
-    with col_form:
+    with col_brand:
+        render_html(
+            f"""
+            <div class="ds-login-hero">
+                <div style="display:flex; align-items:center; gap:10px; margin-bottom:24px;">
+                    <div style="width:40px; height:40px; border-radius:12px; background:rgba(255,255,255,0.18); display:flex; align-items:center; justify-content:center;">
+                        {lucide_svg("shield-check", 22, "#FFFFFF")}
+                    </div>
+                    <span style="font-size:20px; font-weight:800; letter-spacing:-0.01em;">DocuShield AI</span>
+                </div>
+                <h1 style="font-size:36px; font-weight:800; line-height:1.15; margin:0 0 12px 0;">
+                    Detect Forgery Before Disbursement.
+                </h1>
+                <p style="font-size:16px; color:rgba(255,255,255,0.88); line-height:1.6; margin:0 0 24px 0;">
+                    Multi-modal pixel forensics, PDF structural audits, and deterministic GSTIN verification for enterprise auditing teams.
+                </p>
+                <div class="ds-scan-stage" style="background:rgba(11,16,32,0.55); border-color:rgba(255,255,255,0.2);">
+                    <div class="ds-scan-beam"></div>
+                    <div style="display:flex; align-items:center; gap:12px;">
+                        <div class="ds-shield-pulse" style="width:40px; height:40px;">{lucide_svg("file-scan", 18, "#FFFFFF")}</div>
+                        <div>
+                            <div style="font-size:14px; font-weight:700;">Automated Integrity Pipeline</div>
+                            <div style="font-size:12px; color:rgba(255,255,255,0.75);">ELA &bull; Laplacian Noise &bull; ORB &bull; Mod-36</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            """
+        )
+
+    with col_auth:
+        render_html(
+            """
+            <div style="margin-bottom:16px;">
+                <h2 style="margin:0; font-size:24px; font-weight:800; color:var(--text-primary);">Sign in to Workspace</h2>
+                <p style="margin:4px 0 0 0; font-size:14px; color:var(--text-secondary);">Enter administrator credentials to access the verification portal.</p>
+            </div>
+            """
+        )
         with st.form("admin_login_form"):
-            st.markdown("<div style='font-size:0.82rem; font-weight:700; color:#CBD5E1; margin-bottom:0.35rem;'>Administrator Username</div>", unsafe_allow_html=True)
+            st.markdown("<div style='font-size:13px; font-weight:600; color:var(--text-primary); margin-bottom:4px;'>Administrator Username</div>", unsafe_allow_html=True)
             input_user = st.text_input("Username", value=expected_user, label_visibility="collapsed")
 
-            st.markdown("<div style='font-size:0.82rem; font-weight:700; color:#CBD5E1; margin-top:0.85rem; margin-bottom:0.35rem;'>Administrator Password</div>", unsafe_allow_html=True)
-            input_pass = st.text_input("Password", type="password", placeholder="Enter secure password", label_visibility="collapsed")
+            st.markdown("<div style='font-size:13px; font-weight:600; color:var(--text-primary); margin-top:12px; margin-bottom:4px;'>Administrator Password</div>", unsafe_allow_html=True)
+            input_pass = st.text_input("Password", type="password", placeholder="Enter password", label_visibility="collapsed")
 
-            st.markdown("<div style='height:0.8rem;'></div>", unsafe_allow_html=True)
-            submit = st.form_submit_button("🔐 Authenticate & Enter", use_container_width=True)
+            st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
+            submit = st.form_submit_button("Sign In & Launch Portal", use_container_width=True)
 
             if submit:
-                if input_user.strip() == expected_user.strip() and input_pass == expected_pass:
+                if not input_user.strip() or not input_pass:
+                    st.warning("Please enter both username and password.")
+                elif input_user.strip() == expected_user.strip() and input_pass == expected_pass:
                     st.session_state["authenticated"] = True
                     st.session_state["analyst_id"] = input_user.strip() or "Admin Auditor"
-                    st.success("Authentication verified! Launching forensic dashboard...")
+                    st.toast("Authenticated successfully")
                     st.rerun()
                 else:
                     st.error("Authentication failed: Invalid administrator username or password.")
@@ -3721,12 +2337,12 @@ def _render_login_gate(expected_user: str, expected_pass: str) -> None:
 # -----------------------------------------------------------------------------
 def main() -> None:
     _init_session_state()
+    _inject_design_system(st.session_state.get("ui_theme", "dark") == "dark")
     fb_service = get_firebase_service()
 
     admin_user_env = os.getenv("ADMIN_USERNAME", "").strip()
     admin_pass_env = os.getenv("ADMIN_PASSWORD", "").strip()
 
-    # If ADMIN_PASSWORD is set in environment variables, enforce authentication
     if admin_pass_env and not st.session_state.get("authenticated", False):
         _render_login_gate(admin_user_env or "admin", admin_pass_env)
         return
@@ -3734,18 +2350,11 @@ def main() -> None:
     with st.sidebar:
         render_html(
             f"""
-            <div style="padding: 0.65rem 0.25rem 0.85rem 0.25rem;">
-                <div style="display:flex; align-items:center; gap:0.75rem;">
-                    <div style="width:42px; height:42px; border-radius:12px; background:linear-gradient(135deg, #06B6D4 0%, #1D4ED8 100%); display:flex; align-items:center; justify-content:center; box-shadow:0 4px 18px rgba(6,182,212,0.35); flex-shrink:0;">
-                        <span style="font-size:1.35rem;">🛡️</span>
-                    </div>
-                    <div>
-                        <div style="display:flex; align-items:center; gap:0.35rem;">
-                            <span style="font-size:1.2rem; font-weight:900; color:#FFFFFF; letter-spacing:0.04em;">KAVACH</span>
-                            <span style="padding:0.08rem 0.35rem; font-size:0.65rem; font-weight:700; background:rgba(6,182,212,0.15); color:#22D3EE; border:1px solid rgba(6,182,212,0.35); border-radius:4px;">AI</span>
-                        </div>
-                        <div style="font-size:0.72rem; color:#94A3B8; font-weight:600;">Detect. Verify. Protect.</div>
-                    </div>
+            <div style="padding:8px 4px 12px 4px; display:flex; align-items:center; gap:12px;">
+                <div class="ds-brand-mark">{lucide_svg("shield-check", 20, "#FFFFFF")}</div>
+                <div>
+                    <div style="font-size:16px; font-weight:800; color:var(--text-primary); letter-spacing:-0.01em;">DocuShield AI</div>
+                    <div style="font-size:12px; color:var(--text-secondary);">Detect. Verify. Protect.</div>
                 </div>
             </div>
             """
@@ -3754,15 +2363,12 @@ def main() -> None:
         st.divider()
 
         nav_items = [
-            ("Overview", "🏠  Overview"),
-            ("Verify Document", "☁️  Verify Document"),
-            ("Verification History", "🕒  Verification History"),
-            ("Reports", "📊  Reports"),
-            ("Settings", "⚙️  Settings"),
+            ("Overview", "Overview"),
+            ("Verify Document", "Verify Document"),
+            ("Verification History", "Verification History"),
+            ("Reports", "Reports"),
+            ("Settings", "Settings"),
         ]
-        if "nav_page" not in st.session_state:
-            st.session_state["nav_page"] = "Overview"
-
         for key_name, display_label in nav_items:
             is_active = st.session_state["nav_page"] == key_name
             if st.button(
@@ -3777,38 +2383,34 @@ def main() -> None:
 
         st.divider()
 
-        render_html("<div style='font-size:0.76rem; text-transform:uppercase; letter-spacing:0.07em; color:#94A3B8; font-weight:800; margin-bottom:0.5rem;'>Cloud Infrastructure</div>")
+        render_html("<div style='font-size:11px; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-secondary); font-weight:700; margin-bottom:8px;'>Infrastructure</div>")
 
         if fb_service.is_connected:
             render_html(
                 f"""
-                <div style="background:#0F2942; border:1px solid #1D4ED8; border-radius:10px; padding:0.65rem 0.85rem; margin-bottom:0.75rem;">
-                    <div style="display:flex; align-items:center; gap:0.4rem; font-size:0.82rem; font-weight:700; color:#60A5FA;">
-                        <span style="width:8px; height:8px; border-radius:50%; background:#10B981; display:inline-block; box-shadow: 0 0 6px #10B981;"></span>
-                        Firestore Connected
+                <div class="ds-card" style="padding:12px; margin-bottom:10px; border-color:rgba(16,185,129,0.3);">
+                    <div style="display:flex; align-items:center; gap:6px; font-size:13px; font-weight:700; color:#10B981;">
+                        {lucide_svg("database", 14, "#10B981")} Firestore Connected
                     </div>
-                    <div style="font-size:0.74rem; color:#CBD5E1; margin-top:0.25rem; font-family:'JetBrains Mono', monospace;">
-                        {fb_service.status.project_id or 'Cloud Active'}
+                    <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">
+                        {esc(fb_service.status.project_id or 'Cloud Active')}
                     </div>
                 </div>
                 """
             )
         else:
-            err_msg = fb_service.status.message or "Firebase credentials not set in env. In-memory auditing active."
+            err_msg = fb_service.status.message or "In-memory auditing active."
             render_html(
                 f"""
-                <div style="background:#241E15; border:1px solid #B45309; border-radius:10px; padding:0.65rem 0.85rem; margin-bottom:0.75rem;">
-                    <div style="display:flex; align-items:center; gap:0.4rem; font-size:0.82rem; font-weight:700; color:#FBBF24;">
-                        <span style="width:8px; height:8px; border-radius:50%; background:#F59E0B; display:inline-block;"></span>
-                        Local Session Mode
+                <div class="ds-card" style="padding:12px; margin-bottom:10px; border-color:rgba(245,158,11,0.3);">
+                    <div style="display:flex; align-items:center; gap:6px; font-size:13px; font-weight:700; color:#F59E0B;">
+                        {lucide_svg("database", 14, "#F59E0B")} Local Session Mode
                     </div>
-                    <div style="font-size:0.73rem; color:#E2E8F0; margin-top:0.25rem;">
-                        {err_msg}
-                    </div>
+                    <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">{esc(err_msg)}</div>
                 </div>
                 """
             )
-            if st.button("🔄 Reconnect Database", key="reconnect_db_btn", use_container_width=True):
+            if st.button("Reconnect Database", key="reconnect_db_btn", use_container_width=True):
                 st.cache_resource.clear()
                 _fetch_firestore_cached.clear()
                 st.rerun()
@@ -3824,7 +2426,7 @@ def main() -> None:
             disabled=not (fb_service.is_connected and fb_service.status.storage_enabled),
         )
 
-        st.markdown("<div style='height: 0.35rem;'></div>", unsafe_allow_html=True)
+        st.markdown("<div style='height:4px;'></div>", unsafe_allow_html=True)
         analyst_id = st.text_input(
             "Auditor / Session ID",
             value=st.session_state.get("analyst_id", "Arpit Patil"),
@@ -3833,26 +2435,10 @@ def main() -> None:
         st.session_state["analyst_id"] = analyst_id
 
         if admin_pass_env and st.session_state.get("authenticated", False):
-            st.markdown("<div style='height: 0.5rem;'></div>", unsafe_allow_html=True)
-            if st.button("🔒 Sign Out (Admin)", key="admin_signout_btn", use_container_width=True):
+            st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
+            if st.button("Sign Out", key="admin_signout_btn", use_container_width=True):
                 st.session_state["authenticated"] = False
                 st.rerun()
-
-        render_html(
-            """
-            <div style="margin-top:2.2rem; padding:1.1rem 0.85rem; background:linear-gradient(180deg, rgba(6,182,212,0.14) 0%, rgba(11,21,43,0.75) 100%); border-radius:14px; border:1px solid rgba(34,211,238,0.22); text-align:center;">
-                <div style="width:38px; height:38px; margin:0 auto 0.5rem auto; border-radius:50%; background:linear-gradient(135deg, #06B6D4 0%, #2563EB 100%); display:flex; align-items:center; justify-content:center; box-shadow:0 0 18px rgba(6,182,212,0.45);">
-                    <span style="font-size:1.15rem;">🛡️</span>
-                </div>
-                <div style="font-size:0.86rem; font-weight:800; color:#FFFFFF; line-height:1.35;">
-                    KAVACH AI<br>Tampering Defense
-                </div>
-                <div style="font-size:0.72rem; color:#22D3EE; margin-top:0.35rem; font-weight:700; letter-spacing:0.04em;">
-                    Detect. Verify. Protect.
-                </div>
-            </div>
-            """
-        )
 
     if st.session_state["nav_page"] == "Overview":
         page_dashboard(fb_service, analyst_id)
@@ -3868,9 +2454,11 @@ def main() -> None:
 
 if __name__ == "__main__":
     import streamlit.runtime
+
     if not streamlit.runtime.exists():
         import sys
         from streamlit.web import cli as stcli
+
         sys.argv = ["streamlit", "run", sys.argv[0]]
         sys.exit(stcli.main())
     else:
