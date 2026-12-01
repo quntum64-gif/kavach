@@ -32,10 +32,7 @@ if __name__ == "__main__" and not streamlit.runtime.exists():
     sys.exit(stcli.main())
 
 import pandas as pd
-import plotly.express as px
-import plotly.graph_objects as go
 import streamlit as st
-from PIL import Image
 
 from core.config import (
     APP_TITLE,
@@ -47,11 +44,6 @@ from core.config import (
 )
 from core.document_loader import DocumentLoadError
 from core.firebase_service import FirebaseService
-from core.pipeline import AnalysisOutput, analyze_document
-from core.sample_generator import (
-    generate_synthetic_invoice_png,
-    generate_synthetic_tampered_pdf,
-)
 
 # -----------------------------------------------------------------------------
 # Streamlit Page Configuration
@@ -81,8 +73,6 @@ def render_html(html: str) -> None:
 render_html(
     """
     <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
-
     :root {
         --navy-900: #060B18;
         --navy-800: #0B152B;
@@ -97,41 +87,52 @@ render_html(
         --primary-slate: #1E293B;
         --cyber-cyan: #22D3EE;
         --bg-canvas: #060B18;
-        --card-surface: rgba(11, 21, 43, 0.85);
+        --card-surface: rgba(11, 21, 43, 0.92);
         --text-primary: #F8FAFC;
         --text-secondary: #CBD5E1;
         --text-muted: #94A3B8;
-        --border-subtle: rgba(30, 41, 59, 0.85);
-        --border-focus: rgba(34, 211, 238, 0.45);
+        --border-subtle: rgba(30, 41, 59, 0.9);
+        --border-focus: rgba(34, 211, 238, 0.5);
         --emerald-glow: #10B981;
         --amber-glow: #F59E0B;
         --crimson-glow: #EF4444;
-        --shadow-soft: 0 4px 16px rgba(0, 0, 0, 0.35);
-        --shadow-card: 0 10px 30px -4px rgba(0, 0, 0, 0.45);
-        --shadow-hover: 0 18px 40px -6px rgba(6, 182, 212, 0.18);
+        --shadow-soft: 0 6px 20px rgba(0, 0, 0, 0.4);
+        --shadow-card: 0 14px 36px -6px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        --shadow-hover: 0 22px 46px -8px rgba(6, 182, 212, 0.24), inset 0 1px 0 rgba(103, 232, 249, 0.22);
     }
 
-    /* Base Styling */
+    /* Base Styling + 3D Cyber Perspective Grid Canvas */
     .stApp {
-        background: radial-gradient(circle at 15% 10%, rgba(6, 182, 212, 0.08) 0%, transparent 38%),
-                    radial-gradient(circle at 85% 20%, rgba(37, 99, 235, 0.09) 0%, transparent 40%),
-                    #060B18 !important;
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        background-color: #060B18 !important;
+        background-image:
+            radial-gradient(circle at 15% 12%, rgba(6, 182, 212, 0.12) 0%, transparent 36%),
+            radial-gradient(circle at 85% 18%, rgba(37, 99, 235, 0.14) 0%, transparent 40%),
+            linear-gradient(rgba(34, 211, 238, 0.03) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(34, 211, 238, 0.03) 1px, transparent 1px) !important;
+        background-size: 100% 100%, 100% 100%, 44px 44px, 44px 44px !important;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
         color: var(--text-primary);
         -webkit-font-smoothing: antialiased;
     }
 
+    /* Prevent Streamlit top bar from clipping page navbar */
+    .main .block-container,
+    div[data-testid="stMainBlockContainer"],
     .block-container {
-        padding-top: 1.15rem !important;
+        padding-top: 3.85rem !important;
         padding-bottom: 3.5rem !important;
         max-width: 1440px;
     }
 
-    /* Keyframe Animations */
+    /* 3D Keyframe Animations */
     @keyframes scan-line {
         0% { top: 0%; opacity: 0.85; }
         50% { top: 96%; opacity: 1; }
         100% { top: 0%; opacity: 0.85; }
+    }
+    @keyframes float3D {
+        0%, 100% { transform: perspective(1200px) rotateY(-5deg) rotateX(2.5deg) translateY(0px); }
+        50% { transform: perspective(1200px) rotateY(-2deg) rotateX(4deg) translateY(-7px); }
     }
     @keyframes radarPulse {
         0% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.75); }
@@ -143,39 +144,38 @@ render_html(
         50% { opacity: 1; }
     }
     @keyframes cardEntrance {
-        from { opacity: 0; transform: translateY(12px); }
-        to { opacity: 1; transform: translateY(0); }
+        from { opacity: 0; transform: perspective(900px) translate3d(0, 14px, -18px); }
+        to { opacity: 1; transform: perspective(900px) translate3d(0, 0, 0); }
     }
 
-    /* Glass & Neon Glow Utilities */
+    /* 3D Glass & Neon Glow Utilities */
     .glass-panel {
-        background: rgba(11, 21, 43, 0.85);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
-        border: 1px solid rgba(30, 41, 59, 0.85);
+        background: linear-gradient(155deg, rgba(13, 25, 52, 0.94) 0%, rgba(8, 16, 36, 0.96) 100%);
+        border: 1px solid rgba(51, 65, 85, 0.85);
+        box-shadow: 0 14px 32px -6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
     .glow-cyan {
-        box-shadow: 0 0 25px rgba(6, 182, 212, 0.25);
+        box-shadow: 0 0 28px rgba(6, 182, 212, 0.28);
     }
     .glow-red {
-        box-shadow: 0 0 25px rgba(239, 68, 68, 0.30);
+        box-shadow: 0 0 28px rgba(239, 68, 68, 0.32);
     }
     .glow-emerald {
-        box-shadow: 0 0 25px rgba(16, 185, 129, 0.25);
+        box-shadow: 0 0 28px rgba(16, 185, 129, 0.28);
     }
 
     /* Sidebar Styling */
     section[data-testid="stSidebar"] {
         background: linear-gradient(180deg, #060B18 0%, #091226 55%, #0B152B 100%) !important;
         border-right: 1px solid rgba(30, 41, 59, 0.9) !important;
-        box-shadow: 6px 0 32px rgba(0, 0, 0, 0.45);
+        box-shadow: 6px 0 32px rgba(0, 0, 0, 0.5);
     }
     section[data-testid="stSidebar"] * {
         color: #F1F5F9 !important;
     }
     section[data-testid="stSidebar"] hr {
         border-color: rgba(30, 41, 59, 0.9) !important;
-        margin: 0.85rem 0;
+        margin: 0.75rem 0;
     }
     section[data-testid="stSidebar"] .stTextInput input {
         background-color: #0F172A !important;
@@ -189,40 +189,20 @@ render_html(
         border-color: #22D3EE !important;
         box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.25) !important;
     }
-    section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label {
-        background-color: transparent !important;
-        padding: 0.65rem 0.95rem !important;
-        border-radius: 10px !important;
-        margin-bottom: 0.35rem !important;
-        border: 1px solid transparent !important;
-        transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-    section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label:hover {
-        background-color: rgba(30, 41, 59, 0.6) !important;
-        border-color: rgba(34, 211, 238, 0.25) !important;
-        transform: translateX(3px);
-    }
-    section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label:has(input:checked) {
-        background: rgba(6, 182, 212, 0.15) !important;
-        border-color: rgba(6, 182, 212, 0.4) !important;
-        box-shadow: 0 0 18px rgba(6, 182, 212, 0.2) !important;
-    }
 
     /* Top Sticky Glass Navigation Bar */
     .top-navbar-wrapper {
-        background: rgba(11, 21, 43, 0.88);
-        backdrop-filter: blur(14px);
-        -webkit-backdrop-filter: blur(14px);
-        border: 1px solid rgba(30, 41, 59, 0.9);
+        background: linear-gradient(145deg, rgba(13, 25, 52, 0.96) 0%, rgba(11, 21, 43, 0.96) 100%);
+        border: 1px solid rgba(51, 65, 85, 0.9);
         border-radius: 16px;
-        padding: 0.85rem 1.4rem;
+        padding: 0.9rem 1.4rem;
         margin-bottom: 1.35rem;
         display: flex;
         align-items: center;
         justify-content: space-between;
         flex-wrap: wrap;
         gap: 0.85rem;
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.1);
     }
     .top-nav-left {
         display: flex;
@@ -365,18 +345,27 @@ render_html(
         transform: translateY(-1px);
     }
 
-    /* Animated Scanning Preview Card */
+    /* 3D Holographic Scanning Preview Card */
     .hero-scan-outer {
-        border-radius: 18px;
+        border-radius: 20px;
         padding: 2px;
-        background: linear-gradient(180deg, rgba(6, 182, 212, 0.45) 0%, rgba(30, 41, 59, 0.7) 50%, rgba(59, 130, 246, 0.35) 100%);
-        box-shadow: 0 20px 45px rgba(0, 0, 0, 0.55);
+        background: linear-gradient(145deg, rgba(34, 211, 238, 0.55) 0%, rgba(30, 41, 59, 0.8) 48%, rgba(59, 130, 246, 0.45) 100%);
+        box-shadow: 0 28px 60px -10px rgba(0, 0, 0, 0.75), 0 0 36px rgba(6, 182, 212, 0.2);
+        animation: float3D 6s ease-in-out infinite;
+        transform-style: preserve-3d;
+        transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s ease;
+    }
+    .hero-scan-outer:hover {
+        animation-play-state: paused;
+        transform: perspective(1200px) rotateY(0deg) rotateX(0deg) translateY(-6px) scale(1.01);
+        box-shadow: 0 34px 70px -10px rgba(0, 0, 0, 0.8), 0 0 46px rgba(34, 211, 238, 0.32);
     }
     .hero-scan-inner {
-        background: rgba(11, 21, 43, 0.94);
-        border-radius: 16px;
-        padding: 1.35rem;
-        border: 1px solid rgba(51, 65, 85, 0.75);
+        background: linear-gradient(160deg, rgba(13, 25, 52, 0.97) 0%, rgba(6, 11, 24, 0.98) 100%);
+        border-radius: 18px;
+        padding: 1.4rem;
+        border: 1px solid rgba(51, 65, 85, 0.85);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
         position: relative;
         overflow: hidden;
     }
@@ -386,33 +375,36 @@ render_html(
         right: 0;
         height: 3px;
         background: linear-gradient(90deg, transparent 0%, #22D3EE 50%, transparent 100%);
-        box-shadow: 0 0 18px #22D3EE;
+        box-shadow: 0 0 20px #22D3EE;
         animation: scan-line 2.8s ease-in-out infinite;
         pointer-events: none;
         z-index: 5;
     }
 
-    /* Defense Feature Cards */
+    /* 3D Defense Feature Cards */
     .kavach-feature-card {
-        background: rgba(11, 21, 43, 0.72);
-        border: 1px solid rgba(30, 41, 59, 0.95);
-        border-radius: 16px;
-        padding: 1.35rem;
-        transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        background: linear-gradient(160deg, rgba(14, 27, 56, 0.92) 0%, rgba(8, 16, 36, 0.96) 100%);
+        border: 1px solid rgba(51, 65, 85, 0.9);
+        border-bottom: 3px solid rgba(6, 182, 212, 0.35);
+        border-radius: 18px;
+        padding: 1.4rem;
+        box-shadow: 0 14px 32px -6px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.28s ease, box-shadow 0.28s ease;
         height: 100%;
     }
     .kavach-feature-card:hover {
-        border-color: rgba(6, 182, 212, 0.55);
-        background: rgba(11, 21, 43, 0.96);
-        box-shadow: 0 10px 28px rgba(6, 182, 212, 0.14);
-        transform: translateY(-3px);
+        border-color: rgba(34, 211, 238, 0.65);
+        border-bottom-color: #22D3EE;
+        box-shadow: 0 22px 44px -8px rgba(0, 0, 0, 0.7), 0 0 28px rgba(6, 182, 212, 0.22);
+        transform: perspective(900px) rotateX(2.5deg) translateY(-6px);
     }
     .kavach-feature-icon {
-        width: 44px;
-        height: 44px;
+        width: 46px;
+        height: 46px;
         border-radius: 12px;
-        background: rgba(30, 41, 59, 0.85);
-        border: 1px solid rgba(51, 65, 85, 0.9);
+        background: linear-gradient(145deg, #16294F 0%, #0B152B 100%);
+        border: 1px solid rgba(34, 211, 238, 0.3);
+        box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.15);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -983,36 +975,39 @@ render_html(
         color: #F8FAFC;
     }
 
-    /* Dashboard Stat Cards */
+    /* Dashboard 3D Stat Cards */
     .veritrust-stat-card {
-        background: linear-gradient(145deg, rgba(11, 21, 43, 0.92) 0%, rgba(17, 34, 64, 0.6) 100%);
-        border: 1px solid rgba(51, 65, 85, 0.85);
-        border-radius: 16px;
-        padding: 1.25rem 1.35rem;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+        background: linear-gradient(155deg, rgba(16, 30, 62, 0.94) 0%, rgba(8, 16, 36, 0.97) 100%);
+        border: 1px solid rgba(51, 65, 85, 0.9);
+        border-bottom-width: 3px;
+        border-radius: 18px;
+        padding: 1.3rem 1.35rem;
+        box-shadow: 0 14px 30px -6px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
         position: relative;
         overflow: hidden;
-        transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease, border-color 0.25s ease;
+        transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s ease, border-color 0.28s ease;
         margin-bottom: 0.85rem;
+        animation: cardEntrance 0.45s ease-out;
     }
     .veritrust-stat-card:hover {
-        transform: translateY(-3px);
-        box-shadow: 0 12px 28px rgba(6, 182, 212, 0.16);
-        border-color: rgba(34, 211, 238, 0.5);
+        transform: perspective(900px) rotateX(3deg) translateY(-6px);
+        box-shadow: 0 22px 44px -8px rgba(0, 0, 0, 0.7), 0 0 28px rgba(6, 182, 212, 0.2);
+        border-color: rgba(34, 211, 238, 0.6);
     }
-    .veritrust-stat-card.tone-blue { border-color: rgba(59, 130, 246, 0.35); }
-    .veritrust-stat-card.tone-green { border-color: rgba(16, 185, 129, 0.35); }
-    .veritrust-stat-card.tone-amber { border-color: rgba(245, 158, 11, 0.35); }
-    .veritrust-stat-card.tone-red { border-color: rgba(239, 68, 68, 0.35); }
+    .veritrust-stat-card.tone-blue { border-color: rgba(59, 130, 246, 0.35); border-bottom-color: #3B82F6; }
+    .veritrust-stat-card.tone-green { border-color: rgba(16, 185, 129, 0.35); border-bottom-color: #10B981; }
+    .veritrust-stat-card.tone-amber { border-color: rgba(245, 158, 11, 0.35); border-bottom-color: #F59E0B; }
+    .veritrust-stat-card.tone-red { border-color: rgba(239, 68, 68, 0.35); border-bottom-color: #EF4444; }
     .stat-icon-circle {
-        width: 46px;
-        height: 46px;
-        border-radius: 12px;
+        width: 48px;
+        height: 48px;
+        border-radius: 14px;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 1.3rem;
+        font-size: 1.35rem;
         flex-shrink: 0;
+        box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.16);
     }
     .stat-icon-circle.blue { background: rgba(59, 130, 246, 0.15); color: #60A5FA; border: 1px solid rgba(59, 130, 246, 0.3); }
     .stat-icon-circle.green { background: rgba(16, 185, 129, 0.15); color: #34D399; border: 1px solid rgba(16, 185, 129, 0.3); }
@@ -1220,17 +1215,27 @@ render_html(
         padding: 1.15rem 1.4rem !important;
     }
 
-    /* Sidebar Radio Customization to match SaaS navigation */
-    section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label > div:first-child,
-    section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] [data-baseweb="radio"] > div:first-child,
-    section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] input,
+    /* Sidebar Radio Customization: Completely hide native radio circles across all Streamlit versions */
+    section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label > div:not(:last-child),
+    section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label > input,
+    section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] [data-baseweb="radio"] > div:first-of-type,
+    section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] input[type="radio"],
     section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] svg {
         display: none !important;
+        visibility: hidden !important;
         opacity: 0 !important;
         width: 0 !important;
         height: 0 !important;
+        min-width: 0 !important;
         margin: 0 !important;
         padding: 0 !important;
+        position: absolute !important;
+        pointer-events: none !important;
+    }
+    section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label > div:last-child {
+        margin-left: 0 !important;
+        padding-left: 0 !important;
+        width: 100% !important;
     }
     section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label {
         background-color: transparent !important;
@@ -1638,6 +1643,29 @@ def get_firebase_service() -> FirebaseService:
     return FirebaseService()
 
 
+@st.cache_data(ttl=30, show_spinner=False)
+def _fetch_firestore_cached(_fb_service: FirebaseService, limit: int = 50) -> List[Dict[str, Any]]:
+    """Cache recent Cloud Firestore records for 30s so page switches & button clicks are instant."""
+    if not _fb_service or not _fb_service.is_connected:
+        return []
+    fb_recs, _ = _fb_service.fetch_recent_analyses(limit=limit)
+    return fb_recs or []
+
+
+@st.cache_data(show_spinner=False)
+def _get_cached_demo_png(tampered: bool):
+    from core.sample_generator import generate_synthetic_invoice_png
+
+    return generate_synthetic_invoice_png(tampered=tampered)
+
+
+@st.cache_data(show_spinner=False)
+def _get_cached_demo_pdf():
+    from core.sample_generator import generate_synthetic_tampered_pdf
+
+    return generate_synthetic_tampered_pdf()
+
+
 # -----------------------------------------------------------------------------
 # Session State Initialization
 # -----------------------------------------------------------------------------
@@ -1648,6 +1676,8 @@ def _init_session_state() -> None:
         st.session_state["latest_result"] = None
     if "demo_file" not in st.session_state:
         st.session_state["demo_file"] = None
+    if "uploader_ver" not in st.session_state:
+        st.session_state["uploader_ver"] = 0
 
 
 def _record_session_history(res: AnalysisOutput) -> None:
@@ -2116,6 +2146,8 @@ def _render_analysis_details(res: AnalysisOutput) -> None:
         if not res.risk.factors:
             st.success("✓ 0 Risk Points Assigned: Document displays no visual, structural, or arithmetic anomalies.")
         else:
+            import plotly.express as px
+
             factor_df = pd.DataFrame([f.to_dict() for f in res.risk.factors])
             fig = px.bar(
                 factor_df,
@@ -2353,11 +2385,12 @@ def page_analyze(fb_service: FirebaseService, persist_fb: bool, upload_storage: 
             """
         )
 
-        doc_type = st.selectbox("Document Classification Type", DOCUMENT_TYPES)
+        doc_type = st.selectbox("Document Classification Type", DOCUMENT_TYPES, key="doc_type_select")
 
         uploaded = st.file_uploader(
             f"Upload Document (PDF, JPG, JPEG, PNG — Maximum {MAX_FILE_SIZE_MB} MB)",
             type=["pdf", "jpg", "jpeg", "png"],
+            key=f"doc_uploader_{st.session_state.get('uploader_ver', 0)}",
             help="File is validated via header magic bytes and sanitized against traversal attacks.",
         )
 
@@ -2376,18 +2409,21 @@ def page_analyze(fb_service: FirebaseService, persist_fb: bool, upload_storage: 
         d1, d2, d3 = st.columns(3)
         with d1:
             if st.button("🟢 Clean Invoice", key="btn_demo_clean", use_container_width=True, help="100% Valid arithmetic, proper GSTIN, zero tampering (Target: Low Risk)"):
-                st.session_state["demo_file"] = generate_synthetic_invoice_png(tampered=False)
+                st.session_state["demo_file"] = _get_cached_demo_png(tampered=False)
                 st.session_state["latest_result"] = None
+                st.session_state["uploader_ver"] = st.session_state.get("uploader_ver", 0) + 1
                 st.rerun()
         with d2:
             if st.button("⚠️ Tampered PNG", key="btn_demo_tamper_png", use_container_width=True, help="Visual pixel manipulation, noise floor anomaly (Target: Med/High Risk)"):
-                st.session_state["demo_file"] = generate_synthetic_invoice_png(tampered=True)
+                st.session_state["demo_file"] = _get_cached_demo_png(tampered=True)
                 st.session_state["latest_result"] = None
+                st.session_state["uploader_ver"] = st.session_state.get("uploader_ver", 0) + 1
                 st.rerun()
         with d3:
             if st.button("🚨 Tampered PDF", key="btn_demo_tamper_pdf", use_container_width=True, help="Multiple %%EOF, whiteout rectangle, mixed fonts (Target: High Risk)"):
-                st.session_state["demo_file"] = generate_synthetic_tampered_pdf()
+                st.session_state["demo_file"] = _get_cached_demo_pdf()
                 st.session_state["latest_result"] = None
+                st.session_state["uploader_ver"] = st.session_state.get("uploader_ver", 0) + 1
                 st.rerun()
 
         if st.session_state.get("demo_file"):
@@ -2419,6 +2455,7 @@ def page_analyze(fb_service: FirebaseService, persist_fb: bool, upload_storage: 
     if uploaded is not None:
         target_name = uploaded.name
         target_bytes = uploaded.getvalue()
+        st.session_state["demo_file"] = None
     elif st.session_state.get("demo_file") is not None:
         target_name, target_bytes = st.session_state["demo_file"]
 
@@ -2469,11 +2506,13 @@ def page_analyze(fb_service: FirebaseService, persist_fb: bool, upload_storage: 
 
         col_run, _ = st.columns([1, 2])
         with col_run:
-            run_clicked = st.button("🚀 Run Forensic Verification", type="primary", use_container_width=True)
+            run_clicked = st.button("🚀 Run Forensic Verification", key="btn_run_forensic", type="primary", use_container_width=True)
 
         if run_clicked:
             with st.spinner("Executing defensive computer vision, ELA decomposition, PyMuPDF inspection, OCR and arithmetic checks..."):
                 try:
+                    from core.pipeline import analyze_document
+
                     result = analyze_document(
                         filename=target_name,
                         file_bytes=target_bytes,
@@ -2486,6 +2525,7 @@ def page_analyze(fb_service: FirebaseService, persist_fb: bool, upload_storage: 
                     )
                     st.session_state["latest_result"] = result
                     _record_session_history(result)
+                    _fetch_firestore_cached.clear()
                 except (ValueError, DocumentLoadError) as exc:
                     st.error(f"Document rejected or could not be processed safely: {exc}")
                 except Exception as exc:
@@ -2512,11 +2552,11 @@ def page_analyze(fb_service: FirebaseService, persist_fb: bool, upload_storage: 
 # Dynamic Database Helpers & Interactive Modals
 # -----------------------------------------------------------------------------
 def _get_all_records(fb_service: FirebaseService) -> List[Dict[str, Any]]:
-    """Retrieve deduplicated verified document records from Cloud Firestore and session history."""
+    """Retrieve deduplicated verified document records from cached Cloud Firestore and session history."""
     records: List[Dict[str, Any]] = []
     seen_ids = set()
     if fb_service.is_connected:
-        fb_recs, err = fb_service.fetch_recent_analyses(limit=100)
+        fb_recs = _fetch_firestore_cached(fb_service, limit=50)
         if fb_recs:
             for r in fb_recs:
                 doc_id = r.get("document_id")
@@ -2756,8 +2796,9 @@ def page_dashboard(fb_service: FirebaseService, analyst_id: str) -> None:
         with cta2:
             if st.button("✨ Try Judge Demo Samples", use_container_width=True, key="btn_hero_demos"):
                 st.session_state["nav_page"] = "Verify Document"
-                st.session_state["demo_file"] = generate_synthetic_tampered_pdf()
+                st.session_state["demo_file"] = _get_cached_demo_pdf()
                 st.session_state["latest_result"] = None
+                st.session_state["uploader_ver"] = st.session_state.get("uploader_ver", 0) + 1
                 st.rerun()
 
     with hero_r:
@@ -2825,6 +2866,15 @@ def page_dashboard(fb_service: FirebaseService, analyst_id: str) -> None:
 
     st.markdown("<div style='height: 1.15rem;'></div>", unsafe_allow_html=True)
 
+    # Query real records from cached Firestore and session history
+    records = _get_all_records(fb_service)
+
+    real_count = len(records)
+    real_low = sum(1 for r in records if int(r.get("risk_score", 0)) <= 29)
+    real_med = sum(1 for r in records if 30 <= int(r.get("risk_score", 0)) <= 59)
+    real_high = sum(1 for r in records if int(r.get("risk_score", 0)) >= 60)
+    alert_count = real_med + real_high
+
     # Top Header Row for Live Security Dashboard
     col_head_left, col_head_right = st.columns([6.8, 3.2], vertical_alignment="center")
     with col_head_left:
@@ -2839,12 +2889,13 @@ def page_dashboard(fb_service: FirebaseService, analyst_id: str) -> None:
     with col_head_right:
         c_user, c_btn = st.columns([1.1, 1.3], vertical_alignment="center")
         with c_user:
+            badge_html = f'<span class="notification-badge">{alert_count}</span>' if alert_count > 0 else ""
             render_html(
                 f"""
                 <div style="display:flex; align-items:center; gap:0.5rem; justify-content:flex-end;">
-                    <div class="notification-bell-btn">
+                    <div class="notification-bell-btn" title="{alert_count} Flagged Documents">
                         <span style="font-size:1.05rem;">🔔</span>
-                        <span class="notification-badge">3</span>
+                        {badge_html}
                     </div>
                     <div class="profile-pill-box">
                         <div class="profile-avatar-circle">AP</div>
@@ -2857,14 +2908,6 @@ def page_dashboard(fb_service: FirebaseService, analyst_id: str) -> None:
             if st.button("⚡ Upload Document →", type="primary", use_container_width=True, key="btn_goto_verify_dash"):
                 st.session_state["nav_page"] = "Verify Document"
                 st.rerun()
-
-    # Query real records from Firestore and session history
-    records = _get_all_records(fb_service)
-
-    real_count = len(records)
-    real_low = sum(1 for r in records if int(r.get("risk_score", 0)) <= 29)
-    real_med = sum(1 for r in records if 30 <= int(r.get("risk_score", 0)) <= 59)
-    real_high = sum(1 for r in records if int(r.get("risk_score", 0)) >= 60)
 
     total_val_str = f"{real_count:,}"
     auth_val_str = f"{real_low:,}"
@@ -2958,6 +3001,8 @@ def page_dashboard(fb_service: FirebaseService, analyst_id: str) -> None:
     st.markdown("<div style='height: 0.5rem;'></div>", unsafe_allow_html=True)
 
     # Middle Row: Verification Activity Area Line Chart & Risk Distribution Donut Chart
+    import plotly.graph_objects as go
+
     chart_c1, chart_c2 = st.columns([6.8, 3.2])
 
     with chart_c1:
@@ -3009,11 +3054,21 @@ def page_dashboard(fb_service: FirebaseService, analyst_id: str) -> None:
             go.Scatter(
                 x=act_labels,
                 y=act_counts,
+                mode="lines",
+                line=dict(color="rgba(34, 211, 238, 0.25)", width=10, shape="spline"),
+                hoverinfo="skip",
+                showlegend=False,
+            )
+        )
+        fig_activity.add_trace(
+            go.Scatter(
+                x=act_labels,
+                y=act_counts,
                 mode="lines+markers",
                 line=dict(color="#22D3EE", width=3, shape="spline"),
-                marker=dict(size=8, color="#22D3EE", line=dict(color="#060B18", width=2)),
+                marker=dict(size=9, color="#22D3EE", line=dict(color="#060B18", width=2)),
                 fill="tozeroy",
-                fillcolor="rgba(6, 182, 212, 0.14)",
+                fillcolor="rgba(6, 182, 212, 0.16)",
                 name="Verifications",
             )
         )
@@ -3064,9 +3119,10 @@ def page_dashboard(fb_service: FirebaseService, analyst_id: str) -> None:
                     labels=donut_labels,
                     values=donut_vals,
                     hole=0.72,
+                    pull=[0.04, 0.04, 0.06] if real_count > 0 else [0, 0, 0],
                     marker=dict(
                         colors=donut_colors,
-                        line=dict(color="#0B152B", width=3),
+                        line=dict(color="#060B18", width=3),
                     ),
                     textinfo="none",
                     direction="clockwise",
@@ -3166,7 +3222,7 @@ def page_dashboard(fb_service: FirebaseService, analyst_id: str) -> None:
 
                 render_html("<div style='border-bottom: 1px solid rgba(30,41,59,0.65); margin-top: 0.2rem; margin-bottom: 0.25rem;'></div>")
 
-    # Comprehensive Verification Layers Grid (6 Defense-in-Depth Cards)
+    # Comprehensive Verification Layers Grid (6 Interactive 3D Defense-in-Depth Cards)
     render_html(
         """
         <div style="margin-top:2rem; margin-bottom:1.1rem; text-align:center;">
@@ -3176,40 +3232,94 @@ def page_dashboard(fb_service: FirebaseService, analyst_id: str) -> None:
                 KAVACH fuses computer vision forensics, deterministic mathematics, and PDF byte-level auditing into a defense-only architecture.
             </p>
         </div>
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:1rem;">
+        """
+    )
+    l_r1 = st.columns(3)
+    with l_r1[0]:
+        render_html(
+            """
             <div class="kavach-feature-card">
                 <div class="kavach-feature-icon">👁️</div>
                 <div style="font-size:0.98rem; font-weight:800; color:#FFFFFF; margin-bottom:0.4rem;">Error Level Analysis (ELA)</div>
                 <div style="font-size:0.82rem; color:#94A3B8; line-height:1.55;">Analyzes JPEG compression rate deviations across document sections to detect spliced images, altered digits, and copy-pasted blocks.</div>
             </div>
+            """
+        )
+        if st.button("Test Visual Forensics →", key="btn_layer_ela", use_container_width=True):
+            st.session_state["nav_page"] = "Verify Document"
+            st.session_state["active_forensic_tab"] = "ela"
+            st.rerun()
+    with l_r1[1]:
+        render_html(
+            """
             <div class="kavach-feature-card">
                 <div class="kavach-feature-icon">🧮</div>
                 <div style="font-size:0.98rem; font-weight:800; color:#FFFFFF; margin-bottom:0.4rem;">Invoice Arithmetic Engine</div>
                 <div style="font-size:0.82rem; color:#94A3B8; line-height:1.55;">Independently calculates item quantities, unit rates, subtotals, applicable GST rates, and verifies grand total reconciliation.</div>
             </div>
+            """
+        )
+        if st.button("Audit Calculations →", key="btn_layer_calc", use_container_width=True):
+            st.session_state["nav_page"] = "Verify Document"
+            st.session_state["active_forensic_tab"] = "pdf"
+            st.rerun()
+    with l_r1[2]:
+        render_html(
+            """
             <div class="kavach-feature-card">
                 <div class="kavach-feature-icon">✅</div>
                 <div style="font-size:0.98rem; font-weight:800; color:#FFFFFF; margin-bottom:0.4rem;">GSTIN Luhn-mod-36 Checksum</div>
                 <div style="font-size:0.82rem; color:#94A3B8; line-height:1.55;">Validates 15-character Indian GSTIN structures against state code directories and executes the official modulo 36 check digit algorithm.</div>
             </div>
+            """
+        )
+        if st.button("Verify GSTIN Structure →", key="btn_layer_gst", use_container_width=True):
+            st.session_state["nav_page"] = "Verify Document"
+            st.session_state["active_forensic_tab"] = "gst"
+            st.rerun()
+
+    st.markdown("<div style='height: 0.75rem;'></div>", unsafe_allow_html=True)
+    l_r2 = st.columns(3)
+    with l_r2[0]:
+        render_html(
+            """
             <div class="kavach-feature-card">
                 <div class="kavach-feature-icon">📅</div>
                 <div style="font-size:0.98rem; font-weight:800; color:#FFFFFF; margin-bottom:0.4rem;">Date Chronology Audit</div>
                 <div style="font-size:0.82rem; color:#94A3B8; line-height:1.55;">Extracts dates, verifies formatting, checks for future registration dates, and ensures invoice issue dates logically precede due dates.</div>
             </div>
+            """
+        )
+        if st.button("Check Date Logic →", key="btn_layer_date", use_container_width=True):
+            st.session_state["nav_page"] = "Verify Document"
+            st.rerun()
+    with l_r2[1]:
+        render_html(
+            """
             <div class="kavach-feature-card">
                 <div class="kavach-feature-icon">🧬</div>
                 <div style="font-size:0.98rem; font-weight:800; color:#FFFFFF; margin-bottom:0.4rem;">ORB &amp; Laplacian Noise Forensics</div>
                 <div style="font-size:0.82rem; color:#94A3B8; line-height:1.55;">Clusters keypoint descriptors to catch cloned seals or signatures and flags localized noise variance outliers beyond 3.0σ.</div>
             </div>
+            """
+        )
+        if st.button("Inspect ORB & Noise →", key="btn_layer_orb", use_container_width=True):
+            st.session_state["nav_page"] = "Verify Document"
+            st.session_state["active_forensic_tab"] = "orb"
+            st.rerun()
+    with l_r2[2]:
+        render_html(
+            """
             <div class="kavach-feature-card">
                 <div class="kavach-feature-icon">📄</div>
                 <div style="font-size:0.98rem; font-weight:800; color:#FFFFFF; margin-bottom:0.4rem;">Institutional PDF Dossier</div>
                 <div style="font-size:0.82rem; color:#94A3B8; line-height:1.55;">Generates tamper-evident PDF audit reports complete with anomaly coordinates, heuristic risk breakdown, and cryptographic checksums.</div>
             </div>
-        </div>
-        """
-    )
+            """
+        )
+        if st.button("View Dossier History →", key="btn_layer_hist", use_container_width=True):
+            st.session_state["nav_page"] = "Verification History"
+            st.rerun()
 
 
 # -----------------------------------------------------------------------------
@@ -3664,6 +3774,7 @@ def main() -> None:
             )
             if st.button("🔄 Reconnect Database", key="reconnect_db_btn", use_container_width=True):
                 st.cache_resource.clear()
+                _fetch_firestore_cached.clear()
                 st.rerun()
 
         persist_fb = st.checkbox(
@@ -3683,6 +3794,7 @@ def main() -> None:
             value=st.session_state.get("analyst_id", "Arpit Patil"),
             placeholder="e.g. Arpit Patil",
         )
+        st.session_state["analyst_id"] = analyst_id
 
         if admin_pass_env and st.session_state.get("authenticated", False):
             st.markdown("<div style='height: 0.5rem;'></div>", unsafe_allow_html=True)
