@@ -1,66 +1,57 @@
-"""Unified design system theme tokens and CSS injector for DocuShield AI."""
+"""Single-source-of-truth Enterprise SaaS Design System CSS & tokens for DocuShield AI."""
 
 from __future__ import annotations
 
 import streamlit as st
 
+from ui.icons import lucide_mask_url
+
 
 def render_html(html: str) -> None:
-    """Render HTML safely without markdown 4-space code block interpretation."""
+    """Render HTML cleanly without Markdown 4-space indentation interpretation."""
     cleaned = "\n".join(line.strip() for line in html.strip().splitlines() if line.strip())
     st.markdown(cleaned, unsafe_allow_html=True)
 
 
 def inject_theme_css(is_dark: bool) -> None:
-    """Inject enterprise dark/light design tokens and clean component styles."""
+    """Inject Stripe/Linear/Vercel-grade dark & light CSS variables and layout styling."""
     if is_dark:
         tokens = """
-        --bg-app: #0A0F1C;
-        --bg-sidebar: #080D18;
-        --bg-surface: #111827;
-        --bg-surface-2: #1A2234;
-        --border-subtle: rgba(148, 163, 184, 0.12);
-        --border-strong: rgba(148, 163, 184, 0.24);
-        --text-primary: #E5E7EB;
-        --text-heading: #F8FAFC;
-        --text-muted: #94A3B8;
-        --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.28);
-        --shadow-md: 0 8px 24px -4px rgba(0, 0, 0, 0.36);
+        --bg: #0B0F19;
+        --surface: #111827;
+        --surface-2: #151C2C;
+        --border: rgba(255, 255, 255, 0.07);
+        --border-strong: rgba(255, 255, 255, 0.14);
+        --text: #F1F5F9;
+        --muted: #8A94A6;
+        --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px -8px rgba(0, 0, 0, 0.45);
+        --shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.4), 0 12px 28px -8px rgba(0, 0, 0, 0.55);
         --df-bg: #111827;
-        --df-alt: #1A2234;
-        --df-header: #1A2234;
-        --df-text: #E5E7EB;
-        --df-border: rgba(148, 163, 184, 0.14);
-        --ds-text: var(--text-primary);
-        --ds-muted: var(--text-muted);
-        --ds-surface: var(--bg-surface);
-        --ds-surface-2: var(--bg-surface-2);
-        --ds-border: var(--border-subtle);
+        --df-alt: #151C2C;
+        --df-header: #151C2C;
         """
     else:
         tokens = """
-        --bg-app: #F5F7FB;
-        --bg-sidebar: #FFFFFF;
-        --bg-surface: #FFFFFF;
-        --bg-surface-2: #F1F5F9;
-        --border-subtle: rgba(15, 23, 42, 0.08);
-        --border-strong: rgba(15, 23, 42, 0.16);
-        --text-primary: #0F172A;
-        --text-heading: #0F172A;
-        --text-muted: #64748B;
-        --shadow-sm: 0 1px 4px rgba(15, 23, 42, 0.05);
-        --shadow-md: 0 6px 20px -4px rgba(15, 23, 42, 0.08);
+        --bg: #F6F7FB;
+        --surface: #FFFFFF;
+        --surface-2: #F8FAFC;
+        --border: #E5E7EB;
+        --border-strong: #CBD5E1;
+        --text: #0F172A;
+        --muted: #64748B;
+        --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px -4px rgba(15, 23, 42, 0.06);
+        --shadow-hover: 0 4px 10px rgba(15, 23, 42, 0.06), 0 12px 24px -6px rgba(15, 23, 42, 0.09);
         --df-bg: #FFFFFF;
         --df-alt: #F8FAFC;
         --df-header: #F1F5F9;
-        --df-text: #0F172A;
-        --df-border: rgba(15, 23, 42, 0.08);
-        --ds-text: var(--text-primary);
-        --ds-muted: var(--text-muted);
-        --ds-surface: var(--bg-surface);
-        --ds-surface-2: var(--bg-surface-2);
-        --ds-border: var(--border-subtle);
         """
+
+    # Inline mask URIs so sidebar buttons render crisp Lucide icons directly inside the nav row
+    m_overview = lucide_mask_url("layout-dashboard")
+    m_verify = lucide_mask_url("file-scan")
+    m_history = lucide_mask_url("history")
+    m_reports = lucide_mask_url("file-text")
+    m_settings = lucide_mask_url("settings")
 
     render_html(
         f"""
@@ -68,52 +59,62 @@ def inject_theme_css(is_dark: bool) -> None:
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
         <style>
         :root {{
-            --primary: #3B82F6;
-            --primary-cta: linear-gradient(135deg, #3B82F6 0%, #2563EB 100%);
-            --accent: #14B8A6;
-            --success: #22C55E;
+            --primary: #6366F1;
+            --primary-hover: #4F46E5;
+            --primary-soft: rgba(99, 102, 241, 0.12);
+            --success: #10B981;
+            --success-soft: rgba(16, 185, 129, 0.12);
             --warning: #F59E0B;
-            --danger: #EF4444;
+            --warning-soft: rgba(245, 158, 11, 0.12);
+            --danger: #F43F5E;
+            --danger-soft: rgba(244, 63, 94, 0.12);
+            --info: #38BDF8;
+            --info-soft: rgba(56, 189, 248, 0.12);
             {tokens}
         }}
 
-        /* Typography & 8px Spacing Grid */
+        /* Global Base Typography & 8px Grid */
         html, body, .stApp, [data-testid="stAppViewContainer"], .main {{
-            background-color: var(--bg-app) !important;
-            color: var(--text-primary) !important;
+            background-color: var(--bg) !important;
+            color: var(--text) !important;
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+            font-size: 14px;
+            line-height: 1.5;
             -webkit-font-smoothing: antialiased;
         }}
 
-        /* Hide Streamlit default chrome (Deploy, Menu, Footer) cleanly */
+        /* Hide Streamlit chrome cleanly */
         #MainMenu, footer, [data-testid="stDeployButton"], [data-testid="stToolbarActions"] {{
             display: none !important;
         }}
         header[data-testid="stHeader"] {{
             background: transparent !important;
-            height: 2.25rem !important;
+            height: 2rem !important;
         }}
         .main .block-container,
         div[data-testid="stMainBlockContainer"],
         .block-container {{
-            padding-top: 2.5rem !important;
-            padding-bottom: 3rem !important;
-            max-width: 1380px;
+            max-width: 1280px !important;
+            padding: 1.5rem 2rem 3rem 2rem !important;
         }}
 
-        /* Subtle CSS-only Motion */
+        /* Micro-animations (150-250ms GPU only + reduced motion) */
         @keyframes dsFadeUp {{
             from {{ opacity: 0; transform: translateY(8px); }}
             to {{ opacity: 1; transform: translateY(0); }}
         }}
-        @keyframes dsScanBeam {{
-            0% {{ transform: translateY(0%); opacity: 0.7; }}
-            50% {{ transform: translateY(220px); opacity: 1; }}
-            100% {{ transform: translateY(0%); opacity: 0.7; }}
+        @keyframes dsCountFade {{
+            from {{ opacity: 0; transform: translateY(4px); }}
+            to {{ opacity: 1; transform: translateY(0); }}
         }}
         @keyframes dsShimmer {{
             0% {{ background-position: -200% 0; }}
             100% {{ background-position: 200% 0; }}
+        }}
+        @keyframes dsScanBeam {{
+            0% {{ transform: translateY(0); opacity: 0.65; }}
+            50% {{ transform: translateY(240px); opacity: 1; }}
+            100% {{ transform: translateY(0); opacity: 0.65; }}
         }}
         @keyframes dsRingDraw {{
             from {{ stroke-dashoffset: 251.2; }}
@@ -126,136 +127,173 @@ def inject_theme_css(is_dark: bool) -> None:
             }}
         }}
 
+        /* Focus Rings */
         button:focus-visible, input:focus-visible, select:focus-visible {{
             outline: 2px solid var(--primary) !important;
             outline-offset: 2px !important;
         }}
 
-        /* Sidebar */
+        /* ==============================================================
+           SIDEBAR NAVIGATION (Icon + Label aligned in ONE row, no idle box)
+           ============================================================== */
         section[data-testid="stSidebar"] {{
-            background-color: var(--bg-sidebar) !important;
-            border-right: 1px solid var(--border-subtle) !important;
+            background-color: var(--bg) !important;
+            border-right: 1px solid var(--border) !important;
         }}
-        section[data-testid="stSidebar"] * {{
-            color: var(--text-primary) !important;
+        section[data-testid="stSidebar"] > div {{
+            padding-top: 1.25rem !important;
         }}
         section[data-testid="stSidebar"] hr {{
-            border-color: var(--border-subtle) !important;
-            margin: 12px 0 !important;
+            border-color: var(--border) !important;
+            margin: 14px 0 !important;
         }}
-        section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button {{
+        section[data-testid="stSidebar"] div[class*="st-key-sb_nav_"] button {{
+            display: flex !important;
+            align-items: center !important;
             justify-content: flex-start !important;
-            text-align: left !important;
+            gap: 10px !important;
+            width: 100% !important;
             background: transparent !important;
-            border: 1px solid transparent !important;
+            border: none !important;
             border-left: 3px solid transparent !important;
-            color: var(--text-muted) !important;
-            padding: 8px 12px !important;
             border-radius: 10px !important;
-            font-weight: 500 !important;
+            padding: 9px 12px !important;
+            margin: 1px 0 !important;
+            color: var(--muted) !important;
             font-size: 14px !important;
+            font-weight: 500 !important;
             box-shadow: none !important;
-            transition: background-color 150ms ease, color 150ms ease !important;
+            transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease !important;
         }}
-        section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button * {{
-            color: var(--text-muted) !important;
+        section[data-testid="stSidebar"] div[class*="st-key-sb_nav_"] button:hover {{
+            background-color: var(--surface-2) !important;
+            color: var(--text) !important;
         }}
-        section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button:hover {{
-            background-color: var(--bg-surface-2) !important;
-            color: var(--text-heading) !important;
+        section[data-testid="stSidebar"] div[class*="st-key-sb_nav_"] button p {{
+            color: inherit !important;
+            margin: 0 !important;
+            font-size: 14px !important;
+            font-weight: inherit !important;
         }}
-        section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button:hover * {{
-            color: var(--text-heading) !important;
+        section[data-testid="stSidebar"] div[class*="st-key-sb_nav_"] button::before {{
+            content: "";
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            flex-shrink: 0;
+            background-color: currentColor;
+            -webkit-mask-repeat: no-repeat;
+            mask-repeat: no-repeat;
+            -webkit-mask-position: center;
+            mask-position: center;
+            -webkit-mask-size: contain;
+            mask-size: contain;
         }}
-        section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button[kind="primary"] {{
-            background: rgba(59, 130, 246, 0.12) !important;
-            border-color: transparent !important;
+        section[data-testid="stSidebar"] div[class*="st-key-sb_nav_overview"] button::before {{ -webkit-mask-image: {m_overview}; mask-image: {m_overview}; }}
+        section[data-testid="stSidebar"] div[class*="st-key-sb_nav_verify_document"] button::before {{ -webkit-mask-image: {m_verify}; mask-image: {m_verify}; }}
+        section[data-testid="stSidebar"] div[class*="st-key-sb_nav_verification_history"] button::before {{ -webkit-mask-image: {m_history}; mask-image: {m_history}; }}
+        section[data-testid="stSidebar"] div[class*="st-key-sb_nav_reports"] button::before {{ -webkit-mask-image: {m_reports}; mask-image: {m_reports}; }}
+        section[data-testid="stSidebar"] div[class*="st-key-sb_nav_settings"] button::before {{ -webkit-mask-image: {m_settings}; mask-image: {m_settings}; }}
+
+        section[data-testid="stSidebar"] div[class*="st-key-sb_nav_"] button[kind="primary"] {{
+            background: var(--primary-soft) !important;
             border-left: 3px solid var(--primary) !important;
-            color: var(--text-heading) !important;
-            box-shadow: none !important;
+            color: var(--text) !important;
+            font-weight: 600 !important;
         }}
-        section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button[kind="primary"] * {{
-            color: var(--primary) !important;
+        section[data-testid="stSidebar"] div[class*="st-key-sb_nav_"] button[kind="primary"]::before {{
+            background-color: var(--primary) !important;
+        }}
+        section[data-testid="stSidebar"] div[class*="st-key-sb_nav_"] button[kind="primary"] p {{
+            color: var(--text) !important;
             font-weight: 600 !important;
         }}
         section[data-testid="stSidebar"] [data-testid="stCheckbox"] {{
-            padding: 4px 0 !important;
+            padding: 2px 0 !important;
             border: none !important;
             background: transparent !important;
         }}
         section[data-testid="stSidebar"] [data-testid="stCheckbox"] label p {{
             font-size: 13px !important;
-            color: var(--text-primary) !important;
-        }}
-        section[data-testid="stSidebar"] [data-testid="stTextInput"] label p {{
-            font-size: 12px !important;
-            font-weight: 600 !important;
-            color: var(--text-muted) !important;
+            color: var(--muted) !important;
         }}
 
-        /* Top Bar */
-        .ds-topbar {{
-            background: var(--bg-surface);
-            border: 1px solid var(--border-subtle);
-            border-radius: 12px;
-            padding: 12px 20px;
-            margin-bottom: 20px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 12px;
-            box-shadow: var(--shadow-sm);
-            animation: dsFadeUp 180ms ease-out;
-        }}
-        .ds-card {{
-            background: var(--bg-surface);
-            border: 1px solid var(--border-subtle);
-            border-radius: 12px;
-            padding: 16px 20px;
-            box-shadow: var(--shadow-sm);
-            transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+        /* ==============================================================
+           CARDS, KPIs, PILLS & CONTAINERS
+           ============================================================== */
+        .ds-card,
+        [data-testid="stVerticalBlockBorderWrapper"] {{
+            background: var(--surface) !important;
+            border: 1px solid var(--border) !important;
+            border-radius: 14px !important;
+            box-shadow: var(--shadow-card) !important;
+            transition: transform 180ms ease, box-shadow 180ms ease !important;
             animation: dsFadeUp 220ms ease-out both;
         }}
+        .ds-card {{
+            padding: 20px 24px;
+        }}
         .ds-card:hover {{
-            transform: translateY(-1px);
-            box-shadow: var(--shadow-md);
-            border-color: var(--border-strong);
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-hover);
         }}
         .ds-kpi {{
-            background: var(--bg-surface);
-            border: 1px solid var(--border-subtle);
-            border-radius: 12px;
-            padding: 16px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 20px;
+            min-height: 136px;
             height: 100%;
-            min-height: 124px;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            box-shadow: var(--shadow-sm);
-            transition: transform 160ms ease, box-shadow 160ms ease;
+            box-shadow: var(--shadow-card);
+            transition: transform 180ms ease, box-shadow 180ms ease;
             animation: dsFadeUp 220ms ease-out both;
         }}
         .ds-kpi:hover {{
             transform: translateY(-2px);
-            box-shadow: var(--shadow-md);
+            box-shadow: var(--shadow-hover);
         }}
         .ds-kpi-label {{
             font-size: 12px;
             font-weight: 600;
             text-transform: uppercase;
             letter-spacing: 0.04em;
-            color: var(--text-muted);
+            color: var(--muted);
         }}
         .ds-kpi-val {{
             font-size: 28px;
-            font-weight: 700;
-            color: var(--text-heading);
+            font-weight: 600;
+            color: var(--text);
             line-height: 1.15;
-            margin-top: 6px;
+            margin-top: 8px;
             font-variant-numeric: tabular-nums;
+            animation: dsCountFade 240ms ease-out both;
         }}
-        .ds-badge {{
+        .ds-section-title {{
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--text);
+            margin: 0 0 2px 0;
+        }}
+        .ds-page-title {{
+            font-size: 28px;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            color: var(--text);
+            line-height: 1.2;
+            margin: 0;
+        }}
+        .ds-subtitle {{
+            font-size: 14px;
+            font-weight: 400;
+            color: var(--muted);
+            margin: 4px 0 0 0;
+        }}
+
+        /* Tinted Pills (soft bg + solid text, zero heavy borders) */
+        .ds-pill {{
             display: inline-flex;
             align-items: center;
             gap: 5px;
@@ -263,289 +301,166 @@ def inject_theme_css(is_dark: bool) -> None:
             border-radius: 9999px;
             font-size: 12px;
             font-weight: 600;
-            border: 1px solid var(--border-subtle);
-            background: var(--bg-surface-2);
-            color: var(--text-primary);
+            background: var(--surface-2);
+            color: var(--muted);
             white-space: nowrap;
         }}
-        .ds-badge.success {{
-            background: rgba(34, 197, 94, 0.12);
-            color: #22C55E;
-            border-color: rgba(34, 197, 94, 0.28);
-        }}
-        .ds-badge.warning {{
-            background: rgba(245, 158, 11, 0.12);
-            color: #F59E0B;
-            border-color: rgba(245, 158, 11, 0.28);
-        }}
-        .ds-badge.danger {{
-            background: rgba(239, 68, 68, 0.12);
-            color: #EF4444;
-            border-color: rgba(239, 68, 68, 0.28);
-        }}
-        .ds-badge.teal {{
-            background: rgba(20, 184, 166, 0.12);
-            color: #14B8A6;
-            border-color: rgba(20, 184, 166, 0.28);
-        }}
-        .ds-badge.blue {{
-            background: rgba(59, 130, 246, 0.12);
-            color: #3B82F6;
-            border-color: rgba(59, 130, 246, 0.28);
-        }}
+        .ds-pill.success {{ background: var(--success-soft); color: var(--success); }}
+        .ds-pill.warning {{ background: var(--warning-soft); color: var(--warning); }}
+        .ds-pill.danger  {{ background: var(--danger-soft);  color: var(--danger); }}
+        .ds-pill.info    {{ background: var(--info-soft);    color: var(--info); }}
+        .ds-pill.primary {{ background: var(--primary-soft); color: var(--primary); }}
 
-        /* Buttons */
+        /* ==============================================================
+           BUTTONS (Neutral secondary, clean flat Indigo CTA — NO gradients)
+           ============================================================== */
         html body .stApp button,
         html body [data-testid="stButton"] button,
-        html body [data-testid="stDownloadButton"] button {{
-            background: var(--bg-surface) !important;
-            color: var(--text-primary) !important;
-            border: 1px solid var(--border-strong) !important;
+        html body [data-testid="stDownloadButton"] button,
+        html body [data-testid="stPopover"] button {{
+            background: var(--surface) !important;
+            color: var(--text) !important;
+            border: 1px solid var(--border) !important;
             border-radius: 10px !important;
-            font-weight: 600 !important;
-            font-size: 14px !important;
-            padding: 8px 14px !important;
+            font-weight: 500 !important;
+            font-size: 13px !important;
+            padding: 7px 14px !important;
             box-shadow: none !important;
             transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease !important;
         }}
-        html body .stApp button *,
-        html body [data-testid="stButton"] button *,
-        html body [data-testid="stDownloadButton"] button * {{
-            color: var(--text-primary) !important;
-        }}
         html body .stApp button:hover,
         html body [data-testid="stButton"] button:hover,
-        html body [data-testid="stDownloadButton"] button:hover {{
-            background: var(--bg-surface-2) !important;
-            border-color: var(--primary) !important;
+        html body [data-testid="stDownloadButton"] button:hover,
+        html body [data-testid="stPopover"] button:hover {{
+            background: var(--surface-2) !important;
+            border-color: var(--border-strong) !important;
         }}
         html body .stApp button[kind="primary"],
         html body button[data-testid="baseButton-primary"],
-        html body button[kind="primary"] *,
-        html body button[data-testid="baseButton-primary"] *,
-        html body [data-testid="stFormSubmitButton"] button,
-        html body [data-testid="stFormSubmitButton"] button * {{
-            background: var(--primary-cta) !important;
+        html body [data-testid="stFormSubmitButton"] button {{
+            background: var(--primary) !important;
             color: #FFFFFF !important;
-            border: 1px solid rgba(255, 255, 255, 0.12) !important;
-            box-shadow: 0 2px 8px rgba(59, 130, 246, 0.25) !important;
+            border: 1px solid var(--primary) !important;
+            font-weight: 600 !important;
+        }}
+        html body .stApp button[kind="primary"]:hover,
+        html body button[data-testid="baseButton-primary"]:hover,
+        html body [data-testid="stFormSubmitButton"] button:hover {{
+            background: var(--primary-hover) !important;
+            border-color: var(--primary-hover) !important;
+        }}
+        html body button[kind="primary"] *,
+        html body [data-testid="stFormSubmitButton"] button * {{
+            color: #FFFFFF !important;
         }}
 
-        /* Inputs, Selects, Uploader, Forms, Tables */
+        /* Re-apply sidebar active/idle override after global button rules */
+        section[data-testid="stSidebar"] div[class*="st-key-sb_nav_"] button {{
+            background: transparent !important;
+            border: none !important;
+            border-left: 3px solid transparent !important;
+            color: var(--muted) !important;
+        }}
+        section[data-testid="stSidebar"] div[class*="st-key-sb_nav_"] button:hover {{
+            background: var(--surface-2) !important;
+            color: var(--text) !important;
+        }}
+        section[data-testid="stSidebar"] div[class*="st-key-sb_nav_"] button[kind="primary"] {{
+            background: var(--primary-soft) !important;
+            border: none !important;
+            border-left: 3px solid var(--primary) !important;
+            color: var(--text) !important;
+        }}
+
+        /* Compact icon-style ghost buttons inside Slim Top Bar */
+        div[class*="st-key-tb_"] button,
+        div[class*="st-key-tb_"] [data-testid="stPopover"] button {{
+            background: var(--surface) !important;
+            border: 1px solid var(--border) !important;
+            border-radius: 10px !important;
+            height: 38px !important;
+            padding: 0 12px !important;
+            color: var(--text) !important;
+        }}
+
+        /* Inputs, Selects, Uploader, Dataframes */
         html body [data-testid="stTextInput"] input,
         html body input[type="text"],
         html body input[type="password"] {{
-            background-color: var(--bg-surface) !important;
-            color: var(--text-primary) !important;
-            border: 1px solid var(--border-strong) !important;
+            background-color: var(--surface) !important;
+            color: var(--text) !important;
+            border: 1px solid var(--border) !important;
             border-radius: 10px !important;
-            padding: 8px 12px !important;
-            font-size: 14px !important;
+            padding: 7px 12px !important;
+            font-size: 13px !important;
         }}
-        html body [data-baseweb="select"],
-        html body [data-baseweb="select"] > div,
-        html body [data-baseweb="select"] div,
-        html body [data-baseweb="select"] *,
-        html body [data-baseweb="select"] svg {{
-            background-color: var(--bg-surface) !important;
-            color: var(--text-primary) !important;
-            fill: var(--text-muted) !important;
+        html body [data-testid="stTextInput"] input:focus {{
+            border-color: var(--primary) !important;
         }}
         html body [data-baseweb="select"] > div {{
-            border: 1px solid var(--border-strong) !important;
+            background-color: var(--surface) !important;
+            border: 1px solid var(--border) !important;
             border-radius: 10px !important;
+            color: var(--text) !important;
         }}
+        html body [data-baseweb="select"] *,
         html body [data-baseweb="popover"],
         html body [data-baseweb="menu"],
         html body li[data-baseweb="menu-item"] {{
-            background-color: var(--bg-surface) !important;
-            color: var(--text-primary) !important;
+            background-color: var(--surface) !important;
+            color: var(--text) !important;
         }}
         html body li[data-baseweb="menu-item"]:hover {{
-            background-color: var(--bg-surface-2) !important;
-            color: var(--primary) !important;
+            background-color: var(--surface-2) !important;
         }}
         [data-testid="stFileUploader"] {{
-            background: var(--bg-surface) !important;
-            border: 1px solid var(--border-subtle) !important;
+            background: var(--surface-2) !important;
+            border: 1.5px dashed var(--border-strong) !important;
             border-radius: 12px !important;
             padding: 12px !important;
         }}
-        html body [data-testid="stFileUploaderDropzone"],
-        html body [data-testid="stFileUploader"] section {{
-            background: var(--bg-surface-2) !important;
-            border: 1.5px dashed var(--border-strong) !important;
-            border-radius: 10px !important;
-        }}
-        html body [data-testid="stFileUploaderDropzone"]:hover,
-        html body [data-testid="stFileUploader"] section:hover {{
-            border-color: var(--accent) !important;
-        }}
-        html body [data-testid="stFileUploaderDropzone"] *,
-        html body [data-testid="stFileUploader"] section * {{
-            color: var(--text-primary) !important;
-        }}
-        html body [data-testid="stForm"],
-        div[data-testid="stVerticalBlockBorderWrapper"] {{
-            background: var(--bg-surface) !important;
-            border: 1px solid var(--border-subtle) !important;
+        [data-testid="stDataFrame"] {{
+            background: var(--df-bg) !important;
+            border: 1px solid var(--border) !important;
             border-radius: 12px !important;
-            box-shadow: var(--shadow-sm) !important;
-            padding: 16px !important;
-        }}
-        [data-testid="stExpander"] {{
-            background: var(--bg-surface) !important;
-            border: 1px solid var(--border-subtle) !important;
-            border-radius: 12px !important;
-        }}
-        [data-testid="stExpander"] summary,
-        [data-testid="stExpander"] summary p {{
-            color: var(--text-heading) !important;
-            font-weight: 600 !important;
-        }}
-        div[data-testid="stDialog"] > div > div,
-        div[role="dialog"] {{
-            background: var(--bg-surface) !important;
-            border: 1px solid var(--border-subtle) !important;
-            color: var(--text-primary) !important;
-            border-radius: 12px !important;
-        }}
-        .main label,
-        .main [data-testid="stWidgetLabel"] p,
-        div[data-testid="stMainBlockContainer"] label,
-        div[data-testid="stMainBlockContainer"] [data-testid="stWidgetLabel"] p {{
-            color: var(--text-primary) !important;
-            font-weight: 600 !important;
-            font-size: 14px !important;
-        }}
-        .stTabs [data-baseweb="tab-list"] {{
-            gap: 8px;
-            border-bottom: 1px solid var(--border-subtle);
-        }}
-        .stTabs [data-baseweb="tab"] {{
-            padding: 8px 14px;
-            font-weight: 600;
-            font-size: 14px;
-            color: var(--text-muted) !important;
-        }}
-        .stTabs [aria-selected="true"] {{
-            color: var(--primary) !important;
-            border-bottom: 2px solid var(--primary) !important;
+            --gdg-bg-cell: var(--df-bg) !important;
+            --gdg-bg-cell-medium: var(--df-alt) !important;
+            --gdg-bg-header: var(--df-header) !important;
+            --gdg-text-dark: var(--text) !important;
+            --gdg-text-medium: var(--text) !important;
+            --gdg-border-color: var(--border) !important;
         }}
 
-        /* Tables & Risk Bars */
-        .ds-table-wrap {{
-            background: var(--bg-surface);
-            border: 1px solid var(--border-subtle);
-            border-radius: 12px;
-            overflow: hidden;
-            box-shadow: var(--shadow-sm);
-        }}
-        .ds-table-scroll {{
-            max-height: 520px;
-            overflow: auto;
-        }}
-        .ds-table {{
-            width: 100%;
-            border-collapse: collapse;
-            text-align: left;
-            font-size: 14px;
-        }}
-        .ds-table thead th {{
-            position: sticky;
-            top: 0;
-            z-index: 2;
-            background: var(--bg-surface-2);
-            color: var(--text-muted);
-            font-size: 12px;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-            padding: 10px 14px;
-            border-bottom: 1px solid var(--border-subtle);
-            white-space: nowrap;
-        }}
-        .ds-table tbody tr {{
-            border-bottom: 1px solid var(--border-subtle);
-            transition: background-color 140ms ease;
-        }}
-        .ds-table tbody tr:hover {{
-            background: var(--bg-surface-2);
-        }}
-        .ds-table tbody td {{
-            padding: 12px 14px;
-            color: var(--text-primary);
-            vertical-align: middle;
-            white-space: nowrap;
-        }}
-
-        .ds-scan-stage,
-        .ds-scan-box {{
+        /* Scan preview beam + Skeleton Shimmer */
+        .ds-scan-stage {{
             position: relative;
             overflow: hidden;
-            border-radius: 12px;
-            border: 1px solid var(--border-strong);
-            background: var(--bg-surface-2);
-            padding: 16px;
+            border-radius: 14px;
+            border: 1px solid var(--border);
+            background: var(--surface-2);
+            padding: 12px;
         }}
-        .ds-scan-beam,
         .ds-scan-line {{
             position: absolute;
             left: 0;
             right: 0;
             top: 0;
             height: 2px;
-            background: linear-gradient(90deg, transparent, #14B8A6, transparent);
-            box-shadow: 0 0 10px #14B8A6;
-            animation: dsScanBeam 2.0s ease-in-out infinite;
+            background: linear-gradient(90deg, transparent, var(--primary), transparent);
+            animation: dsScanBeam 1.9s ease-in-out infinite;
             pointer-events: none;
-        }}
-        .ds-hero-banner {{
-            background: var(--bg-surface);
-            border: 1px solid var(--border-subtle);
-            border-radius: 12px;
-            box-shadow: var(--shadow-md);
-        }}
-        .ds-chip {{
-            display: inline-flex;
-            align-items: center;
-            padding: 2px 9px;
-            border-radius: 9999px;
-            font-size: 11px;
-            font-weight: 600;
-            background: var(--bg-surface-2);
-            border: 1px solid var(--border-subtle);
-            color: var(--text-muted);
-        }}
-        .ds-nav-active {{
-            background: rgba(59, 130, 246, 0.14);
-            border-left: 3px solid #3B82F6;
-        }}
-        .ds-nav-idle {{
-            background: transparent;
-        }}
-        .ds-fade-up {{
-            animation: dsFadeUp 220ms ease-out both;
         }}
         .ds-skeleton {{
             height: 14px;
             border-radius: 6px;
-            background: linear-gradient(90deg, var(--bg-surface-2) 25%, var(--border-subtle) 50%, var(--bg-surface-2) 75%);
+            background: linear-gradient(90deg, var(--surface-2) 25%, var(--border) 50%, var(--surface-2) 75%);
             background-size: 200% 100%;
-            animation: dsShimmer 1.4s infinite linear;
+            animation: dsShimmer 1.3s infinite linear;
         }}
-
-        [data-testid="stDataFrame"],
-        div[data-testid="stDataFrame"] {{
-            background: var(--df-bg) !important;
-            border: 1px solid var(--df-border) !important;
-            border-radius: 12px !important;
-            --gdg-bg-cell: var(--df-bg) !important;
-            --gdg-bg-cell-medium: var(--df-alt) !important;
-            --gdg-bg-header: var(--df-header) !important;
-            --gdg-text-dark: var(--df-text) !important;
-            --gdg-text-medium: var(--df-text) !important;
-            --gdg-border-color: var(--df-border) !important;
+        .ds-divider-v {{
+            height: 1px;
+            background: var(--border);
+            margin: 24px 0;
         }}
         section[data-testid="stSidebar"] [data-testid="stTooltipHoverTarget"],
         section[data-testid="stSidebar"] [data-testid="stTooltipIcon"],
@@ -555,9 +470,7 @@ def inject_theme_css(is_dark: bool) -> None:
         @media (max-width: 768px) {{
             .main .block-container,
             div[data-testid="stMainBlockContainer"] {{
-                padding-top: 2rem !important;
-                padding-left: 12px !important;
-                padding-right: 12px !important;
+                padding: 1rem 12px !important;
             }}
         }}
         </style>

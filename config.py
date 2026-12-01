@@ -1,17 +1,16 @@
 """Configuration constants, thresholds, document types, and disclaimers for DocuShield AI."""
 
 APP_TITLE = "DocuShield AI – Defensive Document Forensics"
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.1.0"
 
 DOCUMENT_TYPES = [
     "Auto-detect",
     "Business Invoice",
-    "GST Registration Certificate",
+    "Bank Statement",
     "Payment / UPI Screenshot",
     "Marksheet / Academic Transcript",
     "Government ID (Aadhaar / PAN / DL)",
-    "Bank Statement / Salary Slip",
-    "Supplier / Vendor Document",
+    "Salary Slip / Payslip",
 ]
 
 ALLOWED_EXTENSIONS = {"pdf", "jpg", "jpeg", "png"}
@@ -32,7 +31,7 @@ FORENSIC_DISCLAIMER = (
     "Aadhaar Verhoeff, PAN/IFSC/UPI patterns) validate local syntax only and do not query live government or bank servers."
 )
 
-# Risk thresholds: 0-30 Authentic, 31-65 Needs Review, 66-100 Suspicious
+# Calibrated three-state thresholds: 0-30 Authentic, 31-65 Needs Review, 66-100 Suspicious
 RISK_LOW_MAX = 30
 RISK_MEDIUM_MAX = 65
 

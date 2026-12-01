@@ -1,14 +1,14 @@
-"""Reusable UI components for DocuShield AI."""
+"""Reusable Enterprise SaaS UI components for DocuShield AI."""
 
 from __future__ import annotations
 
 import html as html_lib
-from typing import Any, List
+from typing import Any, Dict, List
 
 import streamlit as st
 
 from core.config import SHORT_DISCLAIMER
-from ui.icons import lucide_svg, sparkline_svg
+from ui.icons import doc_type_icon, lucide_svg, sparkline_svg
 from ui.theme import render_html
 
 
@@ -16,62 +16,91 @@ def esc(text: Any) -> str:
     return html_lib.escape(str(text or ""))
 
 
+def render_verdict_pill(score: int) -> str:
+    """Return subtle tinted pill HTML (soft background + solid text color) for 3 calibrated tiers."""
+    if score <= 30:
+        return f'<span class="ds-pill success">{lucide_svg("check-circle-2", 12, "#10B981")} Authentic</span>'
+    if score <= 65:
+        return f'<span class="ds-pill warning">{lucide_svg("alert-triangle", 12, "#F59E0B")} Needs Review</span>'
+    return f'<span class="ds-pill danger">{lucide_svg("shield-alert", 12, "#F43F5E")} Suspicious</span>'
+
+
 def render_topbar(
-    page_title: str,
-    breadcrumb: str,
+    section_name: str,
     fb_connected: bool,
     analyst_id: str,
-    flagged_count: int,
+    records: List[Dict[str, Any]],
     active_key: str,
+    admin_configured: bool = False,
 ) -> None:
-    """Render compact enterprise top bar with status chip, notifications, theme toggle, and profile."""
+    """Render a single slim enterprise top bar: breadcrumb + global search | theme + bell + avatar."""
     is_dark = st.session_state.get("ui_theme", "dark") == "dark"
-    status_chip = (
-        f'<span class="ds-badge success">{lucide_svg("database", 12, "#22C55E")} Synced</span>'
-        if fb_connected
-        else f'<span class="ds-badge warning">{lucide_svg("database", 12, "#F59E0B")} Local Mode</span>'
-    )
-    alert_chip = (
-        f'<span class="ds-badge danger">{lucide_svg("bell", 12, "#EF4444")} {flagged_count}</span>'
-        if flagged_count > 0
-        else f'<span class="ds-badge">{lucide_svg("bell", 12)} 0</span>'
-    )
-    render_html(
-        f"""
-        <div class="ds-topbar" role="banner">
-            <div>
-                <div style="font-size:12px; color:var(--text-muted); font-weight:500;">DocuShield AI / {esc(breadcrumb)}</div>
-                <h1 style="margin:2px 0 0 0; font-size:20px; font-weight:700; color:var(--text-heading); letter-spacing:-0.01em;">{esc(page_title)}</h1>
-            </div>
-            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                {status_chip}
-                {alert_chip}
-                <span class="ds-badge">{lucide_svg("user", 12)} {esc(analyst_id.strip() or "Auditor")}</span>
-            </div>
-        </div>
-        """
-    )
+    flagged = [r for r in records if int(r.get("risk_score", 0) or 0) > 65]
+    review_cnt = sum(1 for r in records if 30 < int(r.get("risk_score", 0) or 0) <= 65)
 
-    c1, c2, c3 = st.columns([6.6, 2.0, 1.4], vertical_alignment="center")
-    with c1:
+    col_crumb, col_search, col_theme, col_bell, col_avatar = st.columns(
+        [1.9, 3.3, 0.55, 0.7, 1.35], vertical_alignment="center"
+    )
+    with col_crumb:
+        render_html(
+            f"<div style='font-size:12px; color:var(--muted); font-weight:500; letter-spacing:0.01em;'>"
+            f"Dashboard &rsaquo; <span style='color:var(--text); font-weight:600;'>{esc(section_name)}</span></div>"
+        )
+
+    with col_search:
         q = st.text_input(
             "Global Search",
             value=st.session_state.get("global_search", ""),
-            placeholder="Search scans by ID, entity, UTR, or filename...",
+            placeholder="Search documents, IDs, UTRs...  (Ctrl+K)",
             label_visibility="collapsed",
-            key=f"top_search_{active_key}",
+            key=f"tb_search_{active_key}",
         )
         if q != st.session_state.get("global_search", ""):
             st.session_state["global_search"] = q
-    with c2:
-        if st.button("Search History", key=f"top_btn_hist_{active_key}", use_container_width=True):
-            st.session_state["nav_page"] = "Verification History"
-            st.rerun()
-    with c3:
-        lbl = "Light Theme" if is_dark else "Dark Theme"
-        if st.button(lbl, key=f"top_btn_theme_{active_key}", use_container_width=True):
+            if q.strip() and st.session_state.get("nav_page") not in ("Verification History", "Overview"):
+                st.session_state["nav_page"] = "Verification History"
+                st.rerun()
+
+    with col_theme:
+        theme_icon = "☀️" if is_dark else "🌙"
+        help_lbl = "Switch to Light Mode" if is_dark else "Switch to Dark Mode"
+        if st.button(theme_icon, key=f"tb_theme_{active_key}", help=help_lbl, use_container_width=True):
             st.session_state["ui_theme"] = "light" if is_dark else "dark"
             st.rerun()
+
+    with col_bell:
+        bell_label = f"🔔 {len(flagged)}" if flagged else "🔔"
+        with st.popover(bell_label, use_container_width=True):
+            st.markdown(f"**Risk Alerts ({len(flagged)} Suspicious, {review_cnt} Review)**")
+            if not flagged:
+                st.caption("No high-risk alerts recorded.")
+            else:
+                for idx, item in enumerate(flagged[:5]):
+                    did = str(item.get("document_id") or "")
+                    fname = str(item.get("filename") or "document")
+                    sc = int(item.get("risk_score", 0) or 0)
+                    c_txt, c_act = st.columns([2.2, 1.0], vertical_alignment="center")
+                    c_txt.markdown(f"**{fname[:22]}**  \n`{did}` · `{sc}/100`")
+                    if c_act.button("Inspect", key=f"tb_al_{active_key}_{idx}_{did}", use_container_width=True):
+                        st.session_state["selected_report_doc_id"] = did
+                        st.session_state["nav_page"] = "Reports"
+                        st.rerun()
+
+    with col_avatar:
+        short_name = (analyst_id.strip() or "Analyst").split()[0][:12]
+        with st.popover(f"👤 {short_name}", use_container_width=True):
+            st.markdown(f"**{analyst_id.strip() or 'Forensic Analyst'}**")
+            st.caption("Firestore Sync: Connected" if fb_connected else "Firestore Sync: Local Session")
+            st.divider()
+            if st.button("Workspace Settings", key=f"tb_set_{active_key}", use_container_width=True):
+                st.session_state["nav_page"] = "Settings"
+                st.rerun()
+            if admin_configured and st.session_state.get("authenticated", False):
+                if st.button("Sign Out", key=f"tb_out_{active_key}", use_container_width=True):
+                    st.session_state["authenticated"] = False
+                    st.rerun()
+
+    st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
 
 
 def render_kpi_card(
@@ -83,7 +112,7 @@ def render_kpi_card(
     icon_color: str,
     spark_values: List[int],
 ) -> None:
-    """Render an equal-height KPI card with delta badge and sparkline."""
+    """Render an equal-height SaaS KPI card with count-up numeral, delta pill, and sparkline."""
     render_html(
         f"""
         <div class="ds-kpi">
@@ -92,12 +121,12 @@ def render_kpi_card(
                     <div class="ds-kpi-label">{esc(label)}</div>
                     <div class="ds-kpi-val">{esc(value)}</div>
                 </div>
-                <span style="width:32px; height:32px; border-radius:8px; background:var(--bg-surface-2); border:1px solid var(--border-subtle); display:inline-flex; align-items:center; justify-content:center;">
-                    {lucide_svg(icon_name, 16, icon_color)}
+                <span style="width:32px; height:32px; border-radius:8px; background:var(--surface-2); display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
+                    {lucide_svg(icon_name, 15, icon_color)}
                 </span>
             </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:12px;">
-                <span class="ds-badge {delta_tone}">{esc(delta)}</span>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:8px;">
+                <span class="ds-pill {delta_tone}">{esc(delta)}</span>
                 {sparkline_svg(spark_values, icon_color)}
             </div>
         </div>
@@ -105,91 +134,137 @@ def render_kpi_card(
     )
 
 
-def render_status_badge(score: int) -> str:
-    """Return calibrated status badge HTML for 0-30 / 31-65 / 66-100 thresholds."""
+def render_verdict_card(
+    doc_id: str,
+    doc_type: str,
+    filename: str,
+    score: int,
+    summary: str,
+    duplicate_hit: bool = False,
+) -> None:
+    """Render designed verdict card with calibrated 0-100 risk ring, pill, and likelihood guidance."""
     if score <= 30:
-        return f'<span class="ds-badge success">{lucide_svg("check-circle-2", 12, "#22C55E")} Authentic</span>'
-    if score <= 65:
-        return f'<span class="ds-badge warning">{lucide_svg("alert-triangle", 12, "#F59E0B")} Needs Review</span>'
-    return f'<span class="ds-badge danger">{lucide_svg("shield-alert", 12, "#EF4444")} Suspicious</span>'
-
-
-def render_verdict_card(doc_id: str, doc_type: str, filename: str, score: int, summary: str, duplicate_hit: bool = False) -> None:
-    """Render verdict card with calibrated confidence ring and likely-language guidance."""
-    confidence = max(0, min(100, 100 - score))
-    if score <= 30:
-        verdict_label = "Likely Authentic"
-        tone_cls, col = "success", "#22C55E"
+        verdict_label, tone, ring_col = "Likely Authentic", "success", "#10B981"
     elif score <= 65:
-        verdict_label = "Needs Review"
-        tone_cls, col = "warning", "#F59E0B"
+        verdict_label, tone, ring_col = "Needs Review", "warning", "#F59E0B"
     else:
-        verdict_label = "Likely Suspicious"
-        tone_cls, col = "danger", "#EF4444"
+        verdict_label, tone, ring_col = "Likely Suspicious", "danger", "#F43F5E"
 
     circumference = 251.2
-    dash_offset = round(circumference * (1.0 - (confidence / 100.0)), 2)
-    dup_chip = f'<span class="ds-badge blue">{lucide_svg("database", 12, "#3B82F6")} SHA-256 Cache / Duplicate Match</span>' if duplicate_hit else ""
+    dash_offset = round(circumference * (1.0 - (max(0, min(100, score)) / 100.0)), 2)
+    dup_chip = (
+        f'<span class="ds-pill primary">{lucide_svg("database", 12, "#6366F1")} Duplicate Hash Match</span>'
+        if duplicate_hit
+        else ""
+    )
+    t_icon = lucide_svg(doc_type_icon(doc_type), 14, "#8A94A6")
 
     render_html(
         f"""
-        <div class="ds-card" style="border-top:3px solid {col}; margin-bottom:16px;">
+        <div class="ds-card" style="margin-bottom:16px;">
             <div style="display:flex; align-items:center; gap:20px; flex-wrap:wrap;">
-                <div style="position:relative; width:96px; height:96px; flex-shrink:0;" aria-label="Confidence ring">
-                    <svg width="96" height="96" viewBox="0 0 96 96">
-                        <circle cx="48" cy="48" r="40" fill="none" stroke="var(--border-subtle)" stroke-width="8"/>
-                        <circle cx="48" cy="48" r="40" fill="none" stroke="{col}" stroke-width="8"
+                <div style="position:relative; width:92px; height:92px; flex-shrink:0;" aria-label="Risk score ring">
+                    <svg width="92" height="92" viewBox="0 0 96 96">
+                        <circle cx="48" cy="48" r="40" fill="none" stroke="var(--border)" stroke-width="7"/>
+                        <circle cx="48" cy="48" r="40" fill="none" stroke="{ring_col}" stroke-width="7"
                             stroke-linecap="round" stroke-dasharray="{circumference}" stroke-dashoffset="{dash_offset}"
-                            transform="rotate(-90 48 48)" style="animation: dsRingDraw 500ms ease-out;"/>
+                            transform="rotate(-90 48 48)" style="animation: dsRingDraw 450ms ease-out;"/>
                     </svg>
                     <div style="position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;">
-                        <span style="font-size:20px; font-weight:700; color:var(--text-heading); line-height:1;">{confidence}%</span>
-                        <span style="font-size:10px; font-weight:600; color:var(--text-muted);">TRUST</span>
+                        <span style="font-size:20px; font-weight:600; color:var(--text); line-height:1;">{score}</span>
+                        <span style="font-size:10px; font-weight:600; color:var(--muted); margin-top:2px;">RISK</span>
                     </div>
                 </div>
-                <div style="flex:1; min-width:240px;">
-                    <div style="font-size:12px; color:var(--text-muted); font-weight:500; margin-bottom:4px;">
-                        {esc(doc_id)} &bull; {esc(doc_type)} &bull; {esc(filename)}
+                <div style="flex:1; min-width:220px;">
+                    <div style="display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); margin-bottom:6px; flex-wrap:wrap;">
+                        {t_icon}<span>{esc(doc_type)}</span><span>&bull;</span><code>{esc(doc_id)}</code><span>&bull;</span><span>{esc(filename)}</span>
                     </div>
                     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                        <span style="font-size:24px; font-weight:700; color:var(--text-heading);">{verdict_label}</span>
-                        <span class="ds-badge {tone_cls}">Risk Score: {score} / 100</span>
+                        <span style="font-size:22px; font-weight:600; color:var(--text);">{verdict_label}</span>
+                        <span class="ds-pill {tone}">Score {score} / 100</span>
                         {dup_chip}
                     </div>
-                    <p style="font-size:14px; color:var(--text-muted); margin:8px 0 0 0; line-height:1.5;">{esc(summary)}</p>
+                    <p style="font-size:13px; color:var(--muted); margin:8px 0 0 0; line-height:1.5;">{esc(summary)}</p>
                 </div>
             </div>
-            <div style="margin-top:14px; padding:10px 14px; border-radius:8px; background:var(--bg-surface-2); border-left:3px solid var(--accent); font-size:12px; color:var(--text-muted);">
-                <strong style="color:var(--text-primary);">Calibration Note:</strong> {esc(SHORT_DISCLAIMER)}
+            <div style="margin-top:16px; padding:10px 14px; border-radius:10px; background:var(--surface-2); font-size:12px; color:var(--muted);">
+                {esc(SHORT_DISCLAIMER)}
             </div>
         </div>
         """
     )
 
 
+def render_extracted_details_grid(
+    detected_fields: Dict[str, Any],
+    missing_fields: List[str] | None = None,
+) -> None:
+    """Render clean two-column extracted key-value grid hiding NULLs and flagging low-yield scans."""
+    clean_detected = {
+        k: v
+        for k, v in (detected_fields or {}).items()
+        if v not in (None, "", [], 0)
+        and k not in ("raw_text", "ocr_tokens", "line_items", "ocr_engine_used", "line_item_count")
+    }
+
+    if len(clean_detected) < 2:
+        st.info(
+            "Few structured fields could be reliably extracted. Try uploading a higher-resolution capture "
+            "or confirming the document type before scanning."
+        )
+
+    if not clean_detected:
+        render_empty_state(
+            "search",
+            "No structured fields detected",
+            "Upload a sharper, uncropped scan or switch the selected document template.",
+        )
+    else:
+        items_html = ""
+        for k, v in clean_detected.items():
+            label = k.replace("_", " ").title() if "_" in k else k
+            items_html += (
+                "<div style='padding:10px 12px; border-radius:10px; background:var(--surface-2); border:1px solid var(--border);'>"
+                f"<div style='font-size:11px; text-transform:uppercase; letter-spacing:0.04em; color:var(--muted); font-weight:600;'>{esc(label)}</div>"
+                f"<div style='font-size:14px; color:var(--text); font-weight:500; margin-top:2px; word-break:break-word;'>{esc(v)}</div>"
+                "</div>"
+            )
+        render_html(
+            f"<div style='display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px;'>{items_html}</div>"
+        )
+
+    missing = [m for m in (missing_fields or []) if m]
+    if missing:
+        chips = " ".join(
+            f"<span class='ds-pill' style='font-size:11px; opacity:0.85;'>{esc(m)}: Not detected</span>"
+            for m in missing[:6]
+        )
+        render_html(f"<div style='display:flex; flex-wrap:wrap; gap:6px; margin-top:12px;'>{chips}</div>")
+
+
 def render_empty_state(icon_name: str, title: str, subtitle: str) -> None:
-    """Render clean empty-state card."""
+    """Render restrained empty-state placeholder."""
     render_html(
         f"""
-        <div class="ds-card" style="text-align:center; padding:32px 20px; margin-top:8px;">
-            <div style="width:44px; height:44px; border-radius:12px; margin:0 auto 10px auto; background:var(--bg-surface-2); border:1px solid var(--border-subtle); display:flex; align-items:center; justify-content:center;">
-                {lucide_svg(icon_name, 20, "#3B82F6")}
+        <div class="ds-card" style="text-align:center; padding:32px 20px;">
+            <div style="width:40px; height:40px; border-radius:10px; margin:0 auto 12px auto; background:var(--surface-2); display:flex; align-items:center; justify-content:center;">
+                {lucide_svg(icon_name, 18, "#6366F1")}
             </div>
-            <div style="font-size:16px; font-weight:600; color:var(--text-heading);">{esc(title)}</div>
-            <p style="font-size:14px; color:var(--text-muted); max-width:460px; margin:6px auto 0 auto;">{esc(subtitle)}</p>
+            <div style="font-size:15px; font-weight:600; color:var(--text);">{esc(title)}</div>
+            <p style="font-size:13px; color:var(--muted); max-width:440px; margin:6px auto 0 auto;">{esc(subtitle)}</p>
         </div>
         """
     )
 
 
 def render_skeleton_loader() -> None:
-    """Render shimmering skeleton cards during cold starts or data fetches."""
+    """Render subtle shimmering skeleton cards during backend warm-up."""
     render_html(
         """
         <div class="ds-card" style="margin-bottom:16px;">
-            <div class="ds-skeleton" style="width:35%; margin-bottom:12px;"></div>
-            <div class="ds-skeleton" style="width:85%; margin-bottom:8px;"></div>
-            <div class="ds-skeleton" style="width:65%;"></div>
+            <div class="ds-skeleton" style="width:32%; margin-bottom:12px;"></div>
+            <div class="ds-skeleton" style="width:88%; margin-bottom:8px;"></div>
+            <div class="ds-skeleton" style="width:62%;"></div>
         </div>
         """
     )

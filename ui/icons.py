@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Dict, List
+from urllib.parse import quote
 
 _LUCIDE_PATHS: Dict[str, str] = {
     "shield": '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
@@ -26,17 +27,17 @@ _LUCIDE_PATHS: Dict[str, str] = {
     "clock": '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
     "download": '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
     "eye": '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
-    "calculator": '<rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/>',
-    "calendar": '<rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/>',
-    "cpu": '<rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/>',
     "database": '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/>',
     "activity": '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
     "smartphone": '<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>',
     "graduation-cap": '<path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>',
     "id-card": '<path d="M16 10h2"/><path d="M16 14h2"/><path d="M6.17 15a3 3 0 0 1 5.66 0"/><circle cx="9" cy="11" r="2"/><rect x="2" y="5" width="20" height="14" rx="2"/>',
     "landmark": '<line x1="3" x2="21" y1="22" y2="22"/><line x1="6" x2="6" y1="18" y2="11"/><line x1="10" x2="10" y1="18" y2="11"/><line x1="14" x2="14" y1="18" y2="11"/><line x1="18" x2="18" y1="18" y2="11"/><polygon points="12 2 20 7 4 7"/>',
+    "wallet": '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
     "sparkles": '<path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>',
     "x-circle": '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+    "code": '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
+    "refresh-cw": '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
 }
 
 _ICON_ALIASES: Dict[str, str] = {
@@ -56,10 +57,14 @@ _ICON_ALIASES: Dict[str, str] = {
 }
 
 
+def _resolve(name: str) -> str:
+    resolved = _ICON_ALIASES.get(name, name.replace("_", "-"))
+    return _LUCIDE_PATHS.get(resolved, _LUCIDE_PATHS.get(name, _LUCIDE_PATHS["shield"]))
+
+
 def lucide_svg(name: str, size: int = 16, color: str = "currentColor", stroke_width: float = 2.0) -> str:
     """Return an inline Lucide vector icon SVG string."""
-    resolved = _ICON_ALIASES.get(name, name.replace("_", "-"))
-    paths = _LUCIDE_PATHS.get(resolved, _LUCIDE_PATHS.get(name, _LUCIDE_PATHS["shield"]))
+    paths = _resolve(name)
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" '
         f'viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="{stroke_width}" '
@@ -68,13 +73,40 @@ def lucide_svg(name: str, size: int = 16, color: str = "currentColor", stroke_wi
     )
 
 
-def sparkline_svg(values: List[int], color: str = "#14B8A6") -> str:
-    """Render a compact trend sparkline SVG."""
+def lucide_mask_url(name: str, stroke_width: float = 2.0) -> str:
+    """Return URL-encoded data URI for CSS mask-image icons inside native Streamlit buttons."""
+    paths = _resolve(name)
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+        f'stroke="black" stroke-width="{stroke_width}" stroke-linecap="round" stroke-linejoin="round">'
+        f"{paths}</svg>"
+    )
+    return f'url("data:image/svg+xml,{quote(svg)}")'
+
+
+def doc_type_icon(doc_type: str) -> str:
+    """Return appropriate Lucide icon key for a given document category."""
+    low = (doc_type or "").lower()
+    if "upi" in low or "payment" in low:
+        return "smartphone"
+    if "bank" in low:
+        return "landmark"
+    if "salary" in low or "pay" in low:
+        return "wallet"
+    if "mark" in low or "academic" in low or "transcript" in low:
+        return "graduation-cap"
+    if "id" in low or "aadhaar" in low or "pan" in low:
+        return "id-card"
+    return "file-text"
+
+
+def sparkline_svg(values: List[int], color: str = "#6366F1") -> str:
+    """Render a compact 2px trend sparkline SVG."""
     pts = values if values and len(values) >= 2 else [1, 2, 2, 3, 2, 4]
     max_v = max(pts) if max(pts) > 0 else 1
     min_v = min(pts)
     span = (max_v - min_v) or 1
-    w, h = 76, 24
+    w, h = 72, 22
     coords = []
     for i, val in enumerate(pts):
         x = round(i * (w / max(1, len(pts) - 1)), 1)
@@ -83,6 +115,6 @@ def sparkline_svg(values: List[int], color: str = "#14B8A6") -> str:
     poly = " ".join(coords)
     return (
         f'<svg width="{w}" height="{h}" viewBox="0 0 {w} {h}" fill="none" aria-hidden="true">'
-        f'<polyline points="{poly}" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+        f'<polyline points="{poly}" stroke="{color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
         f"</svg>"
     )

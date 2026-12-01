@@ -13,6 +13,7 @@ from core.detectors.base import (
     DetectorContext,
     DetectorResult,
     compute_verdict_from_score,
+    prune_and_track_fields,
 )
 from core.document_loader import LoadedDocument
 from utils.image_quality import decode_qr_barcodes
@@ -48,7 +49,7 @@ class GovernmentIDDetector(BaseDocumentDetector):
         text = ctx.fields.raw_text or ""
         upper = text.upper()
         checks: List[ConsistencyCheckResult] = []
-        parsed_fields: Dict[str, Any] = ctx.fields.to_safe_dict()
+        parsed_fields: Dict[str, Any] = {}
 
         found_any_id = False
 
@@ -251,12 +252,31 @@ class GovernmentIDDetector(BaseDocumentDetector):
                         )
                     )
 
-        # Ensure raw PII never leaks into parsed_fields['company_name'] or invoice_number unmasked
+        # Prune empty keys cleanly & preserve strict PII masking
+        detected, missing = prune_and_track_fields(
+            {
+                "aadhaar_masked": parsed_fields.get("aadhaar_masked"),
+                "pan_masked": parsed_fields.get("pan_masked"),
+                "pan_holder_type": parsed_fields.get("pan_holder_type"),
+                "driving_licence_masked": parsed_fields.get("driving_licence_masked"),
+                "dob_year": parsed_fields.get("dob_year"),
+                "qr_payload_count": parsed_fields.get("qr_payload_count"),
+            },
+            [
+                ("aadhaar_masked", "Aadhaar (Masked)"),
+                ("pan_masked", "PAN (Masked)"),
+                ("pan_holder_type", "PAN Holder Category"),
+                ("driving_licence_masked", "Driving Licence (Masked)"),
+                ("dob_year", "Birth Year"),
+                ("qr_payload_count", "QR Codes Decoded"),
+            ],
+        )
         local_score = min(100, sum(c.points for c in checks) + sum(i.points for i in ctx.tampering.indicators))
         return DetectorResult(
             document_type=self.document_type,
-            fields=parsed_fields,
+            fields=detected,
             checks=checks,
             risk_score=local_score,
             verdict=compute_verdict_from_score(local_score),
+            missing_fields=missing,
         )

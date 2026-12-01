@@ -8,19 +8,21 @@ from core.detectors.base import (
     detector_registry,
 )
 from core.detectors.government_id import GovernmentIDDetector
-from core.detectors.invoice_bank import BankStatementDetector, InvoiceDetector
+from core.detectors.invoice_bank import BankStatementDetector, InvoiceDetector, SalarySlipDetector
 from core.detectors.marksheet import MarksheetDetector
 from core.detectors.upi_screenshot import UPIScreenshotDetector
 
-# Register all built-in detectors cleanly in priority order for auto-detect
+# Register all built-in detectors cleanly
 detector_registry.register(UPIScreenshotDetector())
 detector_registry.register(MarksheetDetector())
 detector_registry.register(GovernmentIDDetector())
+detector_registry.register(SalarySlipDetector())
 detector_registry.register(BankStatementDetector())
 detector_registry.register(InvoiceDetector())
 
 __all__ = [
     "BaseDocumentDetector",
+    "ClassificationResult",
     "DetectorContext",
     "DetectorRegistry",
     "DetectorResult",
@@ -28,6 +30,7 @@ __all__ = [
     "UPIScreenshotDetector",
     "MarksheetDetector",
     "GovernmentIDDetector",
+    "SalarySlipDetector",
     "BankStatementDetector",
     "InvoiceDetector",
 ]

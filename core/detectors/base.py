@@ -1,4 +1,4 @@
-"""Base detector interface, shared helper checks, and central pluggable registry."""
+"""Base detector interface, automatic document classification, and pluggable registry."""
 
 from __future__ import annotations
 
@@ -37,6 +37,7 @@ class DetectorResult:
     checks: List[ConsistencyCheckResult]
     risk_score: int
     verdict: str
+    missing_fields: List[str] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -45,7 +46,19 @@ class DetectorResult:
             "checks": [c.to_dict() for c in self.checks],
             "risk_score": self.risk_score,
             "verdict": self.verdict,
+            "missing_fields": self.missing_fields,
         }
+
+
+@dataclass
+class ClassificationResult:
+    """Confidence-scored automatic document type classification."""
+
+    predicted_type: str
+    confidence: float  # 0.0 to 1.0
+    is_unsure: bool
+    runner_up: str
+    scores: Dict[str, float]
 
 
 def compute_verdict_from_score(score: int) -> str:
@@ -55,6 +68,21 @@ def compute_verdict_from_score(score: int) -> str:
     if score <= 65:
         return "Needs Review"
     return "Likely Suspicious"
+
+
+def prune_and_track_fields(
+    raw_fields: Dict[str, Any], expected_keys: List[Tuple[str, str]]
+) -> Tuple[Dict[str, Any], List[str]]:
+    """Keep only detected non-empty fields; return missing field labels separately."""
+    detected: Dict[str, Any] = {}
+    missing: List[str] = []
+    for key, label in expected_keys:
+        val = raw_fields.get(key)
+        if val not in (None, "", [], 0):
+            detected[label] = val
+        else:
+            missing.append(label)
+    return detected, missing
 
 
 def check_bbox_font_uniformity(
@@ -75,7 +103,6 @@ def check_bbox_font_uniformity(
         if any(sub.lower() in clean for sub in value_substrings if sub):
             tok_h = max(1, tok.bbox[3] - tok.bbox[1])
             ratio = tok_h / max(1.0, median_h)
-            # Small amount tokens can be hero-sized on UPI, so flag sharp micro/mismatch edits (<0.62x)
             if ratio < 0.62:
                 anomalies.append(f"'{tok.text}' height {tok_h}px vs median {median_h:.0f}px")
     if anomalies:
@@ -129,7 +156,6 @@ def check_localized_ela_around_tokens(
             if not any(sub.lower() in tok.text.lower() for sub in substrings if sub and len(sub) >= 3):
                 continue
             x1, y1, x2, y2 = tok.bbox
-            # Map from OCR resized coordinates conservatively if dimensions match
             x1 = max(0, min(w_img - 1, int(x1)))
             x2 = max(x1 + 1, min(w_img, int(x2)))
             y1 = max(0, min(h_img - 1, int(y1)))
@@ -176,7 +202,7 @@ class BaseDocumentDetector(ABC):
 
     @abstractmethod
     def score_match(self, full_text: str, doc: LoadedDocument) -> float:
-        """Return confidence score >= 0 indicating how strongly text matches this document type."""
+        """Return confidence score >= 0 indicating how strongly text & layout match this document type."""
 
     @abstractmethod
     def validate(self, ctx: DetectorContext) -> DetectorResult:
@@ -184,7 +210,7 @@ class BaseDocumentDetector(ABC):
 
 
 class DetectorRegistry:
-    """Registry supporting explicit selection and heuristic auto-detection."""
+    """Registry supporting explicit selection and confidence-scored automatic classification."""
 
     def __init__(self) -> None:
         self._detectors: Dict[str, BaseDocumentDetector] = {}
@@ -198,33 +224,60 @@ class DetectorRegistry:
     def get(self, document_type: str) -> Optional[BaseDocumentDetector]:
         if document_type in self._detectors:
             return self._detectors[document_type]
-        # Map alias names cleanly
         alias_map = {
-            "Bank Statement": "Bank Statement / Salary Slip",
-            "Business Invoice / Receipt": "Business Invoice / Tax Receipt",
-            "Business Invoice": "Business Invoice / Tax Receipt",
-            "GST Registration Certificate": "Business Invoice / Tax Receipt",
-            "Supplier / Vendor Document": "Business Invoice / Tax Receipt",
+            "Bank Statement": "Bank Statement",
+            "Bank Statement / Salary Slip": "Bank Statement",
+            "Salary Slip": "Salary Slip / Payslip",
+            "Salary Slip / Payslip": "Salary Slip / Payslip",
+            "Business Invoice / Tax Receipt": "Business Invoice",
+            "Business Invoice / Receipt": "Business Invoice",
+            "Business Invoice": "Business Invoice",
+            "Invoice": "Business Invoice",
+            "GST Registration Certificate": "Business Invoice",
+            "Supplier / Vendor Document": "Business Invoice",
             "Payment Receipt": "Payment / UPI Screenshot",
+            "UPI Payment": "Payment / UPI Screenshot",
+            "Payment / UPI Screenshot": "Payment / UPI Screenshot",
             "Identity / KYC Document": "Government ID (Aadhaar / PAN / DL)",
+            "ID": "Government ID (Aadhaar / PAN / DL)",
             "Academic Certificate / Transcript": "Marksheet / Academic Transcript",
-            "Generic Business Document": "Business Invoice / Tax Receipt",
+            "Marksheet": "Marksheet / Academic Transcript",
+            "Generic Business Document": "Business Invoice",
         }
         mapped = alias_map.get(document_type)
         if mapped:
             return self._detectors.get(mapped)
         return None
 
-    def auto_detect(self, full_text: str, doc: LoadedDocument) -> str:
-        """Pick the highest-scoring registered detector for the extracted text."""
-        best_type = "Business Invoice / Tax Receipt"
-        best_score = -1.0
+    def classify(self, full_text: str, doc: LoadedDocument) -> ClassificationResult:
+        """Score every registered detector using keywords, layout, and regex field presence."""
+        scores: Dict[str, float] = {}
         for doc_type, detector in self._detectors.items():
-            score = detector.score_match(full_text or "", doc)
-            if score > best_score:
-                best_score = score
-                best_type = doc_type
-        return best_type
+            scores[doc_type] = round(max(0.0, float(detector.score_match(full_text or "", doc))), 2)
+
+        ranked = sorted(scores.items(), key=lambda x: x[1], reverse=True)
+        if not ranked:
+            return ClassificationResult("Business Invoice", 0.5, True, "Bank Statement", {})
+
+        best_type, best_score = ranked[0]
+        runner_up = ranked[1][0] if len(ranked) > 1 else best_type
+        second_score = ranked[1][1] if len(ranked) > 1 else 0.0
+        total_score = sum(s for _, s in ranked) + 1e-6
+        confidence = min(0.99, round(best_score / total_score, 2)) if best_score > 0 else 0.25
+        margin = best_score - second_score
+        is_unsure = best_score < 2.2 or margin < 0.85
+
+        return ClassificationResult(
+            predicted_type=best_type,
+            confidence=confidence,
+            is_unsure=is_unsure,
+            runner_up=runner_up,
+            scores=scores,
+        )
+
+    def auto_detect(self, full_text: str, doc: LoadedDocument) -> str:
+        """Return highest-scoring registered document type."""
+        return self.classify(full_text, doc).predicted_type
 
 
 detector_registry = DetectorRegistry()

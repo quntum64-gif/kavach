@@ -7,6 +7,7 @@ import os
 import sys
 import time
 import types
+from datetime import datetime, timezone
 from typing import Any, Dict, List
 
 # Ensure 'core' package resolves whether modules live in ./core or flat root (cloud fallback)
@@ -30,9 +31,9 @@ if __name__ == "__main__" and not streamlit.runtime.exists():
 _FAVICON_SVG = (
     "data:image/svg+xml,"
     "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' "
-    "stroke='%233B82F6' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E"
+    "stroke='%236366F1' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E"
     "%3Cpath d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'/%3E"
-    "%3Cpath d='m9 12 2 2 4-4' stroke='%2314B8A6'/%3E%3C/svg%3E"
+    "%3Cpath d='m9 12 2 2 4-4' stroke='%2310B981'/%3E%3C/svg%3E"
 )
 
 st.set_page_config(
@@ -82,6 +83,7 @@ def _init_session_state() -> None:
         "last_analysis": None,
         "selected_report_doc_id": None,
         "selected_doc_type": "Auto-detect",
+        "global_search": "",
     }
     for k, v in defaults.items():
         if k not in st.session_state:
@@ -92,6 +94,7 @@ def _merge_records(fb_records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Combine live Firestore records with local session results without duplicates."""
     merged: List[Dict[str, Any]] = []
     seen = set()
+    now_iso = datetime.now(timezone.utc).isoformat()
     for item in st.session_state.get("session_results", []):
         did = item.get("document_id")
         if did and did not in seen:
@@ -104,10 +107,7 @@ def _merge_records(fb_records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                     "risk_score": item.get("risk_score", 0),
                     "risk_level": item.get("risk_level"),
                     "verdict": item.get("verdict"),
-                    "upload_timestamp": getattr(
-                        item.get("output"), "fields", None
-                    )
-                    and "",
+                    "upload_timestamp": item.get("upload_timestamp") or now_iso,
                 }
             )
     for rec in fb_records:
@@ -129,7 +129,7 @@ def main() -> None:
         render_login(admin_user or "admin", admin_pass)
         return
 
-    # Backend warm-up + graceful >3s cold-start feedback
+    # Backend warm-up + graceful >3s cold-start banner
     warmup_slot = st.empty()
     t0 = time.monotonic()
     fb_service = get_firestore_service()
@@ -148,66 +148,58 @@ def main() -> None:
     all_records = _merge_records(fb_records)
 
     with st.sidebar:
-        shield_svg = lucide_svg("shield", size=19, color="#FFFFFF")
+        shield_svg = lucide_svg("shield-check", size=18, color="#FFFFFF")
         render_html(
             f"""
-            <div style="display:flex; align-items:center; gap:10px; padding:4px 2px 14px 2px;">
-                <div style="width:36px; height:36px; border-radius:10px; background:linear-gradient(135deg,#3B82F6,#14B8A6); display:flex; align-items:center; justify-content:center;">
+            <div style="display:flex; align-items:center; gap:10px; padding:4px 4px 16px 4px;">
+                <div style="width:32px; height:32px; border-radius:9px; background:#6366F1; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
                     {shield_svg}
                 </div>
                 <div>
-                    <div style="font-size:1rem; font-weight:800; color:var(--ds-text); letter-spacing:-0.01em;">DocuShield AI</div>
-                    <div style="font-size:0.72rem; color:var(--ds-muted);">Forensics v{APP_VERSION}</div>
+                    <div style="font-size:15px; font-weight:700; color:var(--text); letter-spacing:-0.01em;">DocuShield AI</div>
+                    <div style="font-size:11px; color:var(--muted);">v{APP_VERSION}</div>
                 </div>
             </div>
             """
         )
 
-        nav_specs = [
-            ("Overview", "layout_dashboard", "Overview"),
-            ("Verify Document", "scan", "Verify Document"),
-            ("Verification History", "history", "Verification History"),
-            ("Reports", "file_text", "Reports"),
-            ("Settings", "settings", "Settings"),
+        # Icon + Label inline inside a single nav button (styled cleanly via ui/theme.py)
+        nav_labels = [
+            "Overview",
+            "Verify Document",
+            "Verification History",
+            "Reports",
+            "Settings",
         ]
         active_nav = st.session_state.get("nav_page", "Overview")
-        for key_name, icon_k, label in nav_specs:
-            is_act = active_nav == key_name
-            nav_cls = "ds-nav-active" if is_act else "ds-nav-idle"
-            # Compact icon + status bar indicator above streamlined button
-            c_ic, c_btn = st.columns([0.22, 1.0], vertical_alignment="center")
-            with c_ic:
-                ic_col = "#3B82F6" if is_act else "#94A3B8"
-                render_html(
-                    f"<div class='{nav_cls}' style='padding:6px 4px; border-radius:8px; display:flex; justify-content:center;'>"
-                    f"{lucide_svg(icon_k, size=16, color=ic_col)}</div>"
-                )
-            with c_btn:
-                if st.button(
-                    label,
-                    key=f"sb_nav_{key_name.lower().replace(' ', '_')}",
-                    type="primary" if is_act else "secondary",
-                    use_container_width=True,
-                ):
-                    if not is_act:
-                        st.session_state["nav_page"] = key_name
-                        st.rerun()
+        for label in nav_labels:
+            is_act = active_nav == label
+            slug = label.lower().replace(" ", "_")
+            if st.button(
+                label,
+                key=f"sb_nav_{slug}",
+                type="primary" if is_act else "secondary",
+                use_container_width=True,
+            ):
+                if not is_act:
+                    st.session_state["nav_page"] = label
+                    st.rerun()
 
         st.divider()
 
-        # Compact Firestore status chip
+        # Compact Firestore sync chip
         if fb_service.is_connected:
             proj = html.escape(fb_service.status.project_id or "Cloud")
             render_html(
-                f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:10px; background:rgba(34,197,94,0.08); border:1px solid rgba(34,197,94,0.24); margin-bottom:10px;'>"
-                f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:0.78rem; font-weight:700; color:#22C55E;'>{lucide_svg('database', 14, '#22C55E')} Firestore</span>"
-                f"<span style='font-size:0.72rem; color:var(--ds-muted);'>{proj}</span></div>"
+                f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:10px; background:var(--surface); border:1px solid var(--border); margin-bottom:10px;'>"
+                f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--success);'>{lucide_svg('database', 13, '#10B981')} Firestore</span>"
+                f"<span style='font-size:11px; color:var(--muted);'>{proj}</span></div>"
             )
         else:
             render_html(
-                f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:10px; background:rgba(245,158,11,0.08); border:1px solid rgba(245,158,11,0.24); margin-bottom:6px;'>"
-                f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:0.78rem; font-weight:700; color:#F59E0B;'>{lucide_svg('database', 14, '#F59E0B')} Offline Mode</span>"
-                f"<span style='font-size:0.72rem; color:var(--ds-muted);'>Session</span></div>"
+                f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:10px; background:var(--surface); border:1px solid var(--border); margin-bottom:8px;'>"
+                f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--warning);'>{lucide_svg('database', 13, '#F59E0B')} Local Session</span>"
+                f"<span style='font-size:11px; color:var(--muted);'>Offline</span></div>"
             )
             if st.button("Reconnect Firestore", key="sb_reconnect", use_container_width=True):
                 st.cache_resource.clear()
@@ -221,7 +213,7 @@ def main() -> None:
             key="sb_sync_fb",
         )
         upload_storage = st.checkbox(
-            "Archive Artifacts to Cloud Storage",
+            "Archive Artifacts to Storage",
             value=False,
             disabled=not (fb_service.is_connected and fb_service.status.storage_enabled),
             key="sb_upload_storage",
@@ -235,32 +227,27 @@ def main() -> None:
         )
         st.session_state["analyst_id"] = analyst_id
 
-        user_svg = lucide_svg("user", size=15, color="#3B82F6")
+        user_svg = lucide_svg("user", size=14, color="#6366F1")
         render_html(
-            f"<div style='display:flex; align-items:center; gap:10px; padding:10px; border-radius:10px; background:var(--ds-surface-2); border:1px solid var(--ds-border); margin-top:6px;'>"
-            f"<div style='width:30px; height:30px; border-radius:8px; background:rgba(59,130,246,0.14); display:flex; align-items:center; justify-content:center;'>{user_svg}</div>"
-            f"<div><div style='font-size:0.82rem; font-weight:700; color:var(--ds-text);'>{html.escape(analyst_id or 'Analyst')}</div>"
-            f"<div style='font-size:0.71rem; color:var(--ds-muted);'>Forensic Operator</div></div></div>"
+            f"<div style='display:flex; align-items:center; gap:10px; padding:10px; border-radius:10px; background:var(--surface); border:1px solid var(--border); margin-top:6px;'>"
+            f"<div style='width:28px; height:28px; border-radius:7px; background:var(--primary-soft); display:flex; align-items:center; justify-content:center;'>{user_svg}</div>"
+            f"<div style='min-width:0;'><div style='font-size:13px; font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;'>{html.escape(analyst_id or 'Analyst')}</div>"
+            f"<div style='font-size:11px; color:var(--muted);'>Forensic Operator</div></div></div>"
         )
 
-        if admin_pass and st.session_state.get("authenticated", False):
-            st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
-            if st.button("Sign Out", key="sb_signout", use_container_width=True):
-                st.session_state["authenticated"] = False
-                st.rerun()
-
-    # Main Page Router
+    # Page Routing
     page = st.session_state.get("nav_page", "Overview")
+    admin_configured = bool(admin_pass)
     if page == "Overview":
-        render_overview(all_records, fb_service.is_connected, analyst_id, is_dark)
+        render_overview(all_records, fb_service.is_connected, analyst_id, is_dark, admin_configured)
     elif page == "Verify Document":
-        render_verify(all_records, fb_service, sync_fb, upload_storage, analyst_id)
+        render_verify(all_records, fb_service, sync_fb, upload_storage, analyst_id, admin_configured)
     elif page == "Verification History":
-        render_history(all_records, fb_service.is_connected, analyst_id)
+        render_history(all_records, fb_service.is_connected, analyst_id, admin_configured)
     elif page == "Reports":
-        render_reports(all_records, fb_service.is_connected, analyst_id)
+        render_reports(all_records, fb_service, sync_fb, upload_storage, analyst_id, admin_configured)
     else:
-        render_settings(all_records, fb_service, analyst_id)
+        render_settings(all_records, fb_service, analyst_id, admin_configured)
 
 
 if __name__ == "__main__":

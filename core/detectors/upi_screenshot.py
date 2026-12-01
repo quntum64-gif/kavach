@@ -15,6 +15,7 @@ from core.detectors.base import (
     check_bbox_font_uniformity,
     check_localized_ela_around_tokens,
     compute_verdict_from_score,
+    prune_and_track_fields,
 )
 from core.document_loader import LoadedDocument
 from utils.validators import (
@@ -60,7 +61,7 @@ class UPIScreenshotDetector(BaseDocumentDetector):
         text = ctx.fields.raw_text or ""
         low = text.lower()
         checks: List[ConsistencyCheckResult] = []
-        parsed_fields: Dict[str, Any] = ctx.fields.to_safe_dict()
+        parsed_fields: Dict[str, Any] = {}
 
         # Detect UPI app template markers
         detected_app = "Unknown UPI App"
@@ -326,12 +327,30 @@ class UPIScreenshotDetector(BaseDocumentDetector):
                     )
                 )
 
-        # Preliminary detector score (final risk computed cleanly via risk_scorer across indicators + checks)
+        # Prune empty/None fields so UPI reports show only payment-relevant data
+        raw_upi_map = {
+            "upi_app": detected_app if detected_app != "Unknown UPI App" else None,
+            "upi_vpa": parsed_fields.get("upi_vpa"),
+            "utr_number": utr_val,
+            "upi_amount": f"{paid_amt:,.2f}" if paid_amt is not None else None,
+            "payment_date": ctx.fields.invoice_date,
+        }
+        detected, missing = prune_and_track_fields(
+            raw_upi_map,
+            [
+                ("upi_app", "Payment App"),
+                ("upi_vpa", "UPI VPA Handle"),
+                ("utr_number", "12-Digit UTR / RRN"),
+                ("upi_amount", "Paid Amount"),
+                ("payment_date", "Transaction Timestamp"),
+            ],
+        )
         local_score = min(100, sum(c.points for c in checks) + sum(i.points for i in ctx.tampering.indicators))
         return DetectorResult(
             document_type=self.document_type,
-            fields=parsed_fields,
+            fields=detected,
             checks=checks,
             risk_score=local_score,
             verdict=compute_verdict_from_score(local_score),
+            missing_fields=missing,
         )

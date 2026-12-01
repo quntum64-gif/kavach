@@ -52,6 +52,10 @@ class AnalysisOutput:
     verdict: str = "Likely Authentic"
     quality_warnings: List[str] = field(default_factory=list)
     detector_fields: Dict[str, Any] = field(default_factory=dict)
+    missing_fields: List[str] = field(default_factory=list)
+    classification_confidence: float = 1.0
+    classification_unsure: bool = False
+    suggested_type: str = ""
     cached_match: Optional[Dict[str, Any]] = None
 
 
@@ -86,10 +90,25 @@ def analyze_document(
         fields = fut_ocr.result()
         tampering = detect_tampering(loaded_doc, fields.ocr_tokens)
 
-    # Auto-detect document category when selected by user
-    resolved_type = document_type
-    if not resolved_type or resolved_type.strip().lower() == "auto-detect":
-        resolved_type = detector_registry.auto_detect(fields.raw_text, loaded_doc)
+    # Automatic document-type classification before extraction/validation
+    clf = detector_registry.classify(fields.raw_text, loaded_doc)
+    is_auto = not document_type or document_type.strip().lower() == "auto-detect"
+    if is_auto:
+        resolved_type = clf.predicted_type
+        classification_confidence = clf.confidence
+        classification_unsure = clf.is_unsure
+        suggested_type = clf.predicted_type
+    else:
+        resolved_type = document_type
+        suggested_type = clf.predicted_type
+        req_det = detector_registry.get(resolved_type)
+        canonical_req = req_det.document_type if req_det else resolved_type
+        req_score = clf.scores.get(canonical_req, 0.0)
+        best_score = clf.scores.get(clf.predicted_type, 0.0)
+        # Flag type mismatch when manual selection conflicts strongly with text signals
+        type_mismatch = canonical_req != clf.predicted_type and (best_score - req_score) >= 2.5
+        classification_confidence = clf.confidence if not type_mismatch else max(0.2, round(1.0 - clf.confidence, 2))
+        classification_unsure = type_mismatch
 
     # Query Firestore for SHA-256 cached duplicate, invoice duplicates, UTR reuse, and dHash clones
     cached_match: Optional[Dict[str, Any]] = None
@@ -136,9 +155,14 @@ def analyze_document(
         det_res = detector.validate(det_ctx)
         checks = det_res.checks
         detector_fields = det_res.fields
+        missing_fields = det_res.missing_fields
     else:
         checks = run_consistency_checks(fields, resolved_type, duplicate_records=dup_invoices)
-        detector_fields = fields.to_safe_dict()
+        detector_fields = {
+            k: v for k, v in fields.to_safe_dict().items()
+            if v not in (None, "", [], 0) and k not in ("ocr_engine_used", "line_item_count")
+        }
+        missing_fields = []
 
     if quality_warnings:
         checks.append(
@@ -264,5 +288,9 @@ def analyze_document(
         verdict=risk.verdict,
         quality_warnings=quality_warnings,
         detector_fields=detector_fields,
+        missing_fields=missing_fields,
+        classification_confidence=classification_confidence,
+        classification_unsure=classification_unsure,
+        suggested_type=suggested_type,
         cached_match=cached_match,
     )

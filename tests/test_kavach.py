@@ -146,19 +146,33 @@ def test_pluggable_detectors_marksheet_and_bank_balance():
         "UNIVERSITY STATEMENT OF MARKS\nRoll No: UNI2025001\n"
         "Math 80 / 100\nPhysics 70 / 100\nGrand Total: 190 / 200\nPercentage: 95.0%"
     )
-    assert detector_registry.auto_detect(ms_text, _make_dummy_ctx(ms_text, "Auto-detect").doc) == "Marksheet / Academic Transcript"
+    clf_ms = detector_registry.classify(ms_text, _make_dummy_ctx(ms_text, "Auto-detect").doc)
+    assert clf_ms.predicted_type == "Marksheet / Academic Transcript"
+    assert clf_ms.is_unsure is False
     ms_det = detector_registry.get("Marksheet / Academic Transcript")
     ms_res = ms_det.validate(_make_dummy_ctx(ms_text, "Marksheet / Academic Transcript"))
     assert any(c.status == "fail" and "Sum" in c.check_name for c in ms_res.checks)
+    assert "GSTIN" not in ms_res.fields and "Subtotal" not in ms_res.fields
 
     bank_text = (
-        "BANK ACCOUNT STATEMENT\nIFSC: HDFC0001234\n"
+        "BANK ACCOUNT STATEMENT\nOpening Balance: 1000.00\nClosing Balance: 2000.00\nIFSC: HDFC0001234\n"
         "01/04/2026 Opening Balance 1000.00 Cr 1000.00\n"
         "02/04/2026 UPI Deposit 500.00 Cr 2000.00\n"  # deliberate arithmetic break (1000 + 500 != 2000)
     )
-    bk_det = detector_registry.get("Bank Statement / Salary Slip")
-    bk_res = bk_det.validate(_make_dummy_ctx(bank_text, "Bank Statement / Salary Slip"))
+    clf_bk = detector_registry.classify(bank_text, _make_dummy_ctx(bank_text, "Auto-detect").doc)
+    assert clf_bk.predicted_type == "Bank Statement"
+    bk_det = detector_registry.get("Bank Statement")
+    bk_res = bk_det.validate(_make_dummy_ctx(bank_text, "Bank Statement"))
     assert any(c.status == "fail" and "Running Balance" in c.check_name for c in bk_res.checks)
+    # Must NOT dump NULL invoice template fields into bank statements
+    assert "Invoice Number" not in bk_res.fields and "Subtotal" not in bk_res.fields
+
+    slip_text = "MONTHLY SALARY SLIP\nPay Period: Oct 2026\nGross Earnings: 80000\nTotal Deductions: 10000\nNet Pay: 75000"
+    clf_slip = detector_registry.classify(slip_text, _make_dummy_ctx(slip_text, "Auto-detect").doc)
+    assert clf_slip.predicted_type == "Salary Slip / Payslip"
+    slip_det = detector_registry.get("Salary Slip / Payslip")
+    slip_res = slip_det.validate(_make_dummy_ctx(slip_text, "Salary Slip / Payslip"))
+    assert any(c.status == "fail" and "Net Pay" in c.check_name for c in slip_res.checks)
 
 
 def test_calibrated_risk_thresholds():

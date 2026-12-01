@@ -15,6 +15,7 @@ from core.detectors.base import (
     check_bbox_font_uniformity,
     check_localized_ela_around_tokens,
     compute_verdict_from_score,
+    prune_and_track_fields,
 )
 from core.document_loader import LoadedDocument
 from utils.image_quality import decode_qr_barcodes
@@ -38,7 +39,7 @@ class MarksheetDetector(BaseDocumentDetector):
     def validate(self, ctx: DetectorContext) -> DetectorResult:
         text = ctx.fields.raw_text or ""
         checks: List[ConsistencyCheckResult] = []
-        parsed_fields: Dict[str, Any] = ctx.fields.to_safe_dict()
+        parsed_fields: Dict[str, Any] = {}
 
         # 1. Extract subject pairs like "78 / 100" or "Mathematics 82 100"
         subject_pairs: List[Tuple[float, float]] = []
@@ -316,11 +317,32 @@ class MarksheetDetector(BaseDocumentDetector):
                     )
                 )
 
+        detected, missing = prune_and_track_fields(
+            {
+                "institution": ctx.fields.company_name,
+                "roll_number": parsed_fields.get("roll_number"),
+                "subject_count_detected": parsed_fields.get("subject_count_detected"),
+                "total_marks_printed": parsed_fields.get("total_marks_printed"),
+                "percentage_printed": f"{printed_pct:.2f}%" if printed_pct is not None else None,
+                "cgpa_printed": parsed_fields.get("cgpa_printed"),
+                "qr_payload_count": parsed_fields.get("qr_payload_count"),
+            },
+            [
+                ("institution", "Institution / Board"),
+                ("roll_number", "Roll / Registration No"),
+                ("subject_count_detected", "Subjects Extracted"),
+                ("total_marks_printed", "Total Marks"),
+                ("percentage_printed", "Percentage"),
+                ("cgpa_printed", "CGPA / SGPA"),
+                ("qr_payload_count", "QR Barcodes Found"),
+            ],
+        )
         local_score = min(100, sum(c.points for c in checks) + sum(i.points for i in ctx.tampering.indicators))
         return DetectorResult(
             document_type=self.document_type,
-            fields=parsed_fields,
+            fields=detected,
             checks=checks,
             risk_score=local_score,
             verdict=compute_verdict_from_score(local_score),
+            missing_fields=missing,
         )
