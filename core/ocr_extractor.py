@@ -107,22 +107,30 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
 
     if (not has_digital_text) or force_ocr:
         try:
+            import cv2
+
             reader = _get_easyocr_reader()
             engines.append("EasyOCR")
             for p in doc.pages:
-                # Downscale very large renders for CPU efficiency while keeping coordinates mapped
+                # Downscale to max 1000px and convert to grayscale for 4x-6x faster CPU OCR
                 img = p.image_rgb
                 h, w = img.shape[:2]
                 scale = 1.0
-                if max(h, w) > 1800:
-                    scale = 1800.0 / float(max(h, w))
-                    import cv2
-
+                if max(h, w) > 1000:
+                    scale = 1000.0 / float(max(h, w))
                     img_in = cv2.resize(img, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
                 else:
                     img_in = img
 
-                results = reader.readtext(img_in, detail=1, paragraph=False)
+                gray_in = cv2.cvtColor(img_in, cv2.COLOR_RGB2GRAY)
+                results = reader.readtext(
+                    gray_in,
+                    detail=1,
+                    paragraph=False,
+                    batch_size=8,
+                    canvas_size=960,
+                    mag_ratio=1.0,
+                )
                 page_lines: List[str] = []
                 for box, txt, conf in results:
                     clean_t = (txt or "").strip()

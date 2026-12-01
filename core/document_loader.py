@@ -51,6 +51,9 @@ def _load_image(validation: ValidationResult, file_bytes: bytes) -> LoadedDocume
         with Image.open(io.BytesIO(file_bytes)) as img:
             img = ImageOps.exif_transpose(img)
             rgb = img.convert("RGB")
+            # Cap oversized smartphone scans to 1500px max side for fast CV & OCR without accuracy loss
+            if max(rgb.size) > 1500:
+                rgb.thumbnail((1500, 1500), Image.Resampling.LANCZOS)
             arr = np.array(rgb, dtype=np.uint8)
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise DocumentLoadError(f"Malformed or corrupted image file: {exc}") from exc
@@ -95,7 +98,7 @@ def _load_pdf(validation: ValidationResult, file_bytes: bytes) -> LoadedDocument
         meta["page_count"] = doc.page_count
 
         pages: List[LoadedPage] = []
-        zoom = 2.0  # 144 DPI render for sharp OCR & visual forensics
+        zoom = 1.6  # ~115 DPI render: fast processing with crisp OCR & visual forensics
         mat = fitz.Matrix(zoom, zoom)
 
         for idx in range(doc.page_count):

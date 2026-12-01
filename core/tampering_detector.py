@@ -346,8 +346,16 @@ def _analyze_local_noise(page: LoadedPage, is_pdf: bool, start_idx: int) -> List
 def _analyze_copy_move_orb(page: LoadedPage, start_idx: int) -> List[TamperingIndicator]:
     """Detect clustered ORB keypoint self-matches indicative of copy-move duplication."""
     gray = cv2.cvtColor(page.image_rgb, cv2.COLOR_RGB2GRAY)
-    orb = cv2.ORB_create(nfeatures=900)
-    kps, des = orb.detectAndCompute(gray, None)
+    h, w = gray.shape
+    scale = 1.0
+    if max(h, w) > 1000:
+        scale = 1000.0 / float(max(h, w))
+        gray_in = cv2.resize(gray, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
+    else:
+        gray_in = gray
+
+    orb = cv2.ORB_create(nfeatures=650)
+    kps, des = orb.detectAndCompute(gray_in, None)
     if des is None or len(kps) < 20:
         return []
 
@@ -359,8 +367,8 @@ def _analyze_copy_move_orb(page: LoadedPage, start_idx: int) -> List[TamperingIn
         for m in m_list:
             if m.queryIdx == m.trainIdx or m.distance > 22:
                 continue
-            pt1 = kps[m.queryIdx].pt
-            pt2 = kps[m.trainIdx].pt
+            pt1 = (kps[m.queryIdx].pt[0] / scale, kps[m.queryIdx].pt[1] / scale)
+            pt2 = (kps[m.trainIdx].pt[0] / scale, kps[m.trainIdx].pt[1] / scale)
             dx = pt2[0] - pt1[0]
             dy = pt2[1] - pt1[1]
             dist = np.hypot(dx, dy)

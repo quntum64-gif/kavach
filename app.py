@@ -31,7 +31,6 @@ if __name__ == "__main__" and not streamlit.runtime.exists():
     sys.argv = ["streamlit", "run", __file__] + sys.argv[1:]
     sys.exit(stcli.main())
 
-import pandas as pd
 import streamlit as st
 
 from core.config import (
@@ -101,15 +100,16 @@ render_html(
         --shadow-hover: 0 22px 46px -8px rgba(6, 182, 212, 0.24), inset 0 1px 0 rgba(103, 232, 249, 0.22);
     }
 
-    /* Base Styling + 3D Cyber Perspective Grid Canvas */
+    /* Base Styling + 3D Cyber Architectural Grid Canvas */
     .stApp {
-        background-color: #060B18 !important;
+        background-color: #040814 !important;
         background-image:
-            radial-gradient(circle at 15% 12%, rgba(6, 182, 212, 0.12) 0%, transparent 36%),
-            radial-gradient(circle at 85% 18%, rgba(37, 99, 235, 0.14) 0%, transparent 40%),
-            linear-gradient(rgba(34, 211, 238, 0.03) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(34, 211, 238, 0.03) 1px, transparent 1px) !important;
-        background-size: 100% 100%, 100% 100%, 44px 44px, 44px 44px !important;
+            radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.13) 0%, transparent 38%),
+            radial-gradient(circle at 82% 16%, rgba(99, 102, 241, 0.14) 0%, transparent 42%),
+            radial-gradient(circle at 50% 90%, rgba(37, 99, 235, 0.10) 0%, transparent 45%),
+            linear-gradient(rgba(56, 189, 248, 0.035) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(56, 189, 248, 0.035) 1px, transparent 1px) !important;
+        background-size: 100% 100%, 100% 100%, 100% 100%, 46px 46px, 46px 46px !important;
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
         color: var(--text-primary);
         -webkit-font-smoothing: antialiased;
@@ -131,13 +131,21 @@ render_html(
         100% { top: 0%; opacity: 0.85; }
     }
     @keyframes float3D {
-        0%, 100% { transform: perspective(1200px) rotateY(-5deg) rotateX(2.5deg) translateY(0px); }
-        50% { transform: perspective(1200px) rotateY(-2deg) rotateX(4deg) translateY(-7px); }
+        0%, 100% { transform: perspective(1200px) rotateY(-6deg) rotateX(3deg) translateY(0px); }
+        50% { transform: perspective(1200px) rotateY(-2deg) rotateX(5deg) translateY(-8px); }
+    }
+    @keyframes orbitCW {
+        0% { transform: rotateX(70deg) rotateY(-10deg) rotateZ(0deg); }
+        100% { transform: rotateX(70deg) rotateY(-10deg) rotateZ(360deg); }
+    }
+    @keyframes orbitCCW {
+        0% { transform: rotateX(68deg) rotateY(12deg) rotateZ(360deg); }
+        100% { transform: rotateX(68deg) rotateY(12deg) rotateZ(0deg); }
     }
     @keyframes radarPulse {
-        0% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.75); }
-        70% { transform: scale(1.08); box-shadow: 0 0 0 8px rgba(34, 211, 238, 0); }
-        100% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(34, 211, 238, 0); }
+        0% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.75); }
+        70% { transform: scale(1.08); box-shadow: 0 0 0 8px rgba(56, 189, 248, 0); }
+        100% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(56, 189, 248, 0); }
     }
     @keyframes ambientGlow {
         0%, 100% { opacity: 0.85; }
@@ -146,6 +154,42 @@ render_html(
     @keyframes cardEntrance {
         from { opacity: 0; transform: perspective(900px) translate3d(0, 14px, -18px); }
         to { opacity: 1; transform: perspective(900px) translate3d(0, 0, 0); }
+    }
+
+    /* 3D Orbital Stage Container */
+    .hero-3d-stage {
+        position: relative;
+        perspective: 1200px;
+        transform-style: preserve-3d;
+        padding: 0.65rem 0.25rem;
+    }
+    .orbit-ring-3d-1 {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 112%;
+        height: 112%;
+        margin-left: -56%;
+        margin-top: -56%;
+        border-radius: 50%;
+        border: 1.5px dashed rgba(56, 189, 248, 0.25);
+        pointer-events: none;
+        animation: orbitCW 16s linear infinite;
+        z-index: 0;
+    }
+    .orbit-ring-3d-2 {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 96%;
+        height: 96%;
+        margin-left: -48%;
+        margin-top: -48%;
+        border-radius: 50%;
+        border: 1px solid rgba(129, 140, 248, 0.22);
+        pointer-events: none;
+        animation: orbitCCW 22s linear infinite;
+        z-index: 0;
     }
 
     /* 3D Glass & Neon Glow Utilities */
@@ -1215,51 +1259,41 @@ render_html(
         padding: 1.15rem 1.4rem !important;
     }
 
-    /* Sidebar Radio Customization: Completely hide native radio circles across all Streamlit versions */
-    section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label > div:not(:last-child),
-    section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label > input,
-    section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] [data-baseweb="radio"] > div:first-of-type,
-    section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] input[type="radio"],
-    section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] svg {
-        display: none !important;
-        visibility: hidden !important;
-        opacity: 0 !important;
-        width: 0 !important;
-        height: 0 !important;
-        min-width: 0 !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        position: absolute !important;
-        pointer-events: none !important;
-    }
-    section[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label > div:last-child {
-        margin-left: 0 !important;
-        padding-left: 0 !important;
-        width: 100% !important;
-    }
-    section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label {
-        background-color: transparent !important;
-        padding: 0.72rem 1rem !important;
-        border-radius: 10px !important;
-        margin-bottom: 0.35rem !important;
+    /* Sidebar Navigation Pill Buttons (Replaces native radio circles cleanly) */
+    section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button {
+        justify-content: flex-start !important;
+        text-align: left !important;
+        background: transparent !important;
         border: 1px solid transparent !important;
-        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
-        cursor: pointer !important;
         color: #CBD5E1 !important;
+        padding: 0.65rem 0.95rem !important;
+        border-radius: 11px !important;
         font-weight: 600 !important;
-        font-size: 0.92rem !important;
+        font-size: 0.9rem !important;
+        box-shadow: none !important;
+        margin-bottom: 0.12rem !important;
     }
-    section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label:hover {
-        background-color: rgba(30, 41, 59, 0.65) !important;
+    section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button * {
+        color: #CBD5E1 !important;
+    }
+    section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button:hover {
+        background: rgba(30, 41, 59, 0.7) !important;
+        border-color: rgba(56, 189, 248, 0.3) !important;
         color: #FFFFFF !important;
         transform: translateX(3px) !important;
     }
-    section[data-testid="stSidebar"] .stRadio div[role="radiogroup"] > label:has(input:checked) {
-        background: rgba(6, 182, 212, 0.16) !important;
-        border: 1px solid rgba(6, 182, 212, 0.38) !important;
-        color: #67E8F9 !important;
-        font-weight: 700 !important;
-        box-shadow: 0 4px 16px rgba(6, 182, 212, 0.18) !important;
+    section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button:hover * {
+        color: #FFFFFF !important;
+    }
+    section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button[kind="primary"] {
+        background: linear-gradient(90deg, rgba(2, 132, 199, 0.35) 0%, rgba(37, 99, 235, 0.38) 100%) !important;
+        border: 1px solid rgba(56, 189, 248, 0.55) !important;
+        color: #FFFFFF !important;
+        font-weight: 800 !important;
+        box-shadow: 0 6px 20px rgba(2, 132, 199, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+    }
+    section[data-testid="stSidebar"] div[class*="st-key-nav_btn_"] button[kind="primary"] * {
+        color: #FFFFFF !important;
     }
 
     /* =========================================================================
@@ -1826,6 +1860,8 @@ def _render_risk_banner(res: AnalysisOutput) -> None:
 # Forensic Analysis Details Component (Results Page)
 # -----------------------------------------------------------------------------
 def _render_analysis_details(res: AnalysisOutput) -> None:
+    import pandas as pd
+
     _render_risk_banner(res)
 
     dl_col1, dl_col2 = st.columns([2, 3])
@@ -2804,60 +2840,64 @@ def page_dashboard(fb_service: FirebaseService, analyst_id: str) -> None:
     with hero_r:
         render_html(
             """
-            <div class="hero-scan-outer">
-                <div class="hero-scan-inner">
-                    <div class="scan-laser-beam"></div>
-                    <div style="display:flex; align-items:center; justify-content:space-between; padding-bottom:0.85rem; border-bottom:1px solid #1E293B;">
-                        <div style="display:flex; align-items:center; gap:0.65rem;">
-                            <div style="width:36px; height:36px; border-radius:10px; background:rgba(37,99,235,0.2); border:1px solid rgba(59,130,246,0.35); display:flex; align-items:center; justify-content:center; color:#60A5FA; font-size:1.05rem;">📄</div>
-                            <div>
-                                <div style="font-size:0.84rem; font-weight:800; color:#FFFFFF;">TAX_INVOICE_8841.PDF</div>
-                                <div style="font-size:0.7rem; color:#94A3B8;">Apex Industrial Solutions Pvt Ltd</div>
+            <div class="hero-3d-stage">
+                <div class="orbit-ring-3d-1"></div>
+                <div class="orbit-ring-3d-2"></div>
+                <div class="hero-scan-outer" style="position:relative; z-index:2;">
+                    <div class="hero-scan-inner">
+                        <div class="scan-laser-beam"></div>
+                        <div style="display:flex; align-items:center; justify-content:space-between; padding-bottom:0.85rem; border-bottom:1px solid #1E293B;">
+                            <div style="display:flex; align-items:center; gap:0.65rem;">
+                                <div style="width:36px; height:36px; border-radius:10px; background:rgba(56,189,248,0.16); border:1px solid rgba(56,189,248,0.4); display:flex; align-items:center; justify-content:center; color:#38BDF8; font-size:1.05rem;">📄</div>
+                                <div>
+                                    <div style="font-size:0.84rem; font-weight:800; color:#FFFFFF;">TAX_INVOICE_8841.PDF</div>
+                                    <div style="font-size:0.7rem; color:#94A3B8;">Apex Industrial Solutions Pvt Ltd</div>
+                                </div>
                             </div>
+                            <span style="padding:0.2rem 0.55rem; border-radius:6px; font-size:0.66rem; font-weight:800; background:rgba(239,68,68,0.16); color:#F87171; border:1px solid rgba(239,68,68,0.4);">
+                                TAMPER DETECTED
+                            </span>
                         </div>
-                        <span style="padding:0.2rem 0.55rem; border-radius:6px; font-size:0.66rem; font-weight:800; background:rgba(239,68,68,0.14); color:#F87171; border:1px solid rgba(239,68,68,0.35);">
-                            TAMPER DETECTED
-                        </span>
-                    </div>
 
-                    <div style="margin:1rem 0; padding:0.9rem; border-radius:12px; background:rgba(6,11,24,0.85); border:1px solid rgba(30,41,59,0.9); font-family:'JetBrains Mono', monospace; font-size:0.74rem;">
-                        <div style="display:flex; justify-content:space-between; color:#94A3B8; margin-bottom:0.45rem;">
-                            <span>Hydraulic Valve 4-Inch (Qty 2)</span>
-                            <span style="color:#E2E8F0;">₹30,000.00</span>
-                        </div>
-                        <div style="display:flex; justify-content:space-between; color:#94A3B8; margin-bottom:0.45rem;">
-                            <span>Industrial Gasket Set (Qty 4)</span>
-                            <span style="color:#E2E8F0;">₹20,000.00</span>
-                        </div>
-                        <div style="display:flex; justify-content:space-between; color:#94A3B8; margin-bottom:0.65rem;">
-                            <span>Subtotal (Item Sums):</span>
-                            <span style="color:#34D399; font-weight:700;">₹50,000.00</span>
-                        </div>
-                        <div style="position:relative; padding:0.6rem; border-radius:10px; border:1.5px solid #EF4444; background:rgba(127,29,29,0.22); box-shadow:0 0 20px rgba(239,68,68,0.22);">
-                            <div style="display:flex; justify-content:space-between; align-items:center; color:#FECACA; font-weight:700;">
-                                <span>⚠️ Grand Total (Manipulated):</span>
-                                <span style="color:#F87171; text-decoration:line-through;">₹89,000.00</span>
+                        <div style="margin:1rem 0; padding:0.9rem; border-radius:12px; background:rgba(4,8,20,0.88); border:1px solid rgba(30,41,59,0.95); font-family:'JetBrains Mono', monospace; font-size:0.74rem;">
+                            <div style="display:flex; justify-content:space-between; color:#94A3B8; margin-bottom:0.45rem;">
+                                <span>Hydraulic Valve 4-Inch (Qty 2)</span>
+                                <span style="color:#E2E8F0;">₹30,000.00</span>
                             </div>
-                            <div style="display:flex; justify-content:space-between; font-size:0.68rem; color:#CBD5E1; margin-top:0.25rem;">
-                                <span>Expected Total (Subtotal + GST):</span>
-                                <span style="color:#34D399; font-weight:700;">₹59,000.00</span>
+                            <div style="display:flex; justify-content:space-between; color:#94A3B8; margin-bottom:0.45rem;">
+                                <span>Industrial Gasket Set (Qty 4)</span>
+                                <span style="color:#E2E8F0;">₹20,000.00</span>
+                            </div>
+                            <div style="display:flex; justify-content:space-between; color:#94A3B8; margin-bottom:0.65rem;">
+                                <span>Subtotal (Item Sums):</span>
+                                <span style="color:#34D399; font-weight:700;">₹50,000.00</span>
+                            </div>
+                            <div style="position:relative; padding:0.6rem; border-radius:10px; border:1.5px solid #EF4444; background:rgba(127,29,29,0.24); box-shadow:0 0 20px rgba(239,68,68,0.25);">
+                                <div style="display:flex; justify-content:space-between; align-items:center; color:#FECACA; font-weight:700;">
+                                    <span>⚠️ Grand Total (Manipulated):</span>
+                                    <span style="color:#F87171; text-decoration:line-through;">₹89,000.00</span>
+                                </div>
+                                <div style="display:flex; justify-content:space-between; font-size:0.68rem; color:#CBD5E1; margin-top:0.25rem;">
+                                    <span>Expected Total (Subtotal + GST):</span>
+                                    <span style="color:#34D399; font-weight:700;">₹59,000.00</span>
+                                </div>
+                            </div>
+                            <div style="padding-top:0.55rem; margin-top:0.65rem; border-top:1px solid #1E293B; display:flex; justify-content:space-between; color:#94A3B8; font-size:0.7rem;">
+                                <span>GSTIN: 27AAACA9999P1ZL</span>
+                                <span style="color:#34D399;">✓ Luhn Valid</span>
                             </div>
                         </div>
-                        <div style="padding-top:0.55rem; margin-top:0.65rem; border-top:1px solid #1E293B; display:flex; justify-content:space-between; color:#94A3B8; font-size:0.7rem;">
-                            <span>GSTIN: 27AAACA9999P1ZL</span>
-                            <span style="color:#34D399;">✓ Luhn Valid</span>
-                        </div>
-                    </div>
 
-                    <div style="display:flex; align-items:center; justify-content:space-between; padding:0.65rem 0.85rem; border-radius:12px; background:rgba(15,23,42,0.85); border:1px solid #1E293B;">
-                        <div style="display:flex; align-items:center; gap:0.65rem;">
-                            <div style="width:34px; height:34px; border-radius:8px; background:rgba(239,68,68,0.18); color:#F87171; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:0.86rem;">80</div>
-                            <div>
-                                <div style="font-size:0.78rem; font-weight:700; color:#FFFFFF;">Risk Score: 80 / 100</div>
-                                <div style="font-size:0.68rem; color:#94A3B8;">Sample Anomaly Preview</div>
+                        <div style="display:flex; align-items:center; justify-content:space-between; padding:0.65rem 0.85rem; border-radius:12px; background:rgba(15,23,42,0.9); border:1px solid #1E293B;">
+                            <div style="display:flex; align-items:center; gap:0.65rem;">
+                                <div style="width:34px; height:34px; border-radius:8px; background:rgba(239,68,68,0.18); color:#F87171; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:0.86rem;">80</div>
+                                <div>
+                                    <div style="font-size:0.78rem; font-weight:700; color:#FFFFFF;">Risk Score: 80 / 100</div>
+                                    <div style="font-size:0.68rem; color:#94A3B8;">Sample Anomaly Preview</div>
+                                </div>
                             </div>
+                            <span style="font-size:0.72rem; font-weight:700; color:#38BDF8;">3D Scanner Ready ✓</span>
                         </div>
-                        <span style="font-size:0.72rem; font-weight:700; color:#22D3EE;">Forensic Engine Ready ✓</span>
                     </div>
                 </div>
             </div>
@@ -3416,6 +3456,8 @@ def page_history(fb_service: FirebaseService, analyst_id: str) -> None:
             label_visibility="collapsed"
         )
     with f_cols[2]:
+        import pandas as pd
+
         export_df = pd.DataFrame([{k: v for k, v in r.items() if not k.startswith("_")} for r in table_rows])
         csv_data = export_df.to_csv(index=False).encode("utf-8")
         st.download_button("📥 Export CSV", data=csv_data, file_name="kavach_audit_trail.csv", mime="text/csv", use_container_width=True)
@@ -3711,33 +3753,27 @@ def main() -> None:
 
         st.divider()
 
-        nav_options = [
-            "Overview",
-            "Verify Document",
-            "Verification History",
-            "Reports",
-            "Settings",
+        nav_items = [
+            ("Overview", "🏠  Overview"),
+            ("Verify Document", "☁️  Verify Document"),
+            ("Verification History", "🕒  Verification History"),
+            ("Reports", "📊  Reports"),
+            ("Settings", "⚙️  Settings"),
         ]
         if "nav_page" not in st.session_state:
             st.session_state["nav_page"] = "Overview"
 
-        cur_idx = nav_options.index(st.session_state["nav_page"]) if st.session_state["nav_page"] in nav_options else 0
-
-        nav = st.radio(
-            "System Navigation",
-            nav_options,
-            index=cur_idx,
-            label_visibility="collapsed",
-            format_func=lambda x: {
-                "Overview": "🏠  Overview",
-                "Verify Document": "☁️  Verify Document",
-                "Verification History": "🕒  Verification History",
-                "Reports": "📊  Reports",
-                "Settings": "⚙️  Settings",
-            }.get(x, x),
-        )
-        if nav != st.session_state["nav_page"]:
-            st.session_state["nav_page"] = nav
+        for key_name, display_label in nav_items:
+            is_active = st.session_state["nav_page"] == key_name
+            if st.button(
+                display_label,
+                key=f"nav_btn_{key_name.lower().replace(' ', '_')}",
+                type="primary" if is_active else "secondary",
+                use_container_width=True,
+            ):
+                if not is_active:
+                    st.session_state["nav_page"] = key_name
+                    st.rerun()
 
         st.divider()
 
