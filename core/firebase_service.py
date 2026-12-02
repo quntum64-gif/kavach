@@ -202,13 +202,15 @@ class FirebaseService:
                 "created_at": now_iso,
             }
 
-            self._db.collection("documents").document(document_id).set(doc_payload)
-            self._db.collection("analysis_results").document(document_id).set(analysis_payload)
+            batch = self._db.batch()
+            batch.set(self._db.collection("documents").document(document_id), doc_payload)
+            batch.set(self._db.collection("analysis_results").document(document_id), analysis_payload)
 
             if analyst_id:
                 from firebase_admin import firestore as fb_fs
 
-                self._db.collection("users").document(analyst_id).set(
+                batch.set(
+                    self._db.collection("users").document(analyst_id),
                     {
                         "analyst_id": analyst_id,
                         "last_active_at": now_iso,
@@ -216,6 +218,7 @@ class FirebaseService:
                     },
                     merge=True,
                 )
+            batch.commit()
 
             msg = f"Saved to Cloud Firestore (documents/{document_id} & analysis_results/{document_id})."
             if storage_urls:

@@ -40,6 +40,24 @@ def _np_to_data_uri(img_rgb) -> str:
     return f"data:image/png;base64,{b64}"
 
 
+def _prewarm_ocr_once() -> None:
+    """Quietly warm EasyOCR reader when user lands on Verify Document so Scan clicks are instant."""
+    if st.session_state.get("_ocr_prewarm_started"):
+        return
+    st.session_state["_ocr_prewarm_started"] = True
+    import threading
+
+    def _job() -> None:
+        try:
+            from core.ocr_extractor import _get_easyocr_reader
+
+            _get_easyocr_reader()
+        except Exception:
+            pass
+
+    threading.Thread(target=_job, daemon=True).start()
+
+
 def render(
     records: List[Dict[str, Any]],
     fb_service: FirebaseService,
@@ -49,6 +67,7 @@ def render(
     admin_configured: bool = False,
 ) -> None:
     """Render Verify Document interactive scanning workflow."""
+    _prewarm_ocr_once()
     render_topbar("Verify Document", fb_service.is_connected, analyst_id, records, "vf", admin_configured)
 
     render_html(
@@ -167,22 +186,6 @@ def render(
     if target_payload is not None:
         fname, fbytes, dtype_arg = target_payload
         st.session_state["last_input_payload"] = target_payload
-        preview_slot = st.empty()
-
-        try:
-            if not fname.lower().endswith(".pdf"):
-                pil_p = Image.open(io.BytesIO(fbytes)).convert("RGB")
-                import numpy as np
-
-                uri = _np_to_data_uri(np.asarray(pil_p))
-                preview_slot.markdown(
-                    f"<div class='ds-scan-stage' style='max-width:420px; margin:12px auto;'>"
-                    f"<img src='{uri}' style='width:100%; display:block; border-radius:8px;' />"
-                    f"<div class='ds-scan-line'></div></div>",
-                    unsafe_allow_html=True,
-                )
-        except Exception:
-            pass
 
         from core.document_loader import DocumentLoadError
         from core.pipeline import analyze_document
@@ -199,7 +202,6 @@ def render(
                     force_ocr=force_ocr,
                     analyst_id=analyst_id,
                 )
-            preview_slot.empty()
             st.session_state["last_analysis"] = output
             history_list = st.session_state.setdefault("session_results", [])
             history_list.insert(
@@ -216,11 +218,9 @@ def render(
             )
             st.toast(f"{output.verdict} ({output.risk.score}/100)", icon="🛡️")
         except (DocumentLoadError, ValueError) as exc:
-            preview_slot.empty()
             st.error(f"Could not process document: {exc}")
             return
         except Exception as exc:
-            preview_slot.empty()
             st.error(f"Unexpected verification error: {exc}")
             return
 

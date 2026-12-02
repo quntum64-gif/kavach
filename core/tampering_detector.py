@@ -351,20 +351,26 @@ def _analyze_local_noise(page: LoadedPage, is_pdf: bool, start_idx: int) -> List
         return []
 
     gray = cv2.cvtColor(page.image_rgb, cv2.COLOR_RGB2GRAY)
-    lap = np.abs(cv2.Laplacian(gray, cv2.CV_64F))
+    lap = np.abs(cv2.Laplacian(gray, cv2.CV_32F))
 
     h, w = gray.shape
     grid = 64
-    block_stats: List[Tuple[float, Tuple[int, int, int, int]]] = []
+    bh, bw = h // grid, w // grid
+    if bh < 2 or bw < 2:
+        return []
 
-    for y in range(0, h - grid, grid):
-        for x in range(0, w - grid, grid):
-            patch_g = gray[y : y + grid, x : x + grid]
-            # Ignore pure white/blank margins
-            if np.std(patch_g) < 4.0:
-                continue
-            noise_val = float(np.median(lap[y : y + grid, x : x + grid]))
-            block_stats.append((noise_val, (x, y, x + grid, y + grid)))
+    g_blocks = gray[: bh * grid, : bw * grid].reshape(bh, grid, bw, grid).transpose(0, 2, 1, 3).reshape(bh * bw, grid * grid)
+    l_blocks = lap[: bh * grid, : bw * grid].reshape(bh, grid, bw, grid).transpose(0, 2, 1, 3).reshape(bh * bw, grid * grid)
+    g_std = np.std(g_blocks, axis=1)
+    l_med = np.median(l_blocks, axis=1)
+
+    block_stats: List[Tuple[float, Tuple[int, int, int, int]]] = []
+    for idx_b in range(bh * bw):
+        if g_std[idx_b] < 4.0:
+            continue
+        by, bx = divmod(idx_b, bw)
+        x0, y0 = bx * grid, by * grid
+        block_stats.append((float(l_med[idx_b]), (x0, y0, x0 + grid, y0 + grid)))
 
     if len(block_stats) < 8:
         return []
@@ -406,13 +412,13 @@ def _analyze_copy_move_orb(page: LoadedPage, start_idx: int) -> List[TamperingIn
     gray = cv2.cvtColor(page.image_rgb, cv2.COLOR_RGB2GRAY)
     h, w = gray.shape
     scale = 1.0
-    if max(h, w) > 1000:
-        scale = 1000.0 / float(max(h, w))
+    if max(h, w) > 768:
+        scale = 768.0 / float(max(h, w))
         gray_in = cv2.resize(gray, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
     else:
         gray_in = gray
 
-    orb = cv2.ORB_create(nfeatures=650)
+    orb = cv2.ORB_create(nfeatures=450)
     kps, des = orb.detectAndCompute(gray_in, None)
     if des is None or len(kps) < 20:
         return []

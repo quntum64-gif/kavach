@@ -20,10 +20,13 @@ def _st_cache_resource(func):
 
 @_st_cache_resource
 def get_cached_easyocr_reader():
-    """Load and cache EasyOCR reader once per Streamlit server process."""
+    """Load and cache quantized EasyOCR reader once per Streamlit server process."""
     import easyocr
 
-    return easyocr.Reader(["en"], gpu=False, verbose=False)
+    try:
+        return easyocr.Reader(["en"], gpu=False, verbose=False, quantize=True)
+    except TypeError:
+        return easyocr.Reader(["en"], gpu=False, verbose=False)
 
 
 def run_ocr_extraction(
