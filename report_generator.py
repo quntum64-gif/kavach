@@ -139,14 +139,22 @@ def generate_pdf_report(
         first_page_num = sorted(annotated_pages_rgb.keys())[0]
         img_arr = annotated_pages_rgb[first_page_num]
         pil_img = Image.fromarray(img_arr)
-        with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
-            tmp_path = Path(tmp.name)
-            pil_img.save(tmp_path, format="JPEG", quality=85)
+        if max(pil_img.size) > 1000:
+            pil_img.thumbnail((1000, 1000), Image.Resampling.BILINEAR)
+        buf = io.BytesIO()
+        pil_img.save(buf, format="JPEG", quality=80)
+        buf.seek(0)
         try:
-            pdf.image(str(tmp_path), x=15, w=180)
-        finally:
-            if tmp_path.exists():
-                tmp_path.unlink(missing_ok=True)
+            pdf.image(buf, x=15, w=180)
+        except Exception:
+            with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
+                tmp_path = Path(tmp.name)
+                tmp.write(buf.getvalue())
+            try:
+                pdf.image(str(tmp_path), x=15, w=180)
+            finally:
+                if tmp_path.exists():
+                    tmp_path.unlink(missing_ok=True)
 
     # Disclaimer Footer Section
     pdf.ln(5)

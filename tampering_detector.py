@@ -54,13 +54,12 @@ EDITING_SOFTWARE_KEYWORDS = (
 )
 
 
-def detect_tampering(doc: LoadedDocument, ocr_tokens: List[OCRToken]) -> TamperingReport:
-    """Run defensive visual, typography, and PDF structural forensics."""
+def detect_visual_tampering(doc: LoadedDocument) -> TamperingReport:
+    """Run metadata, ELA, local noise, copy-move ORB, and PDF font checks without OCR tokens."""
     indicators: List[TamperingIndicator] = []
     ela_previews: Dict[int, np.ndarray] = {}
     counter = 1
 
-    # 1. PDF Metadata & Structural Anomalies or Image EXIF Software Forensics
     if doc.is_pdf:
         meta_inds = _analyze_pdf_structure(doc, start_idx=counter)
         indicators.extend(meta_inds)
@@ -70,7 +69,6 @@ def detect_tampering(doc: LoadedDocument, ocr_tokens: List[OCRToken]) -> Tamperi
         indicators.extend(exif_inds)
         counter += len(exif_inds)
 
-    # 2. Per-page Visual & Typography Forensics (parallel visual kernels)
     for page in doc.pages:
         with ThreadPoolExecutor(max_workers=3) as pool:
             fut_ela = pool.submit(_analyze_ela, page, doc.is_pdf, counter)
@@ -91,11 +89,6 @@ def detect_tampering(doc: LoadedDocument, ocr_tokens: List[OCRToken]) -> Tamperi
             font_inds = _analyze_pdf_font_anomalies(page, start_idx=counter)
             indicators.extend(font_inds)
             counter += len(font_inds)
-        else:
-            page_tokens = [t for t in ocr_tokens if t.page == page.page_number]
-            align_inds = _analyze_ocr_alignment(page, page_tokens, start_idx=counter)
-            indicators.extend(align_inds)
-            counter += len(align_inds)
 
     meta_summary = dict(doc.pdf_metadata) if doc.is_pdf else {
         "format": doc.validation.mime_type,
@@ -103,12 +96,35 @@ def detect_tampering(doc: LoadedDocument, ocr_tokens: List[OCRToken]) -> Tamperi
         "height": doc.pages[0].height,
         "size_bytes": doc.validation.size_bytes,
     }
-
     return TamperingReport(
         indicators=indicators,
         ela_previews_rgb=ela_previews,
         metadata_summary=meta_summary,
     )
+
+
+def append_ocr_alignment_indicators(
+    doc: LoadedDocument,
+    report: TamperingReport,
+    ocr_tokens: List[OCRToken],
+) -> TamperingReport:
+    """Append OCR bounding-box alignment anomalies onto an existing visual TamperingReport."""
+    counter = len(report.indicators) + 1
+    for page in doc.pages:
+        if not (doc.is_pdf and page.text_spans):
+            page_tokens = [t for t in ocr_tokens if t.page == page.page_number]
+            align_inds = _analyze_ocr_alignment(page, page_tokens, start_idx=counter)
+            for ind in align_inds:
+                ind.id = f"IND-{counter:02d}"
+                report.indicators.append(ind)
+                counter += 1
+    return report
+
+
+def detect_tampering(doc: LoadedDocument, ocr_tokens: List[OCRToken]) -> TamperingReport:
+    """Run defensive visual, typography, and PDF structural forensics."""
+    report = detect_visual_tampering(doc)
+    return append_ocr_alignment_indicators(doc, report, ocr_tokens)
 
 
 def _analyze_image_exif(doc: LoadedDocument, start_idx: int) -> List[TamperingIndicator]:
@@ -335,20 +351,26 @@ def _analyze_local_noise(page: LoadedPage, is_pdf: bool, start_idx: int) -> List
         return []
 
     gray = cv2.cvtColor(page.image_rgb, cv2.COLOR_RGB2GRAY)
-    lap = np.abs(cv2.Laplacian(gray, cv2.CV_64F))
+    lap = np.abs(cv2.Laplacian(gray, cv2.CV_32F))
 
     h, w = gray.shape
     grid = 64
-    block_stats: List[Tuple[float, Tuple[int, int, int, int]]] = []
+    bh, bw = h // grid, w // grid
+    if bh < 2 or bw < 2:
+        return []
 
-    for y in range(0, h - grid, grid):
-        for x in range(0, w - grid, grid):
-            patch_g = gray[y : y + grid, x : x + grid]
-            # Ignore pure white/blank margins
-            if np.std(patch_g) < 4.0:
-                continue
-            noise_val = float(np.median(lap[y : y + grid, x : x + grid]))
-            block_stats.append((noise_val, (x, y, x + grid, y + grid)))
+    g_blocks = gray[: bh * grid, : bw * grid].reshape(bh, grid, bw, grid).transpose(0, 2, 1, 3).reshape(bh * bw, grid * grid)
+    l_blocks = lap[: bh * grid, : bw * grid].reshape(bh, grid, bw, grid).transpose(0, 2, 1, 3).reshape(bh * bw, grid * grid)
+    g_std = np.std(g_blocks, axis=1)
+    l_med = np.median(l_blocks, axis=1)
+
+    block_stats: List[Tuple[float, Tuple[int, int, int, int]]] = []
+    for idx_b in range(bh * bw):
+        if g_std[idx_b] < 4.0:
+            continue
+        by, bx = divmod(idx_b, bw)
+        x0, y0 = bx * grid, by * grid
+        block_stats.append((float(l_med[idx_b]), (x0, y0, x0 + grid, y0 + grid)))
 
     if len(block_stats) < 8:
         return []
@@ -390,13 +412,13 @@ def _analyze_copy_move_orb(page: LoadedPage, start_idx: int) -> List[TamperingIn
     gray = cv2.cvtColor(page.image_rgb, cv2.COLOR_RGB2GRAY)
     h, w = gray.shape
     scale = 1.0
-    if max(h, w) > 1000:
-        scale = 1000.0 / float(max(h, w))
+    if max(h, w) > 768:
+        scale = 768.0 / float(max(h, w))
         gray_in = cv2.resize(gray, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
     else:
         gray_in = gray
 
-    orb = cv2.ORB_create(nfeatures=650)
+    orb = cv2.ORB_create(nfeatures=450)
     kps, des = orb.detectAndCompute(gray_in, None)
     if des is None or len(kps) < 20:
         return []
