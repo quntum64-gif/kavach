@@ -1,1457 +1,966 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DocuShield AI — Sign In</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin />
-  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DocuShield AI — Sign In</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" crossorigin />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" /></noscript>
+<script>
+(function(){
+  try{
+    var s=localStorage.getItem("docushield_theme");
+    var t=(s==="light"||s==="dark")?s:(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");
+    document.documentElement.setAttribute("data-theme",t);
+  }catch(_){document.documentElement.setAttribute("data-theme","light");}
+})();
+</script>
+<style>
+:root{
+  --bg-0:#EAF3FF;--bg-1:#F5F9FF;--surface:rgba(255,255,255,0.78);--surface-solid:#FFFFFF;
+  --surface-2:#F1F6FD;--border:#D5E2F3;--text:#0B1B33;--muted:#51637F;
+  --primary:#0284C7;--primary-hover:#0369A1;--primary-text:#0369A1;--on-primary:#FFFFFF;--accent:#0D9488;--accent-text:#0F766E;
+  --btn-grad:linear-gradient(135deg,#0369A1,#0F766E);
+  --success:#059669;--warning:#B45309;--danger:#DC2626;
+  --pill-success-bg:#D1FAE5;--pill-success-fg:#065F46;
+  --pill-warning-bg:#FEF3C7;--pill-warning-fg:#92400E;
+  --pill-danger-bg:#FEE2E2;--pill-danger-fg:#991B1B;
+  --pill-info-bg:#E0F2FE;--pill-info-fg:#075985;
+  --orb-1:rgba(125,211,252,0.35);--orb-2:rgba(94,234,212,0.35);--orb-3:rgba(196,181,253,0.35);
+  --shadow-card:0 10px 30px rgba(2,60,120,0.10);
+  --layer-bg:rgba(255,255,255,0.76);--layer-border:rgba(2,132,199,0.26);
+  --layer-shadow:0 18px 36px rgba(2,60,120,0.11);--grid-line:rgba(2,132,199,0.08);
+  --input-bg:#FFFFFF;--skel:rgba(2,132,199,0.12);--scrim:linear-gradient(180deg,transparent 0%,rgba(234,243,255,0.92) 72%);
+  --font-sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI","Inter",Roboto,sans-serif;
+}
+[data-theme="dark"]{
+  --bg-0:#050A14;--bg-1:#0B1B2E;--surface:rgba(13,25,43,0.62);--surface-solid:#0D192B;
+  --surface-2:#122138;--border:rgba(148,197,255,0.14);--text:#EAF2FF;--muted:#8FA3BF;
+  --primary:#0EA5E9;--primary-hover:#38BDF8;--primary-text:#38BDF8;--on-primary:#05101F;--accent:#22D3EE;--accent-text:#22D3EE;
+  --btn-grad:linear-gradient(135deg,#0EA5E9,#22D3EE);
+  --success:#34D399;--warning:#F5B94C;--danger:#FB7185;
+  --pill-success-bg:rgba(52,211,153,0.16);--pill-success-fg:#6EE7B7;
+  --pill-warning-bg:rgba(245,185,76,0.16);--pill-warning-fg:#FCD34D;
+  --pill-danger-bg:rgba(251,113,133,0.18);--pill-danger-fg:#FDA4AF;
+  --pill-info-bg:rgba(34,211,238,0.16);--pill-info-fg:#67E8F9;
+  --orb-1:rgba(14,165,233,0.26);--orb-2:rgba(34,211,238,0.20);--orb-3:rgba(99,102,241,0.22);
+  --shadow-card:0 20px 54px rgba(0,8,24,0.58);
+  --layer-bg:rgba(13,25,43,0.70);--layer-border:rgba(148,197,255,0.22);
+  --layer-shadow:0 22px 44px rgba(0,0,0,0.45);--grid-line:rgba(148,197,255,0.07);
+  --input-bg:#091322;--skel:rgba(148,197,255,0.12);--scrim:linear-gradient(180deg,transparent 0%,rgba(5,10,20,0.92) 72%);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+html,body{
+  width:100%;min-height:100vh;overflow-x:hidden;font-family:var(--font-sans);
+  color:var(--text);background:radial-gradient(120% 100% at 18% 12%,var(--bg-1) 0%,var(--bg-0) 68%);
+  transition:background .35s ease,color .25s ease;-webkit-font-smoothing:antialiased;
+}
+.shell{
+  position:relative;display:flex;min-height:100vh;width:100%;overflow:hidden;
+}
+.bg-orbs,.floor-grid,#particleCanvas{
+  position:fixed;inset:0;pointer-events:none;
+}
+.bg-orbs{z-index:0;overflow:hidden;}
+.orb{
+  position:absolute;border-radius:50%;filter:blur(72px);will-change:transform;
+  animation:orbDrift 16s ease-in-out infinite alternate;
+}
+.orb-1{width:460px;height:460px;left:-8%;top:-10%;background:var(--orb-1);}
+.orb-2{width:420px;height:420px;left:34%;bottom:-14%;background:var(--orb-2);animation-delay:-5s;}
+.orb-3{width:380px;height:380px;right:-6%;top:12%;background:var(--orb-3);animation-delay:-10s;}
+@keyframes orbDrift{
+  0%{transform:translate3d(0,0,0) scale(1);}
+  100%{transform:translate3d(28px,-22px,0) scale(1.08);}
+}
+.floor-grid{
+  z-index:0;opacity:.9;
+  background-image:linear-gradient(to right,var(--grid-line) 1px,transparent 1px),
+                   linear-gradient(to bottom,var(--grid-line) 1px,transparent 1px);
+  background-size:46px 46px;
+  mask-image:radial-gradient(ellipse 70% 65% at 32% 55%,#000 15%,transparent 78%);
+  -webkit-mask-image:radial-gradient(ellipse 70% 65% at 32% 55%,#000 15%,transparent 78%);
+}
+#particleCanvas{z-index:1;width:100%;height:100%;}
 
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-    }
-  }
-  </script>
+/* Left 58% — The Layered Scan */
+.scene-pane{
+  position:relative;z-index:2;flex:0 0 58%;width:58%;min-height:100vh;
+  display:flex;align-items:center;justify-content:center;perspective:1200px;
+  padding:24px 28px 136px;
+}
+.stack-rig{position:relative;width:360px;height:380px;display:flex;align-items:center;justify-content:center;transform-style:preserve-3d;}
+.stack-float{width:100%;height:100%;transform-style:preserve-3d;animation:floatY 6s ease-in-out infinite;}
+@keyframes floatY{0%,100%{transform:translateY(-8px);}50%{transform:translateY(8px);}}
+.stack-tilt{width:100%;height:100%;transform-style:preserve-3d;will-change:transform;}
+.stack-iso{
+  position:relative;width:320px;height:210px;margin:85px auto 0;transform-style:preserve-3d;
+  transform:rotateX(58deg) rotateZ(-32deg) translateZ(-90px);
+}
+.doc-layer{
+  position:absolute;inset:0;padding:15px 18px;border-radius:16px;
+  background:var(--layer-bg);border:1px solid var(--layer-border);
+  box-shadow:var(--layer-shadow);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  transform:translateZ(var(--lz,0px));transform-style:preserve-3d;
+  transition:border-color .35s ease,box-shadow .35s ease,background-color .35s ease;
+  display:flex;flex-direction:column;justify-content:space-between;
+}
+.doc-layer.is-active{
+  border-color:var(--primary);
+  box-shadow:var(--layer-shadow),0 0 28px color-mix(in srgb,var(--primary) 34%,transparent);
+}
+.doc-layer.is-done{
+  border-color:var(--success);
+  box-shadow:var(--layer-shadow),0 0 22px color-mix(in srgb,var(--success) 24%,transparent);
+}
+.doc-layer.is-error-flash{
+  border-color:var(--danger)!important;
+  box-shadow:var(--layer-shadow),0 0 32px color-mix(in srgb,var(--danger) 48%,transparent)!important;
+}
+.layer-head{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.layer-id{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;letter-spacing:.01em;color:var(--text);}
+.layer-ico{
+  width:24px;height:24px;border-radius:7px;display:grid;place-items:center;
+  background:var(--pill-info-bg);color:var(--pill-info-fg);flex-shrink:0;
+}
+.layer-chip{
+  font-size:10.5px;font-weight:600;padding:3px 9px;border-radius:999px;
+  background:var(--pill-info-bg);color:var(--pill-info-fg);display:inline-flex;align-items:center;gap:4px;
+  transition:background .25s ease,color .25s ease;
+}
+.doc-layer.is-done .layer-chip{background:var(--pill-success-bg);color:var(--pill-success-fg);}
+.layer-lines{display:flex;flex-direction:column;gap:8px;margin-top:8px;}
+.skel-row{display:flex;align-items:center;justify-content:space-between;gap:10px;height:14px;position:relative;}
+.skel-bar{
+  height:7px;border-radius:999px;background:var(--skel);transition:opacity .25s ease;
+}
+.real-val{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;
+  font-size:11px;font-weight:600;color:var(--text);opacity:0;transform:translateY(3px);
+  transition:opacity .28s ease,transform .28s ease;
+}
+.real-val span.k{color:var(--muted);font-weight:500;}
+.doc-layer.is-done .skel-bar,.doc-layer.is-active .skel-bar{opacity:0;}
+.doc-layer.is-done .real-val,.doc-layer.is-active .real-val{opacity:1;transform:translateY(0);}
+.verdict-badge{
+  margin-top:4px;align-self:flex-start;padding:4px 11px;border-radius:999px;
+  font-size:11.5px;font-weight:600;background:var(--pill-success-bg);color:var(--pill-success-fg);
+  opacity:0;transform:scale(.92);transition:opacity .28s ease,transform .28s ease;
+}
+.doc-layer.show-verdict .verdict-badge{opacity:1;transform:scale(1);}
 
-  <style>
-    :root {
-      --bg-0: #050A14;
-      --bg-1: #0B1B2E;
-      --surface: rgba(13, 25, 43, 0.72);
-      --border: rgba(148, 197, 255, 0.16);
-      --text: #EAF2FF;
-      --muted: #8FA3BF;
-      --primary: #0EA5E9;
-      --primary-2: #22D3EE;
-      --accent: #34D399;
-      --warning: #F5B94C;
-      --danger: #FB7185;
-      --brand-gold: #F5C451;
-    }
+/* 3D Scan Beam Plane */
+.scan-beam{
+  position:absolute;left:-26px;right:-26px;top:-22px;bottom:-22px;border-radius:20px;pointer-events:none;
+  border:2px solid var(--accent);
+  background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 26%,transparent),transparent 58%,color-mix(in srgb,var(--primary) 24%,transparent));
+  box-shadow:0 0 26px color-mix(in srgb,var(--accent) 45%,transparent),inset 0 0 18px color-mix(in srgb,var(--accent) 22%,transparent);
+  transform:translateZ(0px);opacity:.92;will-change:transform,opacity;
+}
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+/* Bottom-left Headline Scrim */
+.scene-scrim{
+  position:absolute;left:0;right:0;bottom:0;padding:34px 44px 28px;
+  background:var(--scrim);pointer-events:none;z-index:4;
+}
+.scene-eyebrow{
+  display:inline-flex;align-items:center;gap:7px;font-size:11.5px;font-weight:600;letter-spacing:.06em;
+  text-transform:uppercase;color:var(--accent-text);margin-bottom:8px;
+}
+.pulse-dot{width:7px;height:7px;border-radius:50%;background:var(--success);box-shadow:0 0 0 4px color-mix(in srgb,var(--success) 24%,transparent);}
+.scene-title{font-size:clamp(24px,2.45vw,34px);font-weight:600;line-height:1.15;letter-spacing:-0.025em;color:var(--text);max-width:520px;}
+.scene-sub{margin-top:8px;font-size:14px;line-height:1.45;color:var(--muted);max-width:480px;}
 
-    html, body {
-      width: 100%;
-      min-height: 100vh;
-      overflow-x: hidden;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      color: var(--text);
-      background:
-        radial-gradient(circle at 28% 50%, rgba(34, 211, 238, 0.22) 0%, rgba(14, 165, 233, 0.08) 28%, rgba(5, 10, 20, 0) 60%),
-        radial-gradient(ellipse at center, transparent 48%, rgba(3, 7, 15, 0.72) 100%),
-        linear-gradient(135deg, var(--bg-0) 0%, var(--bg-1) 100%);
-      -webkit-font-smoothing: antialiased;
-    }
+/* Right 42% Auth Card */
+.auth-pane{
+  position:relative;z-index:3;flex:0 0 42%;width:42%;min-height:100vh;
+  display:flex;align-items:center;justify-content:center;padding:28px 36px 28px 16px;perspective:1200px;
+}
+.card-shell{
+  position:relative;width:100%;min-width:440px;max-width:468px;border-radius:22px;padding:1.5px;
+  background:var(--border);box-shadow:var(--shadow-card);transform-style:preserve-3d;
+  transition:transform .45s cubic-bezier(.2,.8,.2,1),opacity .45s ease;will-change:transform;
+}
+.card-shell::before{
+  content:"";position:absolute;inset:-1px;border-radius:23px;padding:1.5px;z-index:0;pointer-events:none;
+  background:conic-gradient(from var(--angle,0deg),transparent 0deg,var(--primary) 65deg,var(--accent) 130deg,transparent 210deg);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude;
+  animation:borderSpin 8s linear infinite;opacity:.75;
+}
+@property --angle{syntax:"<angle>";initial-value:0deg;inherits:false;}
+@keyframes borderSpin{to{--angle:360deg;}}
+.card-shell.is-shaking{animation:cardShake .46s cubic-bezier(.36,.07,.19,.97) both;}
+@keyframes cardShake{
+  0%,100%{transform:translateX(0);}
+  20%{transform:translateX(-9px);}40%{transform:translateX(8px);}
+  60%{transform:translateX(-6px);}80%{transform:translateX(5px);}
+}
+.card-shell.is-leaving{transform:translateY(-28px) scale(.96)!important;opacity:0!important;pointer-events:none;}
 
-    @property --border-angle {
-      syntax: "<angle>";
-      initial-value: 0deg;
-      inherits: false;
-    }
+.card-glass{
+  position:relative;z-index:1;border-radius:21px;padding:36px;overflow:hidden;
+  background:var(--surface);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+}
+.card-specular{
+  position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .25s ease;
+  background:radial-gradient(380px circle at var(--mx,50%) var(--my,20%),rgba(255,255,255,0.18),transparent 60%);
+}
+.card-shell:hover .card-specular{opacity:1;}
 
-    /* Full-Viewport 3D WebGL Background Canvas */
-    #gl-canvas {
-      position: fixed;
-      inset: 0;
-      width: 100vw;
-      height: 100vh;
-      z-index: 1;
-      pointer-events: none;
-    }
+/* Card Top Header */
+.card-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px;}
+.brand{display:flex;align-items:center;gap:11px;}
+.brand-mark{
+  width:40px;height:40px;border-radius:12px;display:grid;place-items:center;
+  background:linear-gradient(135deg,var(--primary),var(--accent));color:#FFFFFF;
+  box-shadow:0 8px 20px color-mix(in srgb,var(--primary) 30%,transparent);flex-shrink:0;
+}
+.brand-name{font-size:17px;font-weight:600;letter-spacing:-0.015em;color:var(--text);}
+.brand-tag{font-size:12px;color:var(--muted);}
+.theme-btn{
+  width:38px;height:38px;border-radius:11px;border:1px solid var(--border);
+  background:var(--surface-2);color:var(--text);display:grid;place-items:center;
+  cursor:pointer;transition:transform .16s ease,border-color .2s ease,background .2s ease;
+}
+.theme-btn:hover{border-color:var(--primary);transform:translateY(-1px);}
+.theme-btn:active{transform:scale(.95);}
+.ico-sun{display:none;}
+[data-theme="dark"] .ico-moon{display:none;}
+[data-theme="dark"] .ico-sun{display:block;}
 
-    /* Left-side CSS Animated Vault Shield Fallback (before WebGL & mobile) */
-    #css-fallback {
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 56vw;
-      height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 1;
-      pointer-events: none;
-      transition: opacity 400ms ease;
-    }
-    .fallback-vault {
-      position: relative;
-      width: 240px;
-      height: 240px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .fallback-ring-1, .fallback-ring-2 {
-      position: absolute;
-      inset: 0;
-      border-radius: 50%;
-      border: 1.5px dashed rgba(34, 211, 238, 0.35);
-      animation: dsAtomSpin 16s linear infinite;
-    }
-    .fallback-ring-2 {
-      inset: 24px;
-      border-style: solid;
-      border-color: rgba(52, 211, 153, 0.32) transparent rgba(14, 165, 233, 0.45) transparent;
-      animation: dsAtomSpin 10s linear infinite reverse;
-    }
-    .fallback-core {
-      position: relative;
-      width: 128px;
-      height: 146px;
-      border-radius: 24px;
-      background: rgba(13, 25, 43, 0.76);
-      border: 1px solid rgba(34, 211, 238, 0.45);
-      box-shadow: 0 20px 50px rgba(14, 165, 233, 0.25);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
-      animation: dsFloat 4s ease-in-out infinite;
-    }
-    .fallback-beam {
-      position: absolute;
-      left: 0;
-      right: 0;
-      height: 2px;
-      background: linear-gradient(90deg, transparent, var(--primary-2), transparent);
-      animation: dsScanY 2.2s ease-in-out infinite;
-    }
+/* Mode Tabs */
+.mode-switch{
+  position:relative;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;
+  border-radius:12px;background:var(--surface-2);border:1px solid var(--border);margin-bottom:20px;
+}
+.mode-pill{
+  position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 6px);border-radius:9px;
+  background:var(--surface-solid);box-shadow:0 2px 8px rgba(11,27,51,0.08);
+  transition:transform .28s cubic-bezier(.2,.8,.2,1);
+}
+.mode-switch.is-signup .mode-pill{transform:translateX(calc(100% + 4px));}
+.mode-btn{
+  position:relative;z-index:1;border:none;background:transparent;padding:9px 10px;
+  font-size:13.5px;font-weight:600;color:var(--muted);cursor:pointer;transition:color .2s ease;
+}
+.mode-btn.is-active{color:var(--text);}
 
-    /* Split-Screen Layout: Unobstructed 3D Animation LEFT (55%) | Clean Glass Login Card RIGHT (45%) */
-    .split-layout {
-      position: relative;
-      z-index: 10;
-      min-height: 100vh;
-      width: 100%;
-      max-width: 1400px;
-      margin: 0 auto;
-      display: grid;
-      grid-template-columns: 1.22fr 1fr;
-      align-items: center;
-      padding: 24px 40px;
-      gap: 32px;
-    }
+/* 3D Flip Form Stage */
+.flip-stage{
+  position:relative;transform-style:preserve-3d;
+  transition:transform .46s cubic-bezier(.22,.78,.2,1);
+}
+.flip-stage.is-flipping{transform:rotateY(10deg) scale(.985);opacity:.82;}
+.form-title{font-size:21px;font-weight:600;letter-spacing:-0.02em;color:var(--text);}
+.form-sub{font-size:13.5px;color:var(--muted);margin-top:4px;margin-bottom:18px;}
 
-    .scene-stage {
-      height: calc(100vh - 48px);
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      pointer-events: none;
-      padding: 8px 0;
-    }
-    .scene-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      width: fit-content;
-      padding: 6px 14px;
-      border-radius: 999px;
-      background: rgba(13, 25, 43, 0.72);
-      border: 1px solid var(--border);
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--text);
-      backdrop-filter: blur(10px);
-    }
-    .scene-pill-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--accent);
-    }
-    .scene-bottom {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .scene-headline {
-      font-size: 26px;
-      font-weight: 600;
-      letter-spacing: -0.02em;
-      color: var(--text);
-      line-height: 1.25;
-      max-width: 440px;
-    }
-    .scene-headline span {
-      background: linear-gradient(90deg, var(--primary-2), var(--accent));
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-    }
-    .scene-caption {
-      font-size: 13px;
-      color: var(--muted);
-      max-width: 420px;
-      line-height: 1.5;
-    }
-    .scene-qc {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      margin-top: 6px;
-      font-size: 12px;
-      color: var(--muted);
-    }
+/* Alerts */
+.banner{
+  display:none;align-items:flex-start;gap:10px;padding:11px 13px;border-radius:11px;
+  font-size:12.5px;line-height:1.45;margin-bottom:14px;border:1px solid transparent;
+}
+.banner.show{display:flex;}
+.banner.info{background:var(--pill-info-bg);color:var(--pill-info-fg);border-color:color-mix(in srgb,var(--primary) 26%,transparent);}
+.banner.error{background:var(--pill-danger-bg);color:var(--pill-danger-fg);border-color:color-mix(in srgb,var(--danger) 30%,transparent);}
+.banner.success{background:var(--pill-success-bg);color:var(--pill-success-fg);border-color:color-mix(in srgb,var(--success) 30%,transparent);}
+.banner.warn{background:var(--pill-warning-bg);color:var(--pill-warning-fg);border-color:color-mix(in srgb,var(--warning) 30%,transparent);}
 
-    /* Right Auth Card Centered in Column */
-    .card-stage {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      width: 100%;
-    }
+/* Fixed Floating Label Fields */
+.field-wrap{margin-bottom:14px;opacity:1;transform:translateY(0);transition:opacity .28s ease,transform .28s ease;}
+.field-box{position:relative;width:100%;}
+.field-icon{
+  position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--muted);
+  pointer-events:none;transition:color .2s ease;display:grid;place-items:center;
+}
+.field-input{
+  width:100%;height:54px;padding:22px 42px 7px 42px;border-radius:12px;
+  border:1px solid var(--border);background:var(--input-bg);color:var(--text);
+  font-family:var(--font-sans);font-size:14px;font-weight:500;outline:none;
+  transition:border-color .18s ease,box-shadow .18s ease,background-color .2s ease;
+}
+.field-input:hover{border-color:color-mix(in srgb,var(--primary) 55%,var(--border));}
+.field-input:focus{
+  border-color:var(--primary);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 18%,transparent);
+}
+.field-input:focus ~ .field-icon{color:var(--primary);}
+.field-label{
+  position:absolute;left:42px;top:50%;transform:translateY(-50%);
+  font-size:13.5px;font-weight:500;color:var(--muted);pointer-events:none;transform-origin:left center;
+  transition:transform .16s ease,top .16s ease,font-size .16s ease,color .16s ease,letter-spacing .16s ease;
+}
+.field-input:focus ~ .field-label,
+.field-input:not(:placeholder-shown) ~ .field-label,
+.field-input:-webkit-autofill ~ .field-label{
+  top:9px;transform:translateY(0);font-size:10.5px;font-weight:600;
+  letter-spacing:.04em;text-transform:uppercase;color:var(--primary-text);
+}
+.field-input:-webkit-autofill,
+.field-input:-webkit-autofill:hover,
+.field-input:-webkit-autofill:focus{
+  -webkit-box-shadow:0 0 0 60px var(--input-bg) inset!important;
+  -webkit-text-fill-color:var(--text)!important;
+  caret-color:var(--text);border-color:var(--border);transition:background-color 9999s ease-out 0s;
+}
+.eye-btn{
+  position:absolute;right:10px;top:50%;transform:translateY(-50%);width:32px;height:32px;
+  border:none;background:transparent;color:var(--muted);border-radius:8px;cursor:pointer;
+  display:grid;place-items:center;transition:color .15s ease,background .15s ease;
+}
+.eye-btn:hover{color:var(--text);background:var(--surface-2);}
+.field-err{font-size:11.5px;color:var(--danger);margin-top:5px;min-height:0;display:none;}
+.field-err.show{display:block;}
+.pw-meter{display:none;align-items:center;gap:8px;margin-top:6px;font-size:11.5px;color:var(--muted);}
+.pw-meter.show{display:flex;}
+.pw-track{flex:1;height:4px;border-radius:99px;background:var(--border);overflow:hidden;}
+.pw-fill{height:100%;width:0;border-radius:99px;background:var(--primary);transition:width .25s ease,background .25s ease;}
 
-    .auth-card-shell {
-      position: relative;
-      width: 100%;
-      max-width: 420px;
-      border-radius: 20px;
-      padding: 1px;
-      background: conic-gradient(
-        from var(--border-angle),
-        rgba(14, 165, 233, 0.65) 0deg,
-        rgba(34, 211, 238, 0.28) 90deg,
-        rgba(52, 211, 153, 0.50) 180deg,
-        rgba(148, 197, 255, 0.14) 270deg,
-        rgba(14, 165, 233, 0.65) 360deg
-      );
-      animation: dsBorderSpin 9s linear infinite, dsCardEntry 620ms cubic-bezier(.2, .8, .2, 1) forwards;
-      box-shadow:
-        0 28px 70px -12px rgba(0, 0, 0, 0.72),
-        0 4px 20px rgba(14, 165, 233, 0.16);
-    }
-    .auth-card-shell.flipping { animation: dsCardFlipY 360ms cubic-bezier(.4, 0, .2, 1); }
-    .auth-card-shell.shake { animation: dsCardShake 400ms cubic-bezier(.36, .07, .19, .97); }
+.row-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 18px;font-size:12.5px;}
+.check-wrap{display:inline-flex;align-items:center;gap:8px;color:var(--muted);cursor:pointer;user-select:none;}
+.check-wrap input{accent-color:var(--primary);width:15px;height:15px;cursor:pointer;}
+.link-btn{border:none;background:transparent;color:var(--primary-text);font-size:12.5px;font-weight:600;cursor:pointer;padding:2px 0;}
+.link-btn:hover{text-decoration:underline;color:var(--primary-hover);}
 
-    .auth-card {
-      position: relative;
-      width: 100%;
-      border-radius: 19px;
-      background: var(--surface);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      padding: 26px 26px 20px 26px;
-    }
+/* Primary & Secondary Buttons */
+.btn-primary{
+  width:100%;height:46px;border:none;border-radius:12px;cursor:pointer;
+  background:var(--btn-grad);color:var(--on-primary);
+  font-family:var(--font-sans);font-size:14.5px;font-weight:600;letter-spacing:.01em;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  box-shadow:0 10px 24px color-mix(in srgb,var(--primary) 28%,transparent);
+  transition:transform .16s ease,filter .18s ease,box-shadow .18s ease;
+}
+.btn-primary:hover:not(:disabled){filter:brightness(1.06);transform:translateY(-1px);}
+.btn-primary:active:not(:disabled){transform:scale(.99);}
+.btn-primary:disabled{opacity:.68;cursor:not-allowed;}
+.spin{
+  width:16px;height:16px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;
+  animation:spin .7s linear infinite;display:none;
+}
+.btn-primary.is-loading .spin{display:inline-block;}
+@keyframes spin{to{transform:rotate(360deg);}}
 
-    .card-specular {
-      position: absolute;
-      inset: 0;
-      border-radius: 19px;
-      pointer-events: none;
-      background: radial-gradient(
-        340px circle at var(--mx, 50%) var(--my, 20%),
-        rgba(34, 211, 238, 0.10),
-        transparent 60%
-      );
-      z-index: 0;
-    }
-    .card-content { position: relative; z-index: 2; }
+.alt-actions{display:flex;flex-direction:column;gap:9px;margin-top:14px;}
+.btn-secondary{
+  width:100%;height:42px;border-radius:11px;border:1px solid var(--border);
+  background:var(--surface-2);color:var(--text);font-family:var(--font-sans);font-size:13.5px;font-weight:600;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;
+  transition:border-color .18s ease,background .18s ease,transform .15s ease;
+}
+.btn-secondary:hover{border-color:var(--primary);transform:translateY(-1px);}
+.reset-box{
+  display:none;margin-top:12px;padding:12px;border-radius:12px;border:1px solid var(--border);
+  background:var(--surface-2);
+}
+.reset-box.show{display:block;}
+.reset-actions{display:flex;gap:8px;margin-top:10px;}
+.reset-actions button{flex:1;height:36px;border-radius:9px;font-size:12.5px;font-weight:600;cursor:pointer;}
+.btn-reset-send{border:none;background:var(--primary-text);color:var(--on-primary);}
+.btn-reset-cancel{border:1px solid var(--border);background:transparent;color:var(--muted);}
 
-    .brand-row {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      margin-bottom: 16px;
-    }
-    .brand-badge {
-      width: 38px;
-      height: 38px;
-      border-radius: 10px;
-      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-2) 100%);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      box-shadow: 0 6px 18px rgba(14, 165, 233, 0.35);
-    }
-    .brand-name { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; color: var(--text); }
-    .brand-tag { font-size: 12px; color: var(--muted); }
+.card-footer{
+  margin-top:20px;padding-top:14px;border-top:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  font-size:11.5px;color:var(--muted);
+}
+.stagger{animation:staggerIn .45s cubic-bezier(.2,.8,.2,1) both;}
+.stagger:nth-child(1){animation-delay:.03s;}.stagger:nth-child(2){animation-delay:.07s;}
+.stagger:nth-child(3){animation-delay:.11s;}.stagger:nth-child(4){animation-delay:.15s;}
+@keyframes staggerIn{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:translateY(0);}}
 
-    /* Segmented Auth Switcher */
-    .seg-wrap {
-      position: relative;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      background: rgba(5, 10, 20, 0.65);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 4px;
-      margin-bottom: 16px;
-    }
-    .seg-indicator {
-      position: absolute;
-      top: 4px;
-      bottom: 4px;
-      left: 4px;
-      width: calc(50% - 4px);
-      border-radius: 9px;
-      background: rgba(14, 165, 233, 0.20);
-      border: 1px solid rgba(34, 211, 238, 0.38);
-      transition: transform 220ms cubic-bezier(.2, .8, .2, 1);
-      pointer-events: none;
-    }
-    .seg-wrap[data-mode="signup"] .seg-indicator { transform: translateX(100%); }
-    .seg-btn {
-      position: relative;
-      z-index: 2;
-      height: 36px;
-      border: none;
-      background: transparent;
-      color: var(--muted);
-      font-family: inherit;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: color 180ms ease;
-    }
-    .seg-btn.active { color: var(--text); }
+.hidden{display:none!important;}
 
-    .card-heading { font-size: 20px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
-    .card-sub { font-size: 13px; color: var(--muted); margin-bottom: 14px; }
-
-    /* 48px Dark Glass Floating-Label Inputs (NEVER white autofill!) */
-    .field-group { position: relative; margin-bottom: 12px; }
-    .field-icon {
-      position: absolute;
-      left: 14px;
-      top: 16px;
-      color: var(--muted);
-      pointer-events: none;
-      transition: color 180ms ease;
-    }
-    .field-input {
-      width: 100%;
-      height: 48px;
-      padding: 18px 42px 6px 40px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background-color: #081222 !important;
-      color: #EAF2FF !important;
-      caret-color: #22D3EE;
-      font-family: inherit;
-      font-size: 14px;
-      outline: none;
-      transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
-    }
-    .field-input:-webkit-autofill,
-    .field-input:-webkit-autofill:hover,
-    .field-input:-webkit-autofill:focus {
-      -webkit-box-shadow: 0 0 0 60px #081222 inset !important;
-      -webkit-text-fill-color: #EAF2FF !important;
-      border-color: rgba(34, 211, 238, 0.35) !important;
-      transition: background-color 5000s ease-in-out 0s;
-    }
-    .field-input:focus {
-      border-color: var(--primary-2);
-      box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.22);
-      background-color: #050D1A !important;
-    }
-    .field-input:focus ~ .field-icon { color: var(--primary-2); }
-
-    .field-label {
-      position: absolute;
-      left: 40px;
-      top: 15px;
-      font-size: 13px;
-      color: var(--muted);
-      pointer-events: none;
-      transition: font-size 160ms ease, color 160ms ease, top 160ms ease;
-    }
-    .field-input:focus + .field-label,
-    .field-input:not(:placeholder-shown) + .field-label {
-      top: 6px;
-      font-size: 10px;
-      font-weight: 600;
-      letter-spacing: 0.03em;
-      text-transform: uppercase;
-      color: var(--primary-2);
-    }
-
-    .eye-toggle {
-      position: absolute;
-      right: 10px;
-      top: 10px;
-      width: 28px;
-      height: 28px;
-      border: none;
-      border-radius: 8px;
-      background: transparent;
-      color: var(--muted);
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 3;
-    }
-    .eye-toggle:hover { color: var(--text); background: rgba(148, 197, 255, 0.10); }
-
-    .field-err { font-size: 11px; color: var(--danger); margin-top: 3px; min-height: 13px; }
-
-    .strength-bar-bg {
-      height: 4px;
-      border-radius: 99px;
-      background: rgba(148, 197, 255, 0.12);
-      overflow: hidden;
-      margin-top: 5px;
-    }
-    .strength-bar-fill { height: 100%; width: 0%; border-radius: 99px; transition: width 220ms ease, background 220ms ease; }
-    .strength-label { font-size: 11px; color: var(--muted); margin-top: 3px; }
-
-    .aux-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin: 2px 0 14px 0;
-      font-size: 12px;
-      color: var(--muted);
-    }
-    .rem-label { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; user-select: none; }
-    .rem-label input { accent-color: var(--primary); width: 14px; height: 14px; cursor: pointer; }
-    .link-btn {
-      border: none;
-      background: transparent;
-      color: var(--primary-2);
-      font-family: inherit;
-      font-size: 12px;
-      font-weight: 500;
-      cursor: pointer;
-      padding: 4px;
-    }
-    .link-btn:hover { text-decoration: underline; }
-
-    /* Primary 48px Gradient CTA */
-    .cta-btn {
-      position: relative;
-      overflow: hidden;
-      width: 100%;
-      height: 48px;
-      border: none;
-      border-radius: 12px;
-      background: linear-gradient(90deg, var(--primary) 0%, var(--primary-2) 100%);
-      color: #03111E;
-      font-family: inherit;
-      font-size: 14px;
-      font-weight: 700;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      box-shadow: 0 10px 24px -6px rgba(14, 165, 233, 0.45);
-      transition: transform 120ms ease, box-shadow 180ms ease, opacity 150ms ease;
-    }
-    .cta-btn::after {
-      content: "";
-      position: absolute;
-      top: 0;
-      left: -120%;
-      width: 70%;
-      height: 100%;
-      background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.35), transparent);
-      transition: left 480ms ease;
-      pointer-events: none;
-    }
-    .cta-btn:hover::after { left: 140%; }
-    .cta-btn:active { transform: scale(0.985); }
-    .cta-btn:disabled { opacity: 0.72; cursor: wait; }
-    .cta-btn.success {
-      background: linear-gradient(90deg, #10B981 0%, var(--accent) 100%);
-      color: #03150E;
-    }
-
-    .spinner {
-      width: 18px;
-      height: 18px;
-      border-radius: 50%;
-      border: 2.5px solid rgba(3, 17, 30, 0.28);
-      border-top-color: #03111E;
-      animation: dsSpin 650ms linear infinite;
-    }
-
-    .alert-box {
-      padding: 10px 12px;
-      border-radius: 10px;
-      font-size: 12px;
-      margin-bottom: 12px;
-      display: none;
-      line-height: 1.45;
-    }
-    .alert-box.show { display: block; }
-    .alert-box.error { background: rgba(251, 113, 133, 0.14); border: 1px solid rgba(251, 113, 133, 0.35); color: #FECDD3; }
-    .alert-box.info { background: rgba(14, 165, 233, 0.14); border: 1px solid rgba(14, 165, 233, 0.32); color: #BAE6FD; }
-
-    .divider {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin: 12px 0;
-      font-size: 11px;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-    }
-    .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
-
-    .sec-btn {
-      width: 100%;
-      height: 42px;
-      border-radius: 11px;
-      border: 1px solid var(--border);
-      background: rgba(5, 10, 20, 0.62);
-      color: var(--text);
-      font-family: inherit;
-      font-size: 13px;
-      font-weight: 500;
-      cursor: pointer;
-      margin-bottom: 8px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      transition: border-color 160ms ease, background 160ms ease;
-    }
-    .sec-btn:hover { border-color: rgba(34, 211, 238, 0.45); background: rgba(14, 165, 233, 0.10); }
-
-    .qc-footer { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); text-align: center; }
-    .qc-brand { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
-    .qc-brand strong { color: var(--brand-gold); font-weight: 600; }
-    .atom-svg { animation: dsAtomSpin 12s linear infinite; transform-origin: center; }
-    .privacy-note { font-size: 11px; color: var(--muted); opacity: 0.78; margin-top: 4px; }
-
-    .hidden { display: none !important; }
-
-    @keyframes dsBorderSpin { to { --border-angle: 360deg; } }
-    @keyframes dsCardEntry {
-      from { opacity: 0; transform: translateY(14px) scale(0.98); }
-      to { opacity: 1; transform: translateY(0) scale(1); }
-    }
-    @keyframes dsCardFlipY {
-      0% { transform: rotateY(0deg); }
-      50% { transform: rotateY(88deg) scale(0.97); }
-      100% { transform: rotateY(0deg); }
-    }
-    @keyframes dsCardShake {
-      0%, 100% { transform: translateX(0); }
-      20%, 60% { transform: translateX(-8px); }
-      40%, 80% { transform: translateX(8px); }
-    }
-    @keyframes dsSpin { to { transform: rotate(360deg); } }
-    @keyframes dsAtomSpin { to { transform: rotate(360deg); } }
-    @keyframes dsFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
-    @keyframes dsScanY { 0%, 100% { top: 12%; } 50% { top: 86%; } }
-
-    @media (max-width: 1024px) {
-      .split-layout { padding: 18px 24px; grid-template-columns: 1.05fr 1fr; gap: 20px; }
-      .scene-headline { font-size: 22px; }
-    }
-    @media (max-width: 768px) {
-      .split-layout { grid-template-columns: 1fr; padding: 16px; }
-      .scene-stage { display: none; }
-      #css-fallback { width: 100vw; opacity: 0.30; }
-      #gl-canvas { display: none; }
-      .auth-card { padding: 22px 20px 18px 20px; }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .auth-card-shell, .fallback-core, .fallback-ring-1, .fallback-ring-2, .fallback-beam, .atom-svg {
-        animation: none !important;
-      }
-    }
-  </style>
+/* Responsive */
+@media (max-width:1040px){
+  .shell{flex-direction:column;}
+  .scene-pane{flex:none;width:100%;min-height:360px;padding:24px 20px 104px;}
+  .stack-rig{transform:scale(.82);height:290px;}
+  .scene-scrim{padding:20px 24px 16px;}
+  .auth-pane{flex:none;width:100%;min-height:auto;padding:12px 20px 36px;}
+  .card-shell{min-width:0;max-width:468px;}
+}
+@media (max-width:767px){
+  #particleCanvas{display:none;}
+  .scene-pane{min-height:300px;padding:16px 16px 96px;}
+  .stack-rig{transform:scale(.74);height:250px;}
+  .doc-layer[data-idx="1"],.doc-layer[data-idx="2"]{display:none;}
+  .doc-layer[data-idx="0"]{--lz:0px;}
+  .doc-layer[data-idx="3"]{--lz:76px;}
+  .doc-layer[data-idx="4"]{--lz:152px;}
+  .card-glass{padding:24px;}
+}
+@media (prefers-reduced-motion:reduce){
+  .orb,.stack-float,.card-shell::before,.scan-beam{animation:none!important;transition:none!important;}
+  #particleCanvas{display:none!important;}
+  .scan-beam{opacity:0!important;}
+  .doc-layer .skel-bar{opacity:0!important;}
+  .doc-layer .real-val,.doc-layer .verdict-badge{opacity:1!important;transform:none!important;}
+}
+</style>
 </head>
 <body>
-  <div id="css-fallback" aria-hidden="true">
-    <div class="fallback-vault">
-      <div class="fallback-ring-1"></div>
-      <div class="fallback-ring-2"></div>
-      <div class="fallback-core">
-        <div class="fallback-beam"></div>
-        <svg width="74" height="74" viewBox="0 0 24 24" fill="none" stroke="#22D3EE" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="rgba(14,165,233,0.14)" />
-          <path d="m9 12 2 2 4-4" stroke="#34D399" stroke-width="2" />
-        </svg>
-      </div>
-    </div>
+<div class="shell">
+  <div class="bg-orbs" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
   </div>
+  <div class="floor-grid" aria-hidden="true"></div>
+  <canvas id="particleCanvas" aria-hidden="true"></canvas>
 
-  <canvas id="gl-canvas" aria-hidden="true"></canvas>
-
-  <main class="split-layout">
-    <!-- Left 55% Unobstructed 3D Holographic Vault Showcase -->
-    <section class="scene-stage" aria-hidden="true">
-      <div class="scene-pill">
-        <span class="scene-pill-dot"></span>
-        DocuShield AI &middot; Enterprise Forensics Engine
-      </div>
-
-      <div class="scene-bottom">
-        <h2 class="scene-headline">Defend Against <span>Document Tampering</span> in Real Time</h2>
-        <p class="scene-caption">
-          Multi-layer pixel ELA, copy-move forensics, Verhoeff &amp; GSTIN checksums, and PII-masked Cloud Firestore audits.
-        </p>
-        <div class="scene-qc">
-          <svg class="atom-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F5C451" stroke-width="1.8">
-            <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(30 12 12)" />
-            <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(150 12 12)" />
-            <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(90 12 12)" />
-            <circle cx="12" cy="12" r="2" fill="#F5C451" />
-          </svg>
-          <span>Powered by Quantum Coders</span>
-        </div>
-      </div>
-    </section>
-
-    <!-- Right 45% Floating Glass Login Card -->
-    <section class="card-stage">
-      <div id="card-shell" class="auth-card-shell">
-        <div id="card-body" class="auth-card">
-          <div class="card-specular" id="card-specular"></div>
-          <div class="card-content">
-            <div class="brand-row">
-              <div class="brand-badge">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  <path d="m9 12 2 2 4-4" />
-                </svg>
-              </div>
-              <div>
-                <div class="brand-name">DocuShield AI</div>
-                <div class="brand-tag">Detect. Verify. Protect.</div>
-              </div>
-            </div>
-
-            <div id="seg-wrap" class="seg-wrap" data-mode="signin">
-              <div class="seg-indicator"></div>
-              <button type="button" id="tab-signin" class="seg-btn active" aria-label="Switch to Sign in">Sign in</button>
-              <button type="button" id="tab-signup" class="seg-btn" aria-label="Switch to Create account">Create account</button>
-            </div>
-
-            <div id="heading-title" class="card-heading">Welcome back</div>
-            <div id="heading-sub" class="card-sub">Sign in to inspect documents and forensic logs.</div>
-
-            <!-- Single Unified Feedback Alert -->
-            <div id="auth-alert" class="alert-box" role="alert" aria-live="polite"></div>
-
-            <form id="auth-form" novalidate>
-              <div id="name-wrap" class="field-group hidden">
-                <input id="inp-name" class="field-input" type="text" placeholder=" " autocomplete="name" aria-label="Full name" />
-                <label class="field-label" for="inp-name">Full name</label>
-                <svg class="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
-                </svg>
-                <div id="err-name" class="field-err"></div>
-              </div>
-
-              <div class="field-group">
-                <input id="inp-email" class="field-input" type="email" placeholder=" " autocomplete="email" aria-label="Email address" />
-                <label class="field-label" for="inp-email">Email address</label>
-                <svg class="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <rect width="20" height="16" x="2" y="4" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-                </svg>
-                <div id="err-email" class="field-err"></div>
-              </div>
-
-              <div id="pass-wrap" class="field-group">
-                <input id="inp-pass" class="field-input" type="password" placeholder=" " autocomplete="current-password" aria-label="Password" />
-                <label class="field-label" for="inp-pass">Password</label>
-                <svg class="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <rect width="18" height="11" x="3" y="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                </svg>
-                <button type="button" id="btn-eye" class="eye-toggle" aria-label="Toggle password visibility">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" />
-                  </svg>
-                </button>
-                <div id="strength-wrap" class="hidden">
-                  <div class="strength-bar-bg"><div id="strength-fill" class="strength-bar-fill"></div></div>
-                  <div id="strength-text" class="strength-label">Minimum 8 characters</div>
+  <section class="scene-pane" aria-label="Layered Document Forensics Preview">
+    <div class="stack-rig" id="stackRig">
+      <div class="stack-float">
+        <div class="stack-tilt" id="stackTilt">
+          <div class="stack-iso" id="stackIso">
+            <div class="doc-layer" data-idx="0" style="--lz:0px">
+              <div class="layer-head">
+                <div class="layer-id">
+                  <span class="layer-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>
+                  1 · Metadata
                 </div>
-                <div id="err-pass" class="field-err"></div>
+                <span class="layer-chip" data-chip="0">Scanning</span>
               </div>
-
-              <div id="aux-row" class="aux-row">
-                <label class="rem-label">
-                  <input type="checkbox" id="chk-rem" aria-label="Remember my email" /> Remember me
-                </label>
-                <button type="button" id="btn-forgot" class="link-btn">Forgot password?</button>
+              <div class="layer-lines">
+                <div class="skel-row"><div class="skel-bar" style="width:76%"></div><div class="real-val"><span class="k">Producer</span><span>Adobe PDF 1.7</span></div></div>
+                <div class="skel-row"><div class="skel-bar" style="width:58%"></div><div class="real-val"><span class="k">Timestamp</span><span>No Drift</span></div></div>
+                <div class="skel-row"><div class="skel-bar" style="width:68%"></div><div class="real-val"><span class="k">XMP Delta</span><span>0 Revisions</span></div></div>
+                <div class="skel-row"><div class="skel-bar" style="width:46%"></div><div class="real-val"><span class="k">SHA-256</span><span>Verified</span></div></div>
               </div>
-
-              <div id="reset-back-row" class="aux-row hidden">
-                <span></span>
-                <button type="button" id="btn-back-signin" class="link-btn">Back to sign in</button>
-              </div>
-
-              <button id="cta-btn" class="cta-btn" type="submit" aria-label="Submit authentication form">
-                <span id="cta-label">Sign in</span>
-              </button>
-            </form>
-
-            <div id="alt-divider" class="divider hidden">or</div>
-            <button id="btn-google" type="button" class="sec-btn hidden" aria-label="Continue with Google">
-              <svg width="15" height="15" viewBox="0 0 24 24"><path fill="#EAF2FF" d="M21.35 11.1H12v3.2h5.35c-.25 1.4-1.5 4.1-5.35 4.1-3.2 0-5.85-2.65-5.85-5.9S8.8 6.6 12 6.6c1.85 0 3.05.75 3.75 1.45l2.55-2.45C16.65 4.05 14.5 3 12 3 7.05 3 3 7.05 3 12s4.05 9 9 9c5.2 0 8.65-3.65 8.65-8.8 0-.6-.05-1.05-.1-1.1z"/></svg>
-              Continue with Google
-            </button>
-            <button id="btn-demo" type="button" class="sec-btn hidden" aria-label="Continue as demo user">
-              Continue as demo user (read-only)
-            </button>
-
-            <div class="qc-footer">
-              <div class="qc-brand">
-                <svg class="atom-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#F5C451" stroke-width="1.8">
-                  <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(30 12 12)" />
-                  <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(150 12 12)" />
-                  <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(90 12 12)" />
-                  <circle cx="12" cy="12" r="2" fill="#F5C451" />
-                </svg>
-                <span>Powered by <strong>Quantum Coders</strong></span>
-              </div>
-              <div class="privacy-note">Encrypted sessions &middot; Strict PII masking on all forensic audits</div>
             </div>
+
+            <div class="doc-layer" data-idx="1" style="--lz:70px">
+              <div class="layer-head">
+                <div class="layer-id">
+                  <span class="layer-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></span>
+                  2 · Visual Forensics
+                </div>
+                <span class="layer-chip" data-chip="1">Scanning</span>
+              </div>
+              <div class="layer-lines">
+                <div class="skel-row"><div class="skel-bar" style="width:72%"></div><div class="real-val"><span class="k">ELA Variance</span><span>0.04% Normal</span></div></div>
+                <div class="skel-row"><div class="skel-bar" style="width:62%"></div><div class="real-val"><span class="k">Clone Regions</span><span>None Found</span></div></div>
+                <div class="skel-row"><div class="skel-bar" style="width:82%"></div><div class="real-val"><span class="k">Edge Noise</span><span>Uniform Grain</span></div></div>
+                <div class="skel-row"><div class="skel-bar" style="width:50%"></div><div class="real-val"><span class="k">Font Kerning</span><span>Consistent</span></div></div>
+              </div>
+            </div>
+
+            <div class="doc-layer" data-idx="2" style="--lz:140px">
+              <div class="layer-head">
+                <div class="layer-id">
+                  <span class="layer-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg></span>
+                  3 · OCR Extraction
+                </div>
+                <span class="layer-chip" data-chip="2">Scanning</span>
+              </div>
+              <div class="layer-lines">
+                <div class="skel-row"><div class="skel-bar" style="width:80%"></div><div class="real-val"><span class="k">Entity Name</span><span>Extracted</span></div></div>
+                <div class="skel-row"><div class="skel-bar" style="width:64%"></div><div class="real-val"><span class="k">Doc ID / UTR</span><span>14/14 Matched</span></div></div>
+                <div class="skel-row"><div class="skel-bar" style="width:54%"></div><div class="real-val"><span class="k">Confidence</span><span>98.2% Mean</span></div></div>
+                <div class="skel-row"><div class="skel-bar" style="width:70%"></div><div class="real-val"><span class="k">Locale / Script</span><span>Latin + Numerals</span></div></div>
+              </div>
+            </div>
+
+            <div class="doc-layer" data-idx="3" style="--lz:210px">
+              <div class="layer-head">
+                <div class="layer-id">
+                  <span class="layer-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>
+                  4 · Rule Validation
+                </div>
+                <span class="layer-chip" data-chip="3">Scanning</span>
+              </div>
+              <div class="layer-lines">
+                <div class="skel-row"><div class="skel-bar" style="width:74%"></div><div class="real-val"><span class="k">Checksum</span><span>Mod-11 Passed</span></div></div>
+                <div class="skel-row"><div class="skel-bar" style="width:60%"></div><div class="real-val"><span class="k">Ledger Math</span><span>Balanced</span></div></div>
+                <div class="skel-row"><div class="skel-bar" style="width:78%"></div><div class="real-val"><span class="k">Date Sequence</span><span>Chronological</span></div></div>
+                <div class="skel-row"><div class="skel-bar" style="width:52%"></div><div class="real-val"><span class="k">Template Policy</span><span>Zero Anomalies</span></div></div>
+              </div>
+            </div>
+
+            <div class="doc-layer" data-idx="4" style="--lz:280px">
+              <div class="layer-head">
+                <div class="layer-id">
+                  <span class="layer-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+                  5 · Risk Score
+                </div>
+                <span class="layer-chip" data-chip="4">Scanning</span>
+              </div>
+              <div class="layer-lines">
+                <div class="skel-row"><div class="skel-bar" style="width:66%"></div><div class="real-val"><span class="k">Tamper Risk</span><span>6 / 100 Low</span></div></div>
+                <div class="skel-row"><div class="skel-bar" style="width:78%"></div><div class="real-val"><span class="k">Cross-Layer Sync</span><span>5 / 5 Passed</span></div></div>
+                <div class="skel-row"><div class="skel-bar" style="width:56%"></div><div class="real-val"><span class="k">Decision</span><span>Clear for Audit</span></div></div>
+              </div>
+              <div class="verdict-badge">Authentic 94%</div>
+            </div>
+
+            <div class="scan-beam" id="scanBeam"></div>
           </div>
         </div>
       </div>
-    </section>
+    </div>
+
+    <div class="scene-scrim">
+      <div class="scene-eyebrow"><span class="pulse-dot"></span>Multi-Layer Forensic Pipeline</div>
+      <h1 class="scene-title">Verify every document in seconds.</h1>
+      <p class="scene-sub">Metadata audit, visual ELA tamper detection, OCR extraction, and deterministic risk scoring in one workspace.</p>
+    </div>
+  </section>
+
+  <main class="auth-pane">
+    <div class="card-shell" id="cardShell">
+      <div class="card-glass">
+        <div class="card-specular" id="cardSpecular"></div>
+
+        <div class="card-top stagger">
+          <div class="brand">
+            <div class="brand-mark">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            </div>
+            <div>
+              <div class="brand-name">DocuShield AI</div>
+              <div class="brand-tag">Defensive Forensics Console</div>
+            </div>
+          </div>
+          <button type="button" class="theme-btn" id="themeToggle" aria-label="Toggle color theme" title="Switch light / dark theme">
+            <svg class="ico-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+            <svg class="ico-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          </button>
+        </div>
+
+        <div class="mode-switch stagger" id="modeSwitch">
+          <div class="mode-pill"></div>
+          <button type="button" class="mode-btn is-active" id="tabSignin">Sign in</button>
+          <button type="button" class="mode-btn" id="tabSignup">Create account</button>
+        </div>
+
+        <div class="flip-stage" id="flipStage">
+          <h2 class="form-title stagger" id="formTitle">Welcome back</h2>
+          <p class="form-sub stagger" id="formSub">Sign in to inspect scans, audit logs, and PDF reports.</p>
+
+          <div class="banner info" id="warmupBanner">Waking up server... Forensic engine is warming up in the background.</div>
+          <div class="banner warn" id="sessionBanner">Your session timed out due to inactivity. Please sign in again.</div>
+          <div class="banner info" id="setupBanner">Sign-in is being set up. Please contact the administrator.</div>
+          <div class="banner" id="feedbackBanner"></div>
+
+          <form id="authForm" novalidate autocomplete="on">
+            <div class="field-wrap hidden" id="nameGroup">
+              <div class="field-box">
+                <input class="field-input" id="nameInput" name="name" type="text" placeholder=" " autocomplete="name" />
+                <span class="field-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+                <label class="field-label" for="nameInput">Full Name</label>
+              </div>
+              <div class="field-err" id="nameErr">Please enter your full name.</div>
+            </div>
+
+            <div class="field-wrap">
+              <div class="field-box">
+                <input class="field-input" id="emailInput" name="email" type="email" placeholder=" " autocomplete="email" required />
+                <span class="field-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></span>
+                <label class="field-label" for="emailInput">Email Address</label>
+              </div>
+              <div class="field-err" id="emailErr">Enter a valid email address.</div>
+            </div>
+
+            <div class="field-wrap">
+              <div class="field-box">
+                <input class="field-input" id="passwordInput" name="password" type="password" placeholder=" " autocomplete="current-password" required />
+                <span class="field-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+                <label class="field-label" for="passwordInput">Password</label>
+                <button type="button" class="eye-btn" id="eyeBtn" aria-label="Show password">
+                  <svg id="eyeOpen" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <svg id="eyeClosed" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
+                </button>
+              </div>
+              <div class="pw-meter" id="pwMeter">
+                <div class="pw-track"><div class="pw-fill" id="pwFill"></div></div>
+                <span id="pwText">Weak</span>
+              </div>
+              <div class="field-err" id="pwErr">Password must be at least 6 characters.</div>
+            </div>
+
+            <div class="row-meta" id="metaRow">
+              <label class="check-wrap">
+                <input type="checkbox" id="rememberChk" checked />
+                <span>Remember email</span>
+              </label>
+              <button type="button" class="link-btn" id="forgotBtn">Forgot password?</button>
+            </div>
+
+            <button type="submit" class="btn-primary" id="submitBtn">
+              <span class="spin"></span>
+              <span id="submitLabel">Sign in</span>
+            </button>
+          </form>
+
+          <div class="reset-box" id="resetBox">
+            <div style="font-size:12.5px;font-weight:600;margin-bottom:8px;">Reset password via email</div>
+            <div class="field-box">
+              <input class="field-input" id="resetEmailInput" type="email" placeholder=" " style="height:48px;" />
+              <span class="field-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></span>
+              <label class="field-label" for="resetEmailInput">Account Email</label>
+            </div>
+            <div class="reset-actions">
+              <button type="button" class="btn-reset-cancel" id="resetCancel">Cancel</button>
+              <button type="button" class="btn-reset-send" id="resetSend">Send reset link</button>
+            </div>
+          </div>
+
+          <div class="alt-actions hidden" id="altActions">
+            <button type="button" class="btn-secondary hidden" id="googleBtn">
+              <svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentColor" d="M21.35 11.1h-9.17v2.98h5.27c-.45 2.38-2.46 3.74-5.27 3.74a5.82 5.82 0 1 1 0-11.64c1.49 0 2.84.55 3.88 1.46l2.24-2.24A9 9 0 1 0 12.18 21c5.2 0 8.64-3.65 8.64-8.8 0-.59-.06-1.15-.17-1.1Z"/></svg>
+              Continue with Google
+            </button>
+            <button type="button" class="btn-secondary hidden" id="demoBtn">Continue as demo user</button>
+          </div>
+        </div>
+
+        <div class="card-footer">
+          <span>Powered by Quantum Coders</span>
+          <span id="verSpan">v2.0</span>
+        </div>
+      </div>
+    </div>
   </main>
+</div>
 
-  <script>
-    // =========================================================================
-    // 1. Bidirectional Streamlit Component Protocol + Clean Auth Handlers
-    // =========================================================================
-    (function () {
-      function sendToStreamlit(type, data) {
-        window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, data || {}), "*");
-      }
-      function setFrameHeight() {
-        var h = Math.max(window.innerHeight || 0, document.documentElement.scrollHeight || 0, 680);
-        sendToStreamlit("streamlit:setFrameHeight", { height: h });
-      }
-      function setComponentValue(val) {
-        sendToStreamlit("streamlit:setComponentValue", { value: val, dataType: "json" });
-      }
+<script>
+(function(){
+  "use strict";
+  function postMsg(type,extra){
+    var msg=Object.assign({isStreamlitMessage:true,type:type},extra||{});
+    window.parent.postMessage(msg,"*");
+  }
+  function sendHeight(){
+    postMsg("streamlit:setFrameHeight",{height:Math.max(window.innerHeight,document.documentElement.scrollHeight)});
+  }
+  function sendVal(v){
+    postMsg("streamlit:setComponentValue",{value:v});
+  }
+  postMsg("streamlit:componentReady",{apiVersion:1});
 
-      var state = {
-        mode: "signin",
-        submitting: false,
-        submitTimer: null,
-        lastNonceHandled: "",
-        failCount: 0,
-        lockUntil: 0
-      };
+  var reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var isTouch=window.matchMedia&&window.matchMedia("(hover: none), (pointer: coarse)").matches;
 
-      var shell = document.getElementById("card-shell");
-      var cardBody = document.getElementById("card-body");
-      var specular = document.getElementById("card-specular");
-      var segWrap = document.getElementById("seg-wrap");
-      var tabSignin = document.getElementById("tab-signin");
-      var tabSignup = document.getElementById("tab-signup");
-      var nameWrap = document.getElementById("name-wrap");
-      var passWrap = document.getElementById("pass-wrap");
-      var auxRow = document.getElementById("aux-row");
-      var resetBackRow = document.getElementById("reset-back-row");
-      var strengthWrap = document.getElementById("strength-wrap");
-      var strengthFill = document.getElementById("strength-fill");
-      var strengthText = document.getElementById("strength-text");
-      var hTitle = document.getElementById("heading-title");
-      var hSub = document.getElementById("heading-sub");
-      var inpName = document.getElementById("inp-name");
-      var inpEmail = document.getElementById("inp-email");
-      var inpPass = document.getElementById("inp-pass");
-      var chkRem = document.getElementById("chk-rem");
-      var errName = document.getElementById("err-name");
-      var errEmail = document.getElementById("err-email");
-      var errPass = document.getElementById("err-pass");
-      var ctaBtn = document.getElementById("cta-btn");
-      var alertBox = document.getElementById("auth-alert");
-      var altDivider = document.getElementById("alt-divider");
-      var btnGoogle = document.getElementById("btn-google");
-      var btnDemo = document.getElementById("btn-demo");
-      var btnEye = document.getElementById("btn-eye");
+  /* Theme */
+  var themeToggle=document.getElementById("themeToggle");
+  function getTheme(){return document.documentElement.getAttribute("data-theme")==="dark"?"dark":"light";}
+  function setTheme(t,persist){
+    if(t!=="light"&&t!=="dark")return;
+    document.documentElement.setAttribute("data-theme",t);
+    if(persist){try{localStorage.setItem("docushield_theme",t);}catch(_){}}
+  }
+  themeToggle.addEventListener("click",function(){
+    var next=getTheme()==="dark"?"light":"dark";
+    setTheme(next,true);
+    sendVal({mode:"theme_sync",theme:next,nonce:"t_"+Date.now()});
+  });
 
-      function showAlert(kind, msg) {
-        alertBox.className = "alert-box show " + kind;
-        alertBox.textContent = msg;
-      }
-      function clearAlert() {
-        alertBox.className = "alert-box";
-        alertBox.textContent = "";
-      }
-      function setLoading(on) {
-        if (state.submitTimer) { clearTimeout(state.submitTimer); state.submitTimer = null; }
-        state.submitting = on;
-        ctaBtn.disabled = on;
-        if (on) {
-          ctaBtn.classList.remove("success");
-          ctaBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span><span>Verifying...</span>';
-          state.submitTimer = setTimeout(function () {
-            if (state.submitting) {
-              setLoading(false);
-              showAlert("error", "Request timed out. Please try again.");
-            }
-          }, 10000);
-        } else {
-          ctaBtn.classList.remove("success");
-          var txt = state.mode === "signup" ? "Create account" : (state.mode === "reset" ? "Send reset link" : "Sign in");
-          ctaBtn.innerHTML = '<span>' + txt + '</span>';
+  /* Scan Beam + Layer Sequencer (pure CSS transform + lightweight 60fps loop synced cleanly) */
+  var layers=Array.prototype.slice.call(document.querySelectorAll(".doc-layer"));
+  var chips=layers.map(function(l){return l.querySelector(".layer-chip");});
+  var beam=document.getElementById("scanBeam");
+  var tickSvg='<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>';
+  var scanSpeedMult=1,forceDone=false,seqStart=performance.now(),CYCLE=4000,rafSeq=0;
+
+  function updateScan(now){
+    if(document.hidden||reduced)return;
+    var elapsed=((now-seqStart)*scanSpeedMult)%CYCLE;
+    var p=elapsed/CYCLE;
+    var z=-16+p*314;
+    if(beam)beam.style.transform="translateZ("+z.toFixed(1)+"px)";
+    if(!forceDone){
+      layers.forEach(function(el,i){
+        var threshold=0.10+i*0.165;
+        var active=Math.abs(p-threshold)<0.10;
+        var done=p>threshold+0.04;
+        el.classList.toggle("is-active",active);
+        el.classList.toggle("is-done",done);
+        if(i===4)el.classList.toggle("show-verdict",p>0.82);
+        if(chips[i]){
+          chips[i].innerHTML=done?(tickSvg+"Verified"):(active?"Checking":"Scanning");
         }
-      }
-
-      function switchMode(nextMode, doFlip) {
-        clearAlert();
-        errName.textContent = "";
-        errEmail.textContent = "";
-        errPass.textContent = "";
-        state.mode = nextMode;
-
-        if (doFlip && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-          shell.classList.remove("flipping");
-          void shell.offsetWidth;
-          shell.classList.add("flipping");
-        }
-
-        segWrap.setAttribute("data-mode", nextMode === "signup" ? "signup" : "signin");
-        tabSignin.classList.toggle("active", nextMode !== "signup");
-        tabSignup.classList.toggle("active", nextMode === "signup");
-        segWrap.classList.toggle("hidden", nextMode === "reset");
-
-        if (nextMode === "signup") {
-          nameWrap.classList.remove("hidden");
-          passWrap.classList.remove("hidden");
-          strengthWrap.classList.remove("hidden");
-          auxRow.classList.add("hidden");
-          resetBackRow.classList.add("hidden");
-          inpPass.setAttribute("autocomplete", "new-password");
-          hTitle.textContent = "Create account";
-          hSub.textContent = "Provision your DocuShield AI forensic workspace.";
-        } else if (nextMode === "reset") {
-          nameWrap.classList.add("hidden");
-          passWrap.classList.add("hidden");
-          strengthWrap.classList.add("hidden");
-          auxRow.classList.add("hidden");
-          resetBackRow.classList.remove("hidden");
-          hTitle.textContent = "Reset password";
-          hSub.textContent = "Enter your email to receive a reset link.";
-        } else {
-          nameWrap.classList.add("hidden");
-          passWrap.classList.remove("hidden");
-          strengthWrap.classList.add("hidden");
-          auxRow.classList.remove("hidden");
-          resetBackRow.classList.add("hidden");
-          inpPass.setAttribute("autocomplete", "current-password");
-          hTitle.textContent = "Welcome back";
-          hSub.textContent = "Sign in to inspect documents and forensic logs.";
-        }
-        setLoading(false);
-        setFrameHeight();
-      }
-
-      tabSignin.addEventListener("click", function () { switchMode("signin", state.mode !== "signin"); });
-      tabSignup.addEventListener("click", function () { switchMode("signup", state.mode !== "signup"); });
-      document.getElementById("btn-forgot").addEventListener("click", function () { switchMode("reset", false); });
-      document.getElementById("btn-back-signin").addEventListener("click", function () { switchMode("signin", false); });
-
-      btnEye.addEventListener("click", function () {
-        inpPass.type = inpPass.type === "password" ? "text" : "password";
       });
+    }
+    rafSeq=requestAnimationFrame(updateScan);
+  }
+  if(!reduced)rafSeq=requestAnimationFrame(updateScan);
 
-      inpPass.addEventListener("input", function () {
-        if (state.mode !== "signup") return;
-        var v = inpPass.value || "";
-        var score = 0;
-        if (v.length >= 8) score++;
-        if (/[A-Z]/.test(v) && /[a-z]/.test(v)) score++;
-        if (/\d/.test(v)) score++;
-        if (/[^A-Za-z0-9]/.test(v)) score++;
-        var widths = ["15%", "35%", "60%", "82%", "100%"];
-        var cols = ["#FB7185", "#FB7185", "#F5B94C", "#22D3EE", "#34D399"];
-        var labels = ["Too short", "Weak", "Fair", "Good", "Strong"];
-        strengthFill.style.width = v.length ? widths[score] : "0%";
-        strengthFill.style.background = cols[score];
-        strengthText.textContent = v.length ? "Strength: " + labels[score] : "Minimum 8 characters";
-      });
+  /* Mouse Tilt for 3D Stack & Glass Card */
+  var stackTilt=document.getElementById("stackTilt");
+  var cardShell=document.getElementById("cardShell");
+  var cardSpecular=document.getElementById("cardSpecular");
+  var sTX=0,sTY=0,cSX=0,cSY=0,cTX=0,cTY=0,cCX=0,cCY=0,rafTilt=0;
 
-      function validEmail(e) {
-        return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((e || "").trim());
+  if(!reduced&&!isTouch&&window.innerWidth>=768){
+    document.addEventListener("mousemove",function(e){
+      var nx=(e.clientX/window.innerWidth-0.5)*2;
+      var ny=(e.clientY/window.innerHeight-0.5)*2;
+      sTX=Math.max(-7,Math.min(7,-ny*7));
+      sTY=Math.max(-7,Math.min(7,nx*7));
+      var rect=cardShell.getBoundingClientRect();
+      if(e.clientX>=rect.left-60&&e.clientX<=rect.right+60&&e.clientY>=rect.top-60&&e.clientY<=rect.bottom+60){
+        var rx=(e.clientX-rect.left)/rect.width-0.5;
+        var ry=(e.clientY-rect.top)/rect.height-0.5;
+        cTX=Math.max(-5,Math.min(5,-ry*10));
+        cTY=Math.max(-5,Math.min(5,rx*10));
+        cardSpecular.style.setProperty("--mx",((rx+0.5)*100).toFixed(1)+"%");
+        cardSpecular.style.setProperty("--my",((ry+0.5)*100).toFixed(1)+"%");
+      }else{cTX=0;cTY=0;}
+    },{passive:true});
+
+    function tickTilt(){
+      if(!document.hidden){
+        cSX+=(sTX-cSX)*0.08;cSY+=(sTY-cSY)*0.08;
+        cCX+=(cTX-cCX)*0.10;cCY+=(cTY-cCY)*0.10;
+        if(stackTilt)stackTilt.style.transform="rotateX("+cSX.toFixed(2)+"deg) rotateY("+cSY.toFixed(2)+"deg)";
+        if(!cardShell.classList.contains("is-leaving")){
+          cardShell.style.transform="rotateX("+cCX.toFixed(2)+"deg) rotateY("+cCY.toFixed(2)+"deg)";
+        }
       }
-
-      document.getElementById("auth-form").addEventListener("submit", function (ev) {
-        ev.preventDefault();
-        if (state.submitting) return;
-        clearAlert();
-        errName.textContent = "";
-        errEmail.textContent = "";
-        errPass.textContent = "";
-
-        var now = Date.now();
-        if (now < state.lockUntil) {
-          var rem = Math.ceil((state.lockUntil - now) / 1000);
-          showAlert("error", "Too many failed attempts. Please wait " + rem + "s before retrying.");
-          return;
-        }
-
-        var nameVal = (inpName.value || "").trim();
-        var emailVal = (inpEmail.value || "").trim();
-        var passVal = inpPass.value || "";
-        var ok = true;
-
-        if (state.mode === "signup" && nameVal.length < 2) {
-          errName.textContent = "Please enter your full name.";
-          ok = false;
-        }
-        if (!validEmail(emailVal)) {
-          errEmail.textContent = "Please enter a valid email address.";
-          ok = false;
-        }
-        if (state.mode !== "reset") {
-          var minLen = state.mode === "signup" ? 8 : 1;
-          if (passVal.length < minLen) {
-            errPass.textContent = state.mode === "signup" ? "Password must be at least 8 characters." : "Please enter your password.";
-            ok = false;
-          }
-        }
-        if (!ok) {
-          shell.classList.remove("shake");
-          void shell.offsetWidth;
-          shell.classList.add("shake");
-          return;
-        }
-
-        var nonce = "n_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
-        setLoading(true);
-        setComponentValue({
-          mode: state.mode,
-          name: nameVal,
-          email: emailVal,
-          password: passVal,
-          remember: Boolean(chkRem.checked),
-          nonce: nonce
-        });
-      });
-
-      btnDemo.addEventListener("click", function () {
-        if (state.submitting) return;
-        setLoading(true);
-        setComponentValue({ mode: "demo", nonce: "demo_" + Date.now() });
-      });
-
-      btnGoogle.addEventListener("click", function () {
-        if (state.submitting) return;
-        setComponentValue({ mode: "google", nonce: "g_" + Date.now() });
-      });
-
-      cardBody.addEventListener("mousemove", function (e) {
-        var r = cardBody.getBoundingClientRect();
-        var nx = (e.clientX - r.left) / Math.max(1, r.width);
-        var ny = (e.clientY - r.top) / Math.max(1, r.height);
-        specular.style.setProperty("--mx", Math.round(nx * 100) + "%");
-        specular.style.setProperty("--my", Math.round(ny * 100) + "%");
-      });
-
-      window.addEventListener("message", function (event) {
-        if (!event.data || event.data.type !== "streamlit:render") return;
-        var args = event.data.args || {};
-
-        if (!args.auth_configured && !args.result_status) {
-          showAlert("info", "Sign-in is being set up. Please contact the administrator.");
-        }
-        var showGoogle = Boolean(args.google_enabled);
-        var showDemo = Boolean(args.demo_enabled);
-        btnGoogle.classList.toggle("hidden", !showGoogle);
-        btnDemo.classList.toggle("hidden", !showDemo);
-        altDivider.classList.toggle("hidden", !(showGoogle || showDemo));
-
-        if (args.remembered_email && !inpEmail.value) {
-          inpEmail.value = args.remembered_email;
-          chkRem.checked = true;
-        }
-        if (args.session_expired_notice && !args.result_status) {
-          showAlert("info", "Your session timed out due to inactivity. Please sign in again.");
-        }
-
-        var rNonce = args.result_nonce || "";
-        if (rNonce && rNonce !== state.lastNonceHandled) {
-          state.lastNonceHandled = rNonce;
-          if (state.submitTimer) { clearTimeout(state.submitTimer); state.submitTimer = null; }
-
-          if (args.result_status === "success") {
-            state.failCount = 0;
-            ctaBtn.disabled = true;
-            ctaBtn.classList.add("success");
-            ctaBtn.innerHTML = '<span>&#10003; Authenticated</span>';
-            var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-            if (window.__threeLogin && typeof window.__threeLogin.playSuccess === "function" && !reduced) {
-              window.__threeLogin.playSuccess();
-            }
-            setTimeout(function () {
-              setComponentValue({ mode: "complete_transition", nonce: "done_" + rNonce });
-            }, reduced ? 160 : 880);
-          } else if (args.result_status === "reset_sent") {
-            setLoading(false);
-            showAlert("info", args.result_message || "Password reset email sent.");
-          } else if (args.result_status === "error") {
-            setLoading(false);
-            state.failCount += 1;
-            if (state.failCount >= 5) { state.lockUntil = Date.now() + 60000; }
-            shell.classList.remove("shake");
-            void shell.offsetWidth;
-            shell.classList.add("shake");
-            showAlert("error", args.result_message || "Incorrect email or password.");
-            if (window.__threeLogin && typeof window.__threeLogin.flashError === "function") {
-              window.__threeLogin.flashError();
-            }
-          }
-        }
-        setFrameHeight();
-      });
-
-      window.addEventListener("resize", setFrameHeight);
-      sendToStreamlit("streamlit:componentReady", { apiVersion: 1 });
-      setFrameHeight();
-    })();
-  </script>
-
-  <!-- 2. Vivid Left-Side 3D Cyber Vault, Holographic Gyro Cage, Sonar Scan & Orbiting Docs -->
-  <script type="module">
-    window.addEventListener("load", async function () {
-      var isMobile = window.innerWidth < 768;
-      var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      var isTouch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
-      var canvas = document.getElementById("gl-canvas");
-      if (isMobile || !canvas) return;
-
-      var glCheck = null;
-      try { glCheck = canvas.getContext("webgl2") || canvas.getContext("webgl"); } catch (e) {}
-      if (!glCheck) return;
-
-      try {
-        var THREE = await import("three");
-        var RoomMod = await import("three/addons/environments/RoomEnvironment.js");
-        var BoxMod = await import("three/addons/geometries/RoundedBoxGeometry.js");
-
-        var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-        renderer.setSize(window.innerWidth, window.innerHeight, false);
-        renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.18;
-
-        var pmrem = new THREE.PMREMGenerator(renderer);
-        var roomEnv = new RoomMod.RoomEnvironment();
-        var envRT = pmrem.fromScene(roomEnv, 0.04);
-
-        var scene = new THREE.Scene();
-        scene.environment = envRT.texture;
-        scene.fog = new THREE.FogExp2(0x050A14, 0.036);
-
-        var camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 60);
-        camera.position.set(0, 0, 7.6);
-
-        // Position 3D assembly clearly on the LEFT 55% side (unobstructed by right card!)
-        var heroAnchor = new THREE.Group();
-        heroAnchor.position.set(window.innerWidth >= 1100 ? -2.05 : -1.45, 0.1, 0);
-        scene.add(heroAnchor);
-
-        // Studio Lights: Bright White Key + Intense Cyan Rim + Emerald Uplight
-        var keyLight = new THREE.DirectionalLight(0xf8fafc, 2.8);
-        keyLight.position.set(3, 5, 6);
-        scene.add(keyLight);
-        var cyanRim = new THREE.PointLight(0x22d3ee, 7.5, 20);
-        cyanRim.position.set(-3.2, 2.2, 3.6);
-        heroAnchor.add(cyanRim);
-        var emeraldFill = new THREE.PointLight(0x34d399, 4.8, 18);
-        emeraldFill.position.set(2.5, -2.5, 3.2);
-        heroAnchor.add(emeraldFill);
-
-        // 1. Extruded Metallic Shield + Crisp Cyan Rim + Emerald Core Checkmark
-        var sShape = new THREE.Shape();
-        sShape.moveTo(0, 1.38);
-        sShape.bezierCurveTo(0.78, 1.30, 1.12, 1.05, 1.12, 1.05);
-        sShape.lineTo(1.08, 0.04);
-        sShape.bezierCurveTo(1.02, -0.78, 0.42, -1.30, 0, -1.56);
-        sShape.bezierCurveTo(-0.42, -1.30, -1.02, -0.78, -1.08, 0.04);
-        sShape.lineTo(-1.12, 1.05);
-        sShape.bezierCurveTo(-1.12, 1.05, -0.78, 1.30, 0, 1.38);
-
-        var shieldGeo = new THREE.ExtrudeGeometry(sShape, {
-          depth: 0.26,
-          bevelEnabled: true,
-          bevelThickness: 0.08,
-          bevelSize: 0.055,
-          bevelSegments: 4
-        });
-        shieldGeo.center();
-
-        var shieldMat = new THREE.MeshPhysicalMaterial({
-          color: 0x0e2c4a,
-          metalness: 0.88,
-          roughness: 0.20,
-          clearcoat: 1.0,
-          clearcoatRoughness: 0.08,
-          envMapIntensity: 1.35,
-          emissive: 0x082f4e,
-          emissiveIntensity: 0.55
-        });
-        var shieldGroup = new THREE.Group();
-        shieldGroup.add(new THREE.Mesh(shieldGeo, shieldMat));
-
-        // Subtle crisp cyan edge outline around metallic shield bevel
-        var shieldEdgeGeo = new THREE.EdgesGeometry(shieldGeo, 24);
-        var shieldEdgeMat = new THREE.LineBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.52 });
-        shieldGroup.add(new THREE.LineSegments(shieldEdgeGeo, shieldEdgeMat));
-
-        var chkShape = new THREE.Shape();
-        chkShape.moveTo(-0.42, 0.04);
-        chkShape.lineTo(-0.12, -0.30);
-        chkShape.lineTo(0.46, 0.38);
-        chkShape.lineTo(0.34, 0.50);
-        chkShape.lineTo(-0.12, -0.06);
-        chkShape.lineTo(-0.30, 0.16);
-        chkShape.closePath();
-
-        var chkGeo = new THREE.ExtrudeGeometry(chkShape, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.015, bevelSegments: 2 });
-        chkGeo.center();
-        var chkMat = new THREE.MeshStandardMaterial({
-          color: 0x22d3ee,
-          emissive: 0x22d3ee,
-          emissiveIntensity: 1.8,
-          roughness: 0.15
-        });
-        var chkMesh = new THREE.Mesh(chkGeo, chkMat);
-        chkMesh.position.set(0, 0.04, 0.22);
-        shieldGroup.add(chkMesh);
-        heroAnchor.add(shieldGroup);
-
-        // 2. Holographic Gyroscope Rings + Outer Polyhedral Halo Cage
-        var cageGeo = new THREE.IcosahedronGeometry(2.15, 0);
-        var cageEdgeGeo = new THREE.EdgesGeometry(cageGeo);
-        var cageMat = new THREE.LineBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.26 });
-        var gyroCage = new THREE.LineSegments(cageEdgeGeo, cageMat);
-        heroAnchor.add(gyroCage);
-
-        var ring1Geo = new THREE.TorusGeometry(1.78, 0.022, 14, 96);
-        var ring2Geo = new THREE.TorusGeometry(2.38, 0.016, 14, 96);
-        var ring1Mat = new THREE.MeshStandardMaterial({
-          color: 0x22d3ee, emissive: 0x22d3ee, emissiveIntensity: 1.5, transparent: true, opacity: 0.85
-        });
-        var ring2Mat = new THREE.MeshStandardMaterial({
-          color: 0x34d399, emissive: 0x34d399, emissiveIntensity: 1.2, transparent: true, opacity: 0.65
-        });
-        var ring1 = new THREE.Mesh(ring1Geo, ring1Mat);
-        ring1.rotation.set(1.1, 0.4, 0);
-        var ring2 = new THREE.Mesh(ring2Geo, ring2Mat);
-        ring2.rotation.set(-0.7, 0.8, 0.2);
-        heroAnchor.add(ring1, ring2);
-
-        // Sonar Pulse Ring expanding outward on Z
-        var sonarGeo = new THREE.RingGeometry(1.15, 1.22, 64);
-        var sonarMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.7, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
-        var sonarRing = new THREE.Mesh(sonarGeo, sonarMat);
-        sonarRing.position.z = -0.2;
-        heroAnchor.add(sonarRing);
-
-        // 3. Scanning Gradient Beam + Leading Line + Moving Light + Sparks
-        var beamCanvas = document.createElement("canvas");
-        beamCanvas.width = 64;
-        beamCanvas.height = 128;
-        var bCtx = beamCanvas.getContext("2d");
-        var bGrad = bCtx.createLinearGradient(0, 0, 0, 128);
-        bGrad.addColorStop(0.0, "rgba(34, 211, 238, 0.0)");
-        bGrad.addColorStop(0.72, "rgba(14, 165, 233, 0.28)");
-        bGrad.addColorStop(0.96, "rgba(34, 211, 238, 0.95)");
-        bGrad.addColorStop(1.0, "rgba(255, 255, 255, 0.0)");
-        bCtx.fillStyle = bGrad;
-        bCtx.fillRect(0, 0, 64, 128);
-        var beamTex = new THREE.CanvasTexture(beamCanvas);
-
-        var beamPlaneGeo = new THREE.PlaneGeometry(3.1, 0.85);
-        var beamPlaneMat = new THREE.MeshBasicMaterial({
-          map: beamTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
-        });
-        var beamGroup = new THREE.Group();
-        var beamPlane = new THREE.Mesh(beamPlaneGeo, beamPlaneMat);
-        beamPlane.position.y = 0.42;
-        beamGroup.add(beamPlane);
-
-        var edgeGeo = new THREE.PlaneGeometry(3.15, 0.028);
-        var edgeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending });
-        beamGroup.add(new THREE.Mesh(edgeGeo, edgeMat));
-
-        var scanLight = new THREE.PointLight(0x22d3ee, 5.5, 4.5);
-        scanLight.position.set(0, 0, 0.85);
-        beamGroup.add(scanLight);
-
-        var burstCount = 32;
-        var burstPos = new Float32Array(burstCount * 3);
-        for (var bi = 0; bi < burstCount; bi++) {
-          burstPos[bi * 3] = (Math.random() - 0.5) * 2.5;
-          burstPos[bi * 3 + 1] = (Math.random() - 0.5) * 0.14;
-          burstPos[bi * 3 + 2] = (Math.random() - 0.5) * 0.3;
-        }
-        var burstGeo = new THREE.BufferGeometry();
-        burstGeo.setAttribute("position", new THREE.BufferAttribute(burstPos, 3));
-        var burstMat = new THREE.PointsMaterial({ color: 0x34d399, size: 0.065, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
-        beamGroup.add(new THREE.Points(burstGeo, burstMat));
-        beamGroup.position.z = 0.42;
-        heroAnchor.add(beamGroup);
-
-        // 4. Illuminated Orbiting Document Slabs (RoundedBoxGeometry)
-        function createDocTexture(title, status) {
-          var c = document.createElement("canvas");
-          c.width = 256;
-          c.height = 320;
-          var ctx = c.getContext("2d");
-          ctx.fillStyle = "#0F243D";
-          ctx.fillRect(0, 0, 256, 320);
-          ctx.strokeStyle = status === "verified" ? "#34D399" : "#22D3EE";
-          ctx.lineWidth = 6;
-          ctx.strokeRect(4, 4, 248, 312);
-
-          ctx.fillStyle = "#0EA5E9";
-          ctx.fillRect(20, 22, 120, 12);
-          ctx.fillStyle = "#EAF2FF";
-          ctx.font = "bold 19px Inter, sans-serif";
-          ctx.fillText(title, 20, 62);
-
-          ctx.fillStyle = "rgba(186, 230, 253, 0.42)";
-          for (var li = 0; li < 6; li++) {
-            ctx.fillRect(20, 88 + li * 24, li % 2 === 0 ? 200 : 165, 9);
-          }
-
-          ctx.strokeStyle = "#22D3EE";
-          ctx.lineWidth = 2.5;
-          ctx.beginPath();
-          ctx.moveTo(22, 265);
-          ctx.bezierCurveTo(50, 248, 70, 276, 115, 256);
-          ctx.stroke();
-
-          if (status === "verified") {
-            ctx.fillStyle = "rgba(52, 211, 153, 0.25)";
-            ctx.fillRect(138, 250, 96, 36);
-            ctx.strokeStyle = "#34D399";
-            ctx.lineWidth = 2.5;
-            ctx.strokeRect(138, 250, 96, 36);
-            ctx.fillStyle = "#34D399";
-            ctx.font = "bold 14px Inter, sans-serif";
-            ctx.fillText("✓ VERIFIED", 147, 274);
-          } else {
-            ctx.fillStyle = "rgba(14, 165, 233, 0.25)";
-            ctx.fillRect(138, 250, 96, 36);
-            ctx.strokeStyle = "#22D3EE";
-            ctx.lineWidth = 2.5;
-            ctx.strokeRect(138, 250, 96, 36);
-            ctx.fillStyle = "#22D3EE";
-            ctx.font = "bold 13px Inter, sans-serif";
-            ctx.fillText("SCANNING", 150, 274);
-          }
-          return new THREE.CanvasTexture(c);
-        }
-
-        var docBoxGeo = new BoxMod.RoundedBoxGeometry(0.84, 1.08, 0.045, 3, 0.04);
-        var docConfigs = [
-          { title: "INVOICE #904", radius: 2.25, y0: 0.95, speed: 0.42, angle: 0.2 },
-          { title: "BANK STMT", radius: 2.55, y0: -0.80, speed: 0.34, angle: 1.8 },
-          { title: "UPI RECEIPT", radius: 2.10, y0: 0.15, speed: 0.48, angle: 3.4 },
-          { title: "MARKSHEET", radius: 2.45, y0: -0.20, speed: 0.30, angle: 5.0 }
-        ];
-        var floatingDocs = docConfigs.map(function (cfg) {
-          var texScan = createDocTexture(cfg.title, "scanning");
-          var texOk = createDocTexture(cfg.title, "verified");
-          var mat = new THREE.MeshPhysicalMaterial({
-            map: texScan,
-            emissive: 0x071a30,
-            emissiveIntensity: 0.65,
-            roughness: 0.25,
-            metalness: 0.2,
-            transparent: true,
-            opacity: 0.96,
-            envMapIntensity: 1.0
-          });
-          var mesh = new THREE.Mesh(docBoxGeo, mat);
-          heroAnchor.add(mesh);
-          return { mesh: mesh, mat: mat, texScan: texScan, texOk: texOk, cfg: cfg, verified: false };
-        });
-
-        // 5. 220 Upward Drifting Additive Particles (no lines)
-        var spCanvas = document.createElement("canvas");
-        spCanvas.width = 32;
-        spCanvas.height = 32;
-        var sCtx = spCanvas.getContext("2d");
-        var sGrad = sCtx.createRadialGradient(16, 16, 0, 16, 16, 16);
-        sGrad.addColorStop(0, "rgba(34, 211, 238, 1)");
-        sGrad.addColorStop(0.5, "rgba(14, 165, 233, 0.45)");
-        sGrad.addColorStop(1, "rgba(5, 10, 20, 0)");
-        sCtx.fillStyle = sGrad;
-        sCtx.fillRect(0, 0, 32, 32);
-        var spriteTex = new THREE.CanvasTexture(spCanvas);
-
-        var pCount = 220;
-        var pPos = new Float32Array(pCount * 3);
-        var pSpeed = new Float32Array(pCount);
-        for (var pi = 0; pi < pCount; pi++) {
-          pPos[pi * 3] = (Math.random() - 0.5) * 14;
-          pPos[pi * 3 + 1] = (Math.random() - 0.5) * 9;
-          pPos[pi * 3 + 2] = -0.5 - Math.random() * 6.5;
-          pSpeed[pi] = 0.004 + Math.random() * 0.009;
-        }
-        var pGeo = new THREE.BufferGeometry();
-        pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3));
-        var pMat = new THREE.PointsMaterial({
-          map: spriteTex,
-          size: 0.12,
-          transparent: true,
-          opacity: 0.78,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false
-        });
-        scene.add(new THREE.Points(pGeo, pMat));
-
-        var fb = document.getElementById("css-fallback");
-        if (fb) fb.style.opacity = "0";
-
-        var mx = 0, my = 0;
-        if (!isTouch) {
-          window.addEventListener("mousemove", function (e) {
-            mx = (e.clientX / window.innerWidth - 0.5) * 0.80;
-            my = (e.clientY / window.innerHeight - 0.5) * 0.60;
-          });
-        }
-
-        var successMode = false;
-        var errFlashTimer = 0;
-        window.__threeLogin = {
-          playSuccess: function () {
-            successMode = true;
-            shieldMat.emissive.setHex(0x10b981);
-            shieldMat.emissiveIntensity = 1.0;
-            chkMat.color.setHex(0x34d399);
-            chkMat.emissive.setHex(0x34d399);
-          },
-          flashError: function () {
-            errFlashTimer = 0.45;
-            shieldMat.emissive.setHex(0xfb7185);
-            shieldMat.emissiveIntensity = 1.1;
-          }
-        };
-
-        window.addEventListener("resize", function () {
-          camera.aspect = window.innerWidth / window.innerHeight;
-          camera.updateProjectionMatrix();
-          renderer.setSize(window.innerWidth, window.innerHeight, false);
-          heroAnchor.position.x = window.innerWidth >= 1100 ? -2.05 : -1.45;
-        });
-
-        if (reduced) {
-          renderer.render(scene, camera);
-          return;
-        }
-
-        var rafId = null;
-        var paused = false;
-        var elapsed = 0;
-        var lastT = performance.now();
-
-        function animate(now) {
-          if (paused) return;
-          rafId = requestAnimationFrame(animate);
-          var dt = Math.min(0.05, (now - lastT) / 1000);
-          lastT = now;
-          elapsed += dt;
-
-          if (errFlashTimer > 0) {
-            errFlashTimer -= dt;
-            if (errFlashTimer <= 0) {
-              shieldMat.emissive.setHex(0x082f4e);
-              shieldMat.emissiveIntensity = 0.55;
-            }
-          }
-
-          shieldGroup.rotation.y += dt * (successMode ? 1.2 : 0.16);
-          shieldGroup.rotation.x += (my * 0.16 - shieldGroup.rotation.x) * 0.06;
-          shieldGroup.position.y = Math.sin(elapsed * 1.2) * 0.12;
-
-          gyroCage.rotation.y -= dt * 0.12;
-          gyroCage.rotation.x += dt * 0.08;
-          ring1.rotation.z += dt * 0.35;
-          ring2.rotation.x += dt * 0.26;
-
-          // Sonar pulse expansion
-          var pulse = (elapsed * 0.55) % 1;
-          var sScale = 1 + pulse * 1.5;
-          sonarRing.scale.set(sScale, sScale, 1);
-          sonarMat.opacity = (1 - pulse) * 0.55;
-
-          var beamSpeed = successMode ? 4.8 : 1.55;
-          var beamY = Math.sin(elapsed * beamSpeed) * 1.45;
-          beamGroup.position.y = beamY;
-
-          for (var di = 0; di < floatingDocs.length; di++) {
-            var d = floatingDocs[di];
-            var ang = d.cfg.angle + elapsed * d.cfg.speed;
-            d.mesh.position.x = Math.cos(ang) * d.cfg.radius;
-            d.mesh.position.z = Math.sin(ang) * d.cfg.radius * 0.55 - 0.3;
-            d.mesh.position.y = d.cfg.y0 + Math.sin(elapsed * 1.3 + di) * 0.18;
-            d.mesh.lookAt(heroAnchor.position.x, d.mesh.position.y, 6);
-
-            if (!d.verified && Math.abs(beamY - d.mesh.position.y) < 0.32) {
-              d.verified = true;
-              d.mat.map = d.texOk;
-              d.mat.needsUpdate = true;
-            }
-          }
-
-          var pAttr = pGeo.attributes.position;
-          for (var pi = 0; pi < pCount; pi++) {
-            pPos[pi * 3 + 1] += pSpeed[pi];
-            if (pPos[pi * 3 + 1] > 4.6) pPos[pi * 3 + 1] = -4.6;
-          }
-          pAttr.needsUpdate = true;
-
-          if (successMode) {
-            camera.position.z += (2.4 - camera.position.z) * 0.08;
-            camera.position.x += (heroAnchor.position.x - camera.position.x) * 0.08;
-            camera.lookAt(heroAnchor.position.x, 0, 0);
-          } else {
-            camera.position.x += (mx - camera.position.x) * 0.05;
-            camera.position.y += (-my - camera.position.y) * 0.05;
-            camera.lookAt(0, 0, 0);
-          }
-
-          renderer.render(scene, camera);
-        }
-
-        document.addEventListener("visibilitychange", function () {
-          if (document.hidden) {
-            paused = true;
-            if (rafId) cancelAnimationFrame(rafId);
-          } else {
-            paused = false;
-            lastT = performance.now();
-            animate(lastT);
-          }
-        });
-
-        window.addEventListener("beforeunload", function () {
-          if (rafId) cancelAnimationFrame(rafId);
-          shieldGeo.dispose(); shieldMat.dispose(); shieldEdgeGeo.dispose(); shieldEdgeMat.dispose();
-          chkGeo.dispose(); chkMat.dispose();
-          cageGeo.dispose(); cageEdgeGeo.dispose(); cageMat.dispose();
-          ring1Geo.dispose(); ring2Geo.dispose(); ring1Mat.dispose(); ring2Mat.dispose();
-          sonarGeo.dispose(); sonarMat.dispose();
-          beamPlaneGeo.dispose(); beamPlaneMat.dispose(); beamTex.dispose();
-          edgeGeo.dispose(); edgeMat.dispose();
-          burstGeo.dispose(); burstMat.dispose();
-          docBoxGeo.dispose();
-          floatingDocs.forEach(function (fd) { fd.texScan.dispose(); fd.texOk.dispose(); fd.mat.dispose(); });
-          pGeo.dispose(); pMat.dispose(); spriteTex.dispose();
-          envRT.dispose(); pmrem.dispose(); renderer.dispose();
-        });
-
-        requestAnimationFrame(animate);
-      } catch (err) {}
+      rafTilt=requestAnimationFrame(tickTilt);
+    }
+    rafTilt=requestAnimationFrame(tickTilt);
+  }
+
+  /* 60-dot Particle Canvas (idle-started, dpr<=1.5, paused when hidden) */
+  function initParticles(){
+    if(reduced||window.innerWidth<768)return;
+    var canvas=document.getElementById("particleCanvas");
+    if(!canvas)return;
+    var ctx=canvas.getContext("2d");
+    var dpr=Math.min(window.devicePixelRatio||1,1.5),w=0,h=0,rafP=0;
+    function resize(){
+      w=window.innerWidth;h=window.innerHeight;
+      canvas.width=Math.floor(w*dpr);canvas.height=Math.floor(h*dpr);
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+    }
+    resize();
+    window.addEventListener("resize",resize);
+    var dots=[];
+    for(var i=0;i<60;i++){
+      dots.push({x:Math.random()*w*0.62,y:Math.random()*h,r:1+Math.random()*1.8,vy:0.25+Math.random()*0.45,a:0.15+Math.random()*0.4});
+    }
+    function frame(){
+      if(document.hidden){rafP=0;return;}
+      ctx.clearRect(0,0,w,h);
+      var dark=getTheme()==="dark";
+      ctx.fillStyle=dark?"rgba(56,189,248,":"rgba(2,132,199,";
+      for(var i=0;i<dots.length;i++){
+        var d=dots[i];d.y-=d.vy;if(d.y<-8){d.y=h+8;d.x=Math.random()*w*0.62;}
+        ctx.beginPath();ctx.fillStyle=(dark?"rgba(56,189,248,":"rgba(2,132,199,")+d.a+")";
+        ctx.arc(d.x,d.y,d.r,0,Math.PI*2);ctx.fill();
+      }
+      rafP=requestAnimationFrame(frame);
+    }
+    rafP=requestAnimationFrame(frame);
+    document.addEventListener("visibilitychange",function(){
+      if(!document.hidden&&!rafP&&window.innerWidth>=768)rafP=requestAnimationFrame(frame);
     });
-  </script>
+  }
+  if("requestIdleCallback" in window)requestIdleCallback(initParticles,{timeout:400});
+  else setTimeout(initParticles,300);
+
+  document.addEventListener("visibilitychange",function(){
+    if(!document.hidden&&!reduced){seqStart=performance.now();if(!rafSeq)rafSeq=requestAnimationFrame(updateScan);}
+    else{if(rafSeq){cancelAnimationFrame(rafSeq);rafSeq=0;}}
+  });
+
+  /* Form & Auth State */
+  var mode="signin";
+  var tabSignin=document.getElementById("tabSignin");
+  var tabSignup=document.getElementById("tabSignup");
+  var modeSwitch=document.getElementById("modeSwitch");
+  var flipStage=document.getElementById("flipStage");
+  var formTitle=document.getElementById("formTitle");
+  var formSub=document.getElementById("formSub");
+  var nameGroup=document.getElementById("nameGroup");
+  var nameInput=document.getElementById("nameInput");
+  var emailInput=document.getElementById("emailInput");
+  var passwordInput=document.getElementById("passwordInput");
+  var rememberChk=document.getElementById("rememberChk");
+  var metaRow=document.getElementById("metaRow");
+  var submitBtn=document.getElementById("submitBtn");
+  var submitLabel=document.getElementById("submitLabel");
+  var eyeBtn=document.getElementById("eyeBtn");
+  var eyeOpen=document.getElementById("eyeOpen");
+  var eyeClosed=document.getElementById("eyeClosed");
+  var pwMeter=document.getElementById("pwMeter");
+  var pwFill=document.getElementById("pwFill");
+  var pwText=document.getElementById("pwText");
+  var feedbackBanner=document.getElementById("feedbackBanner");
+  var setupBanner=document.getElementById("setupBanner");
+  var sessionBanner=document.getElementById("sessionBanner");
+  var warmupBanner=document.getElementById("warmupBanner");
+  var forgotBtn=document.getElementById("forgotBtn");
+  var resetBox=document.getElementById("resetBox");
+  var resetEmailInput=document.getElementById("resetEmailInput");
+  var resetCancel=document.getElementById("resetCancel");
+  var resetSend=document.getElementById("resetSend");
+  var altActions=document.getElementById("altActions");
+  var googleBtn=document.getElementById("googleBtn");
+  var demoBtn=document.getElementById("demoBtn");
+  var verSpan=document.getElementById("verSpan");
+  var nameErr=document.getElementById("nameErr");
+  var emailErr=document.getElementById("emailErr");
+  var pwErr=document.getElementById("pwErr");
+  var lastNonce="";
+
+  function setMode(next){
+    if(mode===next)return;
+    mode=next;
+    flipStage.classList.add("is-flipping");
+    setTimeout(function(){flipStage.classList.remove("is-flipping");},240);
+    var isUp=mode==="signup";
+    modeSwitch.classList.toggle("is-signup",isUp);
+    tabSignin.classList.toggle("is-active",!isUp);
+    tabSignup.classList.toggle("is-active",isUp);
+    nameGroup.classList.toggle("hidden",!isUp);
+    metaRow.classList.toggle("hidden",isUp);
+    pwMeter.classList.toggle("show",isUp&&passwordInput.value.length>0);
+    passwordInput.setAttribute("autocomplete",isUp?"new-password":"current-password");
+    formTitle.textContent=isUp?"Create your account":"Welcome back";
+    formSub.textContent=isUp?"Provision your DocuShield AI forensic workspace.":"Sign in to inspect scans, audit logs, and PDF reports.";
+    submitLabel.textContent=isUp?"Create account":"Sign in";
+    [nameErr,emailErr,pwErr].forEach(function(e){e.classList.remove("show");});
+    feedbackBanner.classList.remove("show");
+    resetBox.classList.remove("show");
+    sendHeight();
+  }
+  tabSignin.addEventListener("click",function(){setMode("signin");});
+  tabSignup.addEventListener("click",function(){setMode("signup");});
+
+  eyeBtn.addEventListener("click",function(){
+    var show=passwordInput.type==="password";
+    passwordInput.type=show?"text":"password";
+    eyeOpen.classList.toggle("hidden",show);
+    eyeClosed.classList.toggle("hidden",!show);
+  });
+
+  passwordInput.addEventListener("input",function(){
+    if(mode!=="signup"){pwMeter.classList.remove("show");return;}
+    var v=passwordInput.value;
+    pwMeter.classList.toggle("show",v.length>0);
+    var s=0;if(v.length>=6)s++;if(v.length>=10)s++;if(/[A-Z]/.test(v)&&/[a-z]/.test(v))s++;if(/\d/.test(v)||/[^A-Za-z0-9]/.test(v))s++;
+    var w=["25%","50%","78%","100%"][Math.max(0,s-1)]||"12%";
+    var c=["var(--danger)","var(--warning)","var(--primary)","var(--success)"][Math.max(0,s-1)]||"var(--danger)";
+    var t=["Weak","Fair","Good","Strong"][Math.max(0,s-1)]||"Weak";
+    pwFill.style.width=w;pwFill.style.background=c;pwText.textContent=t;
+  });
+
+  forgotBtn.addEventListener("click",function(){
+    resetBox.classList.toggle("show");
+    if(emailInput.value.trim())resetEmailInput.value=emailInput.value.trim();
+    sendHeight();
+  });
+  resetCancel.addEventListener("click",function(){resetBox.classList.remove("show");sendHeight();});
+  resetSend.addEventListener("click",function(){
+    var em=resetEmailInput.value.trim();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){
+      showFeedback("error","Please enter a valid email address for password reset.");return;
+    }
+    sendVal({mode:"reset",email:em,theme:getTheme(),nonce:"rst_"+Date.now()});
+  });
+
+  function showFeedback(status,msg){
+    if(!msg){feedbackBanner.classList.remove("show");return;}
+    if(!setupBanner.classList.contains("hidden")&&msg===setupBanner.textContent)setupBanner.classList.add("hidden");
+    feedbackBanner.className="banner show "+(status==="success"?"success":(status==="info"?"info":"error"));
+    feedbackBanner.textContent=msg;
+    sendHeight();
+  }
+
+  function setLoading(on){
+    submitBtn.disabled=on;
+    submitBtn.classList.toggle("is-loading",on);
+  }
+
+  document.getElementById("authForm").addEventListener("submit",function(ev){
+    ev.preventDefault();
+    var ok=true;
+    if(mode==="signup"&&nameInput.value.trim().length<2){nameErr.classList.add("show");ok=false;}else nameErr.classList.remove("show");
+    var em=emailInput.value.trim();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){emailErr.classList.add("show");ok=false;}else emailErr.classList.remove("show");
+    var pw=passwordInput.value;
+    if(pw.length<6){pwErr.classList.add("show");ok=false;}else pwErr.classList.remove("show");
+    if(!ok){triggerErrorEffects();return;}
+    setLoading(true);
+    sendVal({
+      mode:mode,name:nameInput.value.trim(),email:em,password:pw,
+      remember:!!rememberChk.checked,theme:getTheme(),nonce:"auth_"+Date.now()
+    });
+  });
+
+  demoBtn.addEventListener("click",function(){
+    setLoading(true);
+    sendVal({mode:"demo",theme:getTheme(),nonce:"demo_"+Date.now()});
+  });
+  googleBtn.addEventListener("click",function(){
+    setLoading(true);
+    sendVal({mode:"google",theme:getTheme(),nonce:"ggl_"+Date.now()});
+  });
+
+  function triggerErrorEffects(){
+    cardShell.classList.remove("is-shaking");
+    void cardShell.offsetWidth;
+    cardShell.classList.add("is-shaking");
+    var top=layers[layers.length-1];
+    if(top){top.classList.add("is-error-flash");setTimeout(function(){top.classList.remove("is-error-flash");},900);}
+  }
+  function triggerSuccessTransition(){
+    forceDone=true;scanSpeedMult=3.2;
+    layers.forEach(function(l,i){
+      l.classList.remove("is-error-flash","is-active");
+      l.classList.add("is-done");
+      if(i===4)l.classList.add("show-verdict");
+      if(chips[i])chips[i].innerHTML=tickSvg+"Verified";
+    });
+    setTimeout(function(){cardShell.classList.add("is-leaving");},420);
+    setTimeout(function(){
+      sendVal({mode:"complete_transition",theme:getTheme(),nonce:"ok_"+Date.now()});
+    },780);
+  }
+
+  /* Streamlit Component Render Event */
+  window.addEventListener("message",function(event){
+    var d=event.data;
+    if(!d||d.type!=="streamlit:render")return;
+    var a=d.args||{};
+    if(a.version)verSpan.textContent=a.version;
+    if(a.ui_theme==="light"||a.ui_theme==="dark"){
+      var saved=null;try{saved=localStorage.getItem("docushield_theme");}catch(_){}
+      if(!saved)setTheme(a.ui_theme,false);
+    }
+    var hasAnyAlt=!!(a.demo_enabled||a.google_enabled);
+    altActions.classList.toggle("hidden",!hasAnyAlt);
+    demoBtn.classList.toggle("hidden",!a.demo_enabled);
+    googleBtn.classList.toggle("hidden",!a.google_enabled);
+    setupBanner.classList.toggle("show",!a.auth_configured);
+    setupBanner.classList.toggle("hidden",!!a.auth_configured);
+    sessionBanner.classList.toggle("show",!!a.session_expired_notice);
+    warmupBanner.classList.toggle("show",!!a.warmup_slow);
+    if(a.remembered_email&&!emailInput.value)emailInput.value=a.remembered_email;
+
+    if(a.result_nonce&&a.result_nonce!==lastNonce){
+      lastNonce=a.result_nonce;
+      setLoading(false);
+      if(a.result_status==="success"){
+        showFeedback("success",a.result_message||"Signed in. Opening forensic workspace...");
+        triggerSuccessTransition();
+      }else if(a.result_status==="error"){
+        showFeedback("error",a.result_message||"Authentication failed.");
+        triggerErrorEffects();
+      }else if(a.result_status==="info"){
+        showFeedback("info",a.result_message||"");
+      }
+    }
+    sendHeight();
+  });
+  window.addEventListener("resize",sendHeight);
+  setTimeout(sendHeight,60);
+})();
+</script>
 </body>
 </html>

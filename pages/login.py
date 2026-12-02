@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from pathlib import Path
 from typing import Any, Dict
@@ -23,6 +24,37 @@ from ui.theme import render_html
 
 _FRONTEND_DIR = str(Path(__file__).resolve().parent.parent / "frontend" / "login")
 _login_component = components.declare_component("docushield_3d_login", path=_FRONTEND_DIR)
+_WARMUP_LOCK = threading.Lock()
+_WARMUP_STARTED = False
+_WARMUP_DONE = False
+_WARMUP_START_TS = 0.0
+
+
+def _background_warmup_worker() -> None:
+    """Silently warm up heavy forensic modules in a daemon thread while user types credentials."""
+    global _WARMUP_DONE
+    try:
+        from services.firestore import get_firestore_service
+
+        get_firestore_service()
+    except Exception:
+        pass
+    try:
+        import services.ocr  # noqa: F401
+    except Exception:
+        pass
+    _WARMUP_DONE = True
+
+
+def _ensure_background_warmup() -> bool:
+    """Kick off background warm-up once and return True only if warm-up has been running > 3s."""
+    global _WARMUP_STARTED, _WARMUP_START_TS
+    with _WARMUP_LOCK:
+        if not _WARMUP_STARTED:
+            _WARMUP_STARTED = True
+            _WARMUP_START_TS = time.monotonic()
+            threading.Thread(target=_background_warmup_worker, daemon=True).start()
+    return (not _WARMUP_DONE) and ((time.monotonic() - _WARMUP_START_TS) > 3.0)
 
 
 def _inject_fullscreen_iframe_css() -> None:
@@ -73,12 +105,15 @@ def render_login() -> None:
 
     feedback: Dict[str, Any] = st.session_state.get("_login_feedback") or {}
     session_expired_notice = bool(st.session_state.pop("session_expired", False))
+    warmup_slow = _ensure_background_warmup()
 
     event = _login_component(
         auth_configured=auth_configured,
         demo_enabled=demo_enabled,
         google_enabled=google_enabled,
         version=APP_VERSION,
+        ui_theme=str(st.session_state.get("ui_theme") or ""),
+        warmup_slow=warmup_slow,
         result_nonce=feedback.get("nonce", ""),
         result_status=feedback.get("status", ""),
         result_message=feedback.get("message", ""),
@@ -90,6 +125,9 @@ def render_login() -> None:
 
     if not isinstance(event, dict):
         return
+    req_theme = str(event.get("theme") or "").strip().lower()
+    if req_theme in ("light", "dark"):
+        st.session_state["ui_theme"] = req_theme
 
     ev_nonce = str(event.get("nonce") or "")
     if not ev_nonce or ev_nonce == st.session_state.get("_last_login_nonce"):
@@ -97,6 +135,8 @@ def render_login() -> None:
     st.session_state["_last_login_nonce"] = ev_nonce
 
     action = str(event.get("mode") or "")
+    if action == "theme_sync":
+        return
 
     # Hand-off after 900ms 3D success camera transition finishes
     if action == "complete_transition":
@@ -146,7 +186,7 @@ def render_login() -> None:
         ok, msg = send_password_reset(email)
         st.session_state["_login_feedback"] = {
             "nonce": ev_nonce,
-            "status": "reset_sent" if ok else "error",
+            "status": "info" if ok else "error",
             "message": msg,
         }
         st.rerun()

@@ -38,12 +38,12 @@ def format_relative_time(ts: Any) -> str:
 
 
 def render_verdict_pill(score: int) -> str:
-    """Return subtle tinted pill HTML (soft background + solid text color) for 3 calibrated tiers."""
+    """Return subtle tinted pill HTML (soft background + WCAG AA text color) for 3 calibrated tiers."""
     if score <= 30:
-        return f'<span class="ds-pill success">{lucide_svg("check-circle-2", 12, "#34D399")} Authentic</span>'
+        return f'<span class="ds-pill success">{lucide_svg("check-circle-2", 12, "currentColor")} Authentic</span>'
     if score <= 65:
-        return f'<span class="ds-pill warning">{lucide_svg("alert-triangle", 12, "#F5B94C")} Needs Review</span>'
-    return f'<span class="ds-pill danger">{lucide_svg("shield-alert", 12, "#FB7185")} Suspicious</span>'
+        return f'<span class="ds-pill warning">{lucide_svg("alert-triangle", 12, "currentColor")} Needs Review</span>'
+    return f'<span class="ds-pill danger">{lucide_svg("shield-alert", 12, "currentColor")} Suspicious</span>'
 
 
 def render_topbar(
@@ -86,8 +86,19 @@ def render_topbar(
         theme_icon = "☀️" if is_dark else "🌙"
         help_lbl = "Switch to Light Mode" if is_dark else "Switch to Dark Mode"
         if st.button(theme_icon, key=f"tb_theme_{active_key}", help=help_lbl, use_container_width=True):
-            st.session_state["ui_theme"] = "light" if is_dark else "dark"
+            next_theme = "light" if is_dark else "dark"
+            st.session_state["ui_theme"] = next_theme
+            st.session_state["_sync_theme_ls"] = next_theme
             st.rerun()
+
+    sync_theme = st.session_state.pop("_sync_theme_ls", None)
+    if sync_theme in ("light", "dark"):
+        import streamlit.components.v1 as components
+
+        components.html(
+            f"<script>try{{localStorage.setItem('docushield_theme','{sync_theme}');}}catch(_){{}}</script>",
+            height=0,
+        )
 
     with col_bell:
         bell_label = f"🔔 {len(flagged)}" if flagged else "🔔"
@@ -173,20 +184,20 @@ def render_verdict_card(
 ) -> None:
     """Render designed verdict card inside st.container(border=True) with 0-100 risk ring & pill."""
     if score <= 30:
-        verdict_label, tone, ring_col = "Likely Authentic", "success", "#34D399"
+        verdict_label, tone, ring_col = "Likely Authentic", "success", "var(--success)"
     elif score <= 65:
-        verdict_label, tone, ring_col = "Needs Review", "warning", "#F5B94C"
+        verdict_label, tone, ring_col = "Needs Review", "warning", "var(--warning)"
     else:
-        verdict_label, tone, ring_col = "Likely Suspicious", "danger", "#FB7185"
+        verdict_label, tone, ring_col = "Likely Suspicious", "danger", "var(--danger)"
 
     circumference = 251.2
     dash_offset = round(circumference * (1.0 - (max(0, min(100, score)) / 100.0)), 2)
     dup_chip = (
-        f'<span class="ds-pill primary">{lucide_svg("database", 12, "#0EA5E9")} Duplicate Hash Match</span>'
+        f'<span class="ds-pill primary">{lucide_svg("database", 12, "currentColor")} Duplicate Hash Match</span>'
         if duplicate_hit
         else ""
     )
-    t_icon = lucide_svg(doc_type_icon(doc_type), 14, "#8FA3BF")
+    t_icon = lucide_svg(doc_type_icon(doc_type), 14, "currentColor")
 
     with st.container(border=True):
         render_html(
@@ -275,8 +286,8 @@ def render_empty_state(icon_name: str, title: str, subtitle: str, bordered: bool
     """Render restrained empty-state placeholder cleanly (optional outer border)."""
     inner = (
         f'<div style="text-align:center; padding:24px 12px;">'
-        f'<div style="width:40px; height:40px; border-radius:10px; margin:0 auto 12px auto; background:var(--surface-2); display:flex; align-items:center; justify-content:center;">'
-        f'{lucide_svg(icon_name, 18, "#0EA5E9")}'
+        f'<div style="width:40px; height:40px; border-radius:10px; margin:0 auto 12px auto; background:var(--surface-2); color:var(--primary); display:flex; align-items:center; justify-content:center;">'
+        f'{lucide_svg(icon_name, 18, "currentColor")}'
         f'</div>'
         f'<div style="font-size:15px; font-weight:600; color:var(--text);">{esc(title)}</div>'
         f'<p style="font-size:13px; color:var(--muted); max-width:440px; margin:6px auto 0 auto;">{esc(subtitle)}</p>'

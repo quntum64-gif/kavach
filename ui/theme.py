@@ -1,8 +1,12 @@
-"""Single-source-of-truth Enterprise Design System CSS using stable Streamlit data-testid selectors."""
+"""Single-source-of-truth Enterprise Design System (Light & Dark CSS tokens + Plotly palette)."""
 
 from __future__ import annotations
 
+from typing import Any, Dict
+
 import streamlit as st
+
+_FONT_STACK = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Inter", Roboto, sans-serif'
 
 
 def render_html(html: str) -> None:
@@ -11,65 +15,159 @@ def render_html(html: str) -> None:
     st.markdown(cleaned, unsafe_allow_html=True)
 
 
-def inject_theme_css(is_dark: bool) -> None:
-    """Inject all dashboard CSS once at app startup using stable selectors only."""
+def get_plotly_theme(is_dark: bool) -> Dict[str, Any]:
+    """Return consistent transparent Plotly layout + WCAG-legible series palette for Light/Dark."""
     if is_dark:
-        tokens = """
-        --bg: #060B14;
-        --surface: #0D1726;
-        --surface-2: #121E31;
-        --border: rgba(148, 197, 255, 0.10);
-        --border-strong: rgba(148, 197, 255, 0.20);
+        colors = ["#0EA5E9", "#22D3EE", "#34D399", "#F5B94C", "#FB7185"]
+        text = "#EAF2FF"
+        muted = "#8FA3BF"
+        grid = "rgba(148, 197, 255, 0.14)"
+        hover_bg = "#0D192B"
+        hover_border = "rgba(148, 197, 255, 0.28)"
+    else:
+        colors = ["#0284C7", "#0D9488", "#D97706", "#DC2626"]
+        text = "#0B1B33"
+        muted = "#51637F"
+        grid = "#D5E2F3"
+        hover_bg = "#FFFFFF"
+        hover_border = "#B8CBE3"
+
+    layout: Dict[str, Any] = {
+        "paper_bgcolor": "rgba(0,0,0,0)",
+        "plot_bgcolor": "rgba(0,0,0,0)",
+        "font": {"family": _FONT_STACK, "color": text, "size": 12},
+        "margin": {"l": 12, "r": 12, "t": 16, "b": 12},
+        "hoverlabel": {
+            "bgcolor": hover_bg,
+            "bordercolor": hover_border,
+            "font": {"family": _FONT_STACK, "color": text, "size": 12},
+        },
+        "legend": {
+            "bgcolor": "rgba(0,0,0,0)",
+            "font": {"color": muted, "size": 12},
+        },
+        "xaxis": {
+            "showgrid": False,
+            "zeroline": False,
+            "tickfont": {"color": muted, "size": 11},
+            "title": {"font": {"color": muted, "size": 12}},
+        },
+        "yaxis": {
+            "gridcolor": grid,
+            "zerolinecolor": grid,
+            "tickfont": {"color": muted, "size": 11},
+            "title": {"font": {"color": muted, "size": 12}},
+        },
+    }
+    return {
+        "colors": colors,
+        "text": text,
+        "muted": muted,
+        "grid": grid,
+        "primary": colors[0],
+        "accent": colors[1],
+        "warning": colors[2],
+        "danger": colors[3],
+        "success": "#34D399" if is_dark else "#059669",
+        "layout": layout,
+    }
+
+
+def inject_theme_css(is_dark: bool) -> None:
+    """Inject complete CSS variable system and stable Streamlit selectors once at startup."""
+    mode_class = "ds-dark" if is_dark else "ds-light"
+    dark_override = (
+        """
+        --bg-0: #050A14;
+        --bg-1: #0B1B2E;
+        --bg: #050A14;
+        --surface: rgba(13, 25, 43, 0.68);
+        --surface-solid: #0D192B;
+        --surface-2: #122138;
+        --border: rgba(148, 197, 255, 0.14);
+        --border-strong: rgba(148, 197, 255, 0.28);
         --text: #EAF2FF;
         --muted: #8FA3BF;
-        --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px -10px rgba(0, 0, 0, 0.50);
-        --shadow-hover: 0 6px 16px rgba(0, 0, 0, 0.45), 0 12px 28px -10px rgba(0, 0, 0, 0.60);
-        --df-bg: #0D1726;
-        --df-alt: #121E31;
-        --df-header: #121E31;
+        --primary: #0EA5E9;
+        --primary-hover: #38BDF8;
+        --primary-text: #38BDF8;
+        --on-primary: #05101F;
+        --primary-soft: rgba(14, 165, 233, 0.16);
+        --accent: #22D3EE;
+        --btn-grad: linear-gradient(135deg, #0EA5E9 0%, #22D3EE 100%);
+        --success: #34D399;
+        --warning: #F5B94C;
+        --danger: #FB7185;
+        --info: #22D3EE;
+        --pill-success-bg: rgba(52, 211, 153, 0.16);
+        --pill-success-fg: #6EE7B7;
+        --pill-warning-bg: rgba(245, 185, 76, 0.16);
+        --pill-warning-fg: #FCD34D;
+        --pill-danger-bg: rgba(251, 113, 133, 0.18);
+        --pill-danger-fg: #FDA4AF;
+        --pill-info-bg: rgba(34, 211, 238, 0.16);
+        --pill-info-fg: #67E8F9;
+        --shadow-card: 0 8px 28px rgba(0, 8, 24, 0.45);
+        --shadow-hover: 0 14px 36px rgba(0, 8, 24, 0.58);
+        --df-bg: #0D192B;
+        --df-alt: #122138;
+        --df-header: #122138;
+        --code-bg: #081221;
+        --sb-bg: #070E1B;
         """
-    else:
-        tokens = """
-        --bg: #F4F7FB;
-        --surface: #FFFFFF;
-        --surface-2: #EEF2F7;
-        --border: #E2E8F0;
-        --border-strong: #CBD5E1;
-        --text: #0F172A;
-        --muted: #64748B;
-        --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.04), 0 6px 16px -6px rgba(15, 23, 42, 0.07);
-        --shadow-hover: 0 4px 12px rgba(15, 23, 42, 0.06), 0 12px 24px -8px rgba(15, 23, 42, 0.10);
-        --df-bg: #FFFFFF;
-        --df-alt: #F8FAFC;
-        --df-header: #F1F5F9;
-        """
+        if is_dark
+        else ""
+    )
 
     css = f"""
     <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
     <style>
     :root {{
-        --primary: #0EA5E9;
-        --primary-hover: #0284C7;
-        --primary-soft: rgba(14, 165, 233, 0.12);
-        --accent: #22D3EE;
-        --success: #34D399;
-        --success-soft: rgba(52, 211, 153, 0.14);
-        --warning: #F5B94C;
-        --warning-soft: rgba(245, 185, 76, 0.14);
-        --danger: #FB7185;
-        --danger-soft: rgba(251, 113, 133, 0.14);
-        --info: #22D3EE;
-        --info-soft: rgba(34, 211, 238, 0.14);
-        --brand-gold: #F5C451;
-        {tokens}
+        --bg-0: #EAF3FF;
+        --bg-1: #F5F9FF;
+        --bg: #EAF3FF;
+        --surface: rgba(255, 255, 255, 0.82);
+        --surface-solid: #FFFFFF;
+        --surface-2: #F1F6FD;
+        --border: #D5E2F3;
+        --border-strong: #B8CBE3;
+        --text: #0B1B33;
+        --muted: #51637F;
+        --primary: #0284C7;
+        --primary-hover: #0369A1;
+        --primary-text: #0369A1;
+        --on-primary: #FFFFFF;
+        --primary-soft: rgba(2, 132, 199, 0.12);
+        --accent: #0D9488;
+        --btn-grad: linear-gradient(135deg, #0369A1 0%, #0F766E 100%);
+        --success: #059669;
+        --warning: #B45309;
+        --danger: #DC2626;
+        --info: #075985;
+        --pill-success-bg: #D1FAE5;
+        --pill-success-fg: #065F46;
+        --pill-warning-bg: #FEF3C7;
+        --pill-warning-fg: #92400E;
+        --pill-danger-bg: #FEE2E2;
+        --pill-danger-fg: #991B1B;
+        --pill-info-bg: #E0F2FE;
+        --pill-info-fg: #075985;
+        --shadow-card: 0 10px 30px rgba(2, 60, 120, 0.10);
+        --shadow-hover: 0 14px 36px rgba(2, 60, 120, 0.14);
+        --df-bg: #FFFFFF;
+        --df-alt: #F1F6FD;
+        --df-header: #EAF3FF;
+        --code-bg: #F1F6FD;
+        --sb-bg: #F5F9FF;
+        {dark_override}
     }}
 
-    /* Global Canvas & Inter Typography (8px grid) */
+    /* Global Canvas & System-First Typography */
     html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {{
-        background-color: var(--bg) !important;
+        background: linear-gradient(160deg, var(--bg-1) 0%, var(--bg-0) 100%) !important;
         color: var(--text) !important;
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+        font-family: {_FONT_STACK} !important;
         font-size: 14px;
         line-height: 1.5;
         overflow-x: hidden !important;
@@ -81,12 +179,16 @@ def inject_theme_css(is_dark: bool) -> None:
     [data-testid="stMarkdownContainer"] h1,
     [data-testid="stMarkdownContainer"] h2,
     [data-testid="stMarkdownContainer"] h3,
-    [data-testid="stWidgetLabel"] p {{
+    [data-testid="stWidgetLabel"] p,
+    [data-testid="stCaptionContainer"] {{
         color: var(--text) !important;
-        font-family: 'Inter', sans-serif !important;
+        font-family: {_FONT_STACK} !important;
+    }}
+    [data-testid="stCaptionContainer"],
+    [data-testid="stCaptionContainer"] * {{
+        color: var(--muted) !important;
     }}
 
-    /* Hide Streamlit Default Chrome */
     #MainMenu, footer, [data-testid="stDeployButton"], [data-testid="stToolbarActions"] {{
         display: none !important;
     }}
@@ -100,7 +202,6 @@ def inject_theme_css(is_dark: bool) -> None:
         padding: 1.5rem 2rem 3rem 2rem !important;
     }}
 
-    /* CSS Micro-Animations (150-250ms, GPU-friendly + reduced motion) */
     @keyframes dsFadeUp {{
         from {{ opacity: 0; transform: translateY(8px); }}
         to {{ opacity: 1; transform: translateY(0); }}
@@ -118,9 +219,6 @@ def inject_theme_css(is_dark: bool) -> None:
         50% {{ transform: translateY(240px); opacity: 1; }}
         100% {{ transform: translateY(0); opacity: 0.65; }}
     }}
-    @keyframes dsRingDraw {{
-        from {{ stroke-dashoffset: 251.2; }}
-    }}
     @media (prefers-reduced-motion: reduce) {{
         *, *::before, *::after {{
             animation-duration: 0.01ms !important;
@@ -134,11 +232,9 @@ def inject_theme_css(is_dark: bool) -> None:
         outline-offset: 2px !important;
     }}
 
-    /* ==============================================================
-       SIDEBAR (Stable selectors, built-in icon + label single row)
-       ============================================================== */
+    /* Sidebar */
     [data-testid="stSidebar"] {{
-        background-color: var(--bg) !important;
+        background-color: var(--sb-bg) !important;
         border-right: 1px solid var(--border) !important;
     }}
     [data-testid="stSidebar"] > div {{
@@ -175,31 +271,28 @@ def inject_theme_css(is_dark: bool) -> None:
         background: var(--primary-soft) !important;
         border: none !important;
         border-left: 3px solid var(--primary) !important;
-        color: var(--text) !important;
+        color: var(--primary-text) !important;
         font-weight: 600 !important;
     }}
-    [data-testid="stSidebar"] [data-testid="stButton"] button[kind="primary"] p,
-    [data-testid="stSidebar"] [data-testid="stButton"] button[kind="primary"] span {{
-        color: var(--primary) !important;
+    [data-testid="stSidebar"] [data-testid="stButton"] button[kind="primary"] *,
+    [data-testid="stSidebar"] [data-testid="stButton"] button[data-testid="baseButton-primary"] *,
+    [data-testid="stSidebar"] [data-testid="stButton"] button[data-testid="stBaseButton-primary"] * {{
+        color: var(--primary-text) !important;
         font-weight: 600 !important;
     }}
-    [data-testid="stSidebar"] [data-testid="stButton"] button[kind="secondary"] p,
-    [data-testid="stSidebar"] [data-testid="stButton"] button[kind="secondary"] span {{
+    [data-testid="stSidebar"] [data-testid="stButton"] button[kind="secondary"] * {{
         color: inherit !important;
-    }}
-    [data-testid="stSidebar"] [data-testid="stCheckbox"] {{
-        padding: 2px 0 !important;
     }}
     [data-testid="stSidebar"] [data-testid="stCheckbox"] label p {{
         font-size: 13px !important;
         color: var(--muted) !important;
     }}
 
-    /* ==============================================================
-       UNIFORM CARDS & METRIC CONTAINERS (st.container(border=True))
-       ============================================================== */
+    /* Cards & Metrics */
     [data-testid="stVerticalBlockBorderWrapper"] {{
         background: var(--surface) !important;
+        backdrop-filter: blur(12px) !important;
+        -webkit-backdrop-filter: blur(12px) !important;
         border: 1px solid var(--border) !important;
         border-radius: 14px !important;
         padding: 20px 24px !important;
@@ -219,7 +312,6 @@ def inject_theme_css(is_dark: bool) -> None:
         overflow: visible !important;
     }}
 
-    /* Staggered card entrance across row columns */
     [data-testid="stColumn"]:nth-child(1) [data-testid="stVerticalBlockBorderWrapper"] {{ animation-delay: 0ms; }}
     [data-testid="stColumn"]:nth-child(2) [data-testid="stVerticalBlockBorderWrapper"] {{ animation-delay: 40ms; }}
     [data-testid="stColumn"]:nth-child(3) [data-testid="stVerticalBlockBorderWrapper"] {{ animation-delay: 80ms; }}
@@ -227,10 +319,17 @@ def inject_theme_css(is_dark: bool) -> None:
     [data-testid="stColumn"]:nth-child(5) [data-testid="stVerticalBlockBorderWrapper"] {{ animation-delay: 160ms; }}
 
     [data-testid="stMetric"] {{
-        background: var(--surface) !important;
+        background: var(--surface-solid) !important;
         border: 1px solid var(--border) !important;
         border-radius: 14px !important;
         padding: 16px 20px !important;
+    }}
+    [data-testid="stMetricLabel"] *,
+    [data-testid="stMetricDelta"] {{
+        color: var(--muted) !important;
+    }}
+    [data-testid="stMetricValue"] {{
+        color: var(--text) !important;
     }}
 
     .ds-kpi-label {{
@@ -270,7 +369,7 @@ def inject_theme_css(is_dark: bool) -> None:
         margin: 4px 0 0 0;
     }}
 
-    /* Tinted Status Pills */
+    /* High-Contrast Semantic Pills (WCAG AA compliant in Light & Dark) */
     .ds-pill {{
         display: inline-flex;
         align-items: center;
@@ -283,19 +382,17 @@ def inject_theme_css(is_dark: bool) -> None:
         color: var(--muted);
         white-space: nowrap;
     }}
-    .ds-pill.success {{ background: var(--success-soft); color: var(--success); }}
-    .ds-pill.warning {{ background: var(--warning-soft); color: var(--warning); }}
-    .ds-pill.danger  {{ background: var(--danger-soft);  color: var(--danger); }}
-    .ds-pill.info    {{ background: var(--info-soft);    color: var(--info); }}
-    .ds-pill.primary {{ background: var(--primary-soft); color: var(--primary); }}
+    .ds-pill.success {{ background: var(--pill-success-bg); color: var(--pill-success-fg); }}
+    .ds-pill.warning {{ background: var(--pill-warning-bg); color: var(--pill-warning-fg); }}
+    .ds-pill.danger  {{ background: var(--pill-danger-bg);  color: var(--pill-danger-fg); }}
+    .ds-pill.info    {{ background: var(--pill-info-bg);    color: var(--pill-info-fg); }}
+    .ds-pill.primary {{ background: var(--primary-soft); color: var(--primary-text); }}
 
-    /* ==============================================================
-       MAIN CONTENT BUTTONS (Neutral secondary, gradient ONLY on main CTA)
-       ============================================================== */
+    /* Main Content Buttons (on-primary text always contrasts with gradient) */
     [data-testid="stMain"] [data-testid="stButton"] button,
     [data-testid="stMain"] [data-testid="stDownloadButton"] button,
     [data-testid="stMain"] [data-testid="stPopover"] button {{
-        background: var(--surface) !important;
+        background: var(--surface-solid) !important;
         color: var(--text) !important;
         border: 1px solid var(--border) !important;
         border-radius: 10px !important;
@@ -315,34 +412,43 @@ def inject_theme_css(is_dark: bool) -> None:
     [data-testid="stMain"] button[data-testid="baseButton-primary"],
     [data-testid="stMain"] button[data-testid="stBaseButton-primary"],
     [data-testid="stMain"] [data-testid="stFormSubmitButton"] button {{
-        background: linear-gradient(90deg, var(--primary) 0%, var(--accent) 100%) !important;
-        color: #03111E !important;
+        background: var(--btn-grad) !important;
+        color: var(--on-primary) !important;
         border: none !important;
         font-weight: 600 !important;
+        box-shadow: 0 6px 18px var(--primary-soft) !important;
     }}
     [data-testid="stMain"] button[kind="primary"] *,
+    [data-testid="stMain"] button[data-testid="baseButton-primary"] *,
+    [data-testid="stMain"] button[data-testid="stBaseButton-primary"] *,
     [data-testid="stMain"] [data-testid="stFormSubmitButton"] button * {{
-        color: #03111E !important;
+        color: var(--on-primary) !important;
     }}
 
-    /* ==============================================================
-       INPUTS, UNIFIED SELECTS, SEGMENTED CONTROL, DATAFRAMES, EXPANDERS
-       ============================================================== */
+    /* Inputs, Unified Selects, Segmented Control, Tabs, Popovers */
     [data-testid="stTextInput"] input,
-    [data-testid="stTextArea"] textarea {{
-        background-color: var(--surface-2) !important;
+    [data-testid="stTextArea"] textarea,
+    [data-testid="stNumberInput"] input {{
+        background-color: var(--surface-solid) !important;
         color: var(--text) !important;
         border: 1px solid var(--border) !important;
         border-radius: 10px !important;
         padding: 8px 12px !important;
         font-size: 13px !important;
     }}
-    [data-testid="stTextInput"] input:focus {{
+    [data-testid="stTextInput"] input::placeholder,
+    [data-testid="stTextArea"] textarea::placeholder {{
+        color: var(--muted) !important;
+        opacity: 1 !important;
+    }}
+    [data-testid="stTextInput"] input:focus,
+    [data-testid="stTextArea"] textarea:focus {{
         border-color: var(--primary) !important;
+        box-shadow: 0 0 0 3px var(--primary-soft) !important;
     }}
 
     [data-baseweb="select"] > div {{
-        background-color: var(--surface-2) !important;
+        background-color: var(--surface-solid) !important;
         border: 1px solid var(--border) !important;
         border-radius: 10px !important;
         min-height: 40px !important;
@@ -360,21 +466,68 @@ def inject_theme_css(is_dark: bool) -> None:
         fill: var(--muted) !important;
     }}
     [data-baseweb="popover"],
+    [data-baseweb="popover"] > div,
     [data-baseweb="menu"],
+    ul[role="listbox"],
     li[data-baseweb="menu-item"] {{
-        background-color: var(--surface) !important;
+        background-color: var(--surface-solid) !important;
+        color: var(--text) !important;
+        border-color: var(--border) !important;
+    }}
+    li[data-baseweb="menu-item"]:hover,
+    li[data-baseweb="menu-item"][aria-selected="true"] {{
+        background-color: var(--surface-2) !important;
         color: var(--text) !important;
     }}
-    li[data-baseweb="menu-item"]:hover {{
-        background-color: var(--surface-2) !important;
+
+    /* Segmented Control & Tabs */
+    [data-testid="stSegmentedControl"] [data-baseweb="button-group"],
+    [data-testid="stSegmentedControl"] {{
+        background: var(--surface-2) !important;
+        border: 1px solid var(--border) !important;
+        border-radius: 10px !important;
+    }}
+    [data-testid="stSegmentedControl"] button {{
+        background: transparent !important;
+        color: var(--muted) !important;
+        border: none !important;
+    }}
+    [data-testid="stSegmentedControl"] button[aria-pressed="true"],
+    [data-testid="stSegmentedControl"] button[kind="active"] {{
+        background: var(--surface-solid) !important;
+        color: var(--text) !important;
+        font-weight: 600 !important;
+        box-shadow: 0 2px 6px rgba(11, 27, 51, 0.08) !important;
+    }}
+    [data-baseweb="tab-list"] {{
+        border-bottom: 1px solid var(--border) !important;
+        gap: 6px !important;
+    }}
+    [data-baseweb="tab"] {{
+        color: var(--muted) !important;
+        background: transparent !important;
+    }}
+    [data-baseweb="tab"][aria-selected="true"] {{
+        color: var(--primary-text) !important;
+        font-weight: 600 !important;
     }}
 
-    [data-testid="stFileUploader"] {{
+    /* File Uploader */
+    [data-testid="stFileUploader"],
+    [data-testid="stFileUploaderDropzone"] {{
         background: var(--surface-2) !important;
         border: 1.5px dashed var(--border-strong) !important;
         border-radius: 12px !important;
-        padding: 12px !important;
+        color: var(--text) !important;
     }}
+    [data-testid="stFileUploaderDropzone"] * {{
+        color: var(--text) !important;
+    }}
+    [data-testid="stFileUploaderDropzone"] small {{
+        color: var(--muted) !important;
+    }}
+
+    /* DataFrame, Alerts, Toasts, Tooltips, Code/JSON, Progress */
     [data-testid="stDataFrame"] {{
         background: var(--df-bg) !important;
         border: 1px solid var(--border) !important;
@@ -383,13 +536,48 @@ def inject_theme_css(is_dark: bool) -> None:
         --gdg-bg-cell-medium: var(--df-alt) !important;
         --gdg-bg-header: var(--df-header) !important;
         --gdg-text-dark: var(--text) !important;
-        --gdg-text-medium: var(--text) !important;
+        --gdg-text-medium: var(--muted) !important;
+        --gdg-text-header: var(--text) !important;
         --gdg-border-color: var(--border) !important;
     }}
     [data-testid="stExpander"] {{
-        background: var(--surface) !important;
+        background: var(--surface-solid) !important;
         border: 1px solid var(--border) !important;
         border-radius: 12px !important;
+    }}
+    [data-testid="stExpander"] summary,
+    [data-testid="stExpander"] summary * {{
+        color: var(--text) !important;
+    }}
+    [data-testid="stAlert"] {{
+        background: var(--surface-solid) !important;
+        border: 1px solid var(--border) !important;
+        color: var(--text) !important;
+        border-radius: 12px !important;
+    }}
+    [data-testid="stToast"] {{
+        background: var(--surface-solid) !important;
+        color: var(--text) !important;
+        border: 1px solid var(--border) !important;
+        box-shadow: var(--shadow-card) !important;
+    }}
+    [data-testid="stTooltipContent"],
+    [role="tooltip"] {{
+        background: var(--surface-solid) !important;
+        color: var(--text) !important;
+        border: 1px solid var(--border) !important;
+    }}
+    [data-testid="stCodeBlock"],
+    [data-testid="stJson"],
+    [data-testid="stCodeBlock"] pre,
+    [data-testid="stJson"] pre {{
+        background: var(--code-bg) !important;
+        color: var(--text) !important;
+        border: 1px solid var(--border) !important;
+        border-radius: 10px !important;
+    }}
+    [data-testid="stProgress"] > div > div > div {{
+        background: linear-gradient(90deg, var(--primary), var(--accent)) !important;
     }}
 
     /* Scan Stage & Skeleton Shimmer */
@@ -442,4 +630,5 @@ def inject_theme_css(is_dark: bool) -> None:
     }}
     </style>
     """
+    _ = mode_class
     st.markdown("\n".join(line.strip() for line in css.strip().splitlines() if line.strip()), unsafe_allow_html=True)

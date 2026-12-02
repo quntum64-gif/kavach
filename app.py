@@ -43,28 +43,14 @@ st.set_page_config(
 )
 
 from core.config import APP_VERSION  # noqa: E402
-from pages.login import render_login  # noqa: E402
-from pages.overview import render as render_overview  # noqa: E402
-from pages.reports import render as render_reports  # noqa: E402
-from pages.settings import render as render_settings  # noqa: E402
-from pages.verification_history import render as render_history  # noqa: E402
-from pages.verify_document import render as render_verify  # noqa: E402
 from services.auth import check_and_touch_inactivity  # noqa: E402
-from services.firestore import (  # noqa: E402
-    clear_firestore_cache,
-    fetch_recent_analyses_cached,
-    get_firestore_service,
-)
-from ui.components import render_skeleton_loader  # noqa: E402
-from ui.icons import lucide_svg  # noqa: E402
-from ui.theme import inject_theme_css, render_html  # noqa: E402
 
 
 def _init_session_state() -> None:
     defaults = {
         "user": None,
         "nav_page": "Overview",
-        "ui_theme": "dark",
+        "ui_theme": "light",
         "analyst_id": "Arpit Patil",
         "session_results": [],
         "last_analysis": None,
@@ -149,14 +135,30 @@ def _merge_records(fb_records: List[Dict[str, Any]], is_demo: bool = False) -> L
 
 
 def main() -> None:
-    _init_session_state()
-    is_dark = st.session_state.get("ui_theme", "dark") == "dark"
-    inject_theme_css(is_dark)
+    if st.query_params.get("health") == "1":
+        st.json({"status": "ok", "version": APP_VERSION})
+        return
 
-    # STRICT AUTH GATE + Inactivity Auto-Logout
+    _init_session_state()
+
+    # STRICT AUTH GATE + Inactivity Auto-Logout (no heavy dashboard imports before login)
     if check_and_touch_inactivity() or not st.session_state.get("user"):
+        from pages.login import render_login
+
         render_login()
         return
+
+    from services.firestore import (
+        clear_firestore_cache,
+        fetch_recent_analyses_cached,
+        get_firestore_service,
+    )
+    from ui.components import render_skeleton_loader
+    from ui.icons import lucide_svg
+    from ui.theme import inject_theme_css, render_html
+
+    is_dark = st.session_state.get("ui_theme", "light") == "dark"
+    inject_theme_css(is_dark)
     user = st.session_state["user"]
 
     is_demo = bool(user.get("is_demo", False))
@@ -232,7 +234,7 @@ def main() -> None:
         if is_demo:
             render_html(
                 f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:10px; background:var(--surface); border:1px solid var(--border); margin-bottom:8px;'>"
-                f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--info);'>{lucide_svg('database', 13, '#38BDF8')} Demo Mode</span>"
+                f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--info);'>{lucide_svg('database', 13, 'currentColor')} Demo Mode</span>"
                 f"<span style='font-size:11px; color:var(--muted);'>Read-only</span></div>"
             )
             sync_fb = False
@@ -242,13 +244,13 @@ def main() -> None:
                 proj = html.escape(fb_service.status.project_id or "Cloud")
                 render_html(
                     f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:10px; background:var(--surface); border:1px solid var(--border); margin-bottom:10px;'>"
-                    f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--success);'>{lucide_svg('database', 13, '#10B981')} Firestore</span>"
+                    f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--success);'>{lucide_svg('database', 13, 'currentColor')} Firestore</span>"
                     f"<span style='font-size:11px; color:var(--muted);'>{proj}</span></div>"
                 )
             else:
                 render_html(
                     f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:10px; background:var(--surface); border:1px solid var(--border); margin-bottom:8px;'>"
-                    f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--warning);'>{lucide_svg('database', 13, '#F59E0B')} Local Session</span>"
+                    f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--warning);'>{lucide_svg('database', 13, 'currentColor')} Local Session</span>"
                     f"<span style='font-size:11px; color:var(--muted);'>Offline</span></div>"
                 )
                 if st.button("Reconnect Firestore", key="sb_reconnect", use_container_width=True):
@@ -271,7 +273,7 @@ def main() -> None:
 
         st.divider()
 
-        user_svg = lucide_svg("user", size=14, color="#0EA5E9")
+        user_svg = lucide_svg("user", size=14, color="var(--primary)")
         role_lbl = "Read-only Demo" if is_demo else (user.get("email") or "Authenticated")
         render_html(
             f"<div style='display:flex; align-items:center; gap:10px; padding:10px; border-radius:10px; background:var(--surface); border:1px solid var(--border); margin-bottom:8px;'>"
@@ -293,20 +295,30 @@ def main() -> None:
 
         render_html(
             "<div style='font-size:11px; color:var(--muted); text-align:center; margin-top:14px; letter-spacing:0.03em;'>"
-            "Powered by <span style='color:#F5C451; font-weight:600;'>Quantum Coders</span></div>"
+            "Powered by <span style='color:var(--primary-text); font-weight:600;'>Quantum Coders</span></div>"
         )
 
-    # Page Routing
+    # Lazy Page Routing (only import the active page)
     page = st.session_state.get("nav_page", "Overview")
     if page == "Overview":
+        from pages.overview import render as render_overview
+
         render_overview(all_records, fb_service.is_connected and not is_demo, analyst_id, is_dark, True)
     elif page == "Verify Document":
+        from pages.verify_document import render as render_verify
+
         render_verify(all_records, fb_service, sync_fb, upload_storage, analyst_id, True)
     elif page == "Verification History":
+        from pages.verification_history import render as render_history
+
         render_history(all_records, fb_service.is_connected and not is_demo, analyst_id, True)
     elif page == "Reports":
+        from pages.reports import render as render_reports
+
         render_reports(all_records, fb_service, sync_fb, upload_storage, analyst_id, True)
     else:
+        from pages.settings import render as render_settings
+
         render_settings(all_records, fb_service, analyst_id, True)
 
 

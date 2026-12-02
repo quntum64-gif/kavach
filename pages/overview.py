@@ -16,7 +16,7 @@ from ui.components import (
     render_verdict_pill,
 )
 from ui.icons import doc_type_icon, lucide_svg
-from ui.theme import render_html
+from ui.theme import get_plotly_theme, render_html
 
 _st_fragment = getattr(st, "fragment", lambda fn: fn)
 
@@ -34,19 +34,9 @@ def _parse_iso(ts: Any) -> datetime:
 
 
 def _plotly_layout_base(is_dark: bool) -> Dict[str, Any]:
-    muted = "#8A94A6" if is_dark else "#64748B"
-    grid = "rgba(255,255,255,0.06)" if is_dark else "rgba(15,23,42,0.06)"
-    tip_bg = "#151C2C" if is_dark else "#FFFFFF"
-    tip_fg = "#F1F5F9" if is_dark else "#0F172A"
-    return {
-        "paper_bgcolor": "rgba(0,0,0,0)",
-        "plot_bgcolor": "rgba(0,0,0,0)",
-        "font": {"family": "Inter, sans-serif", "color": muted, "size": 12},
-        "hovermode": "x unified",
-        "hoverlabel": {"bgcolor": tip_bg, "font": {"color": tip_fg, "size": 12}, "bordercolor": grid},
-        "xaxis": {"gridcolor": "rgba(0,0,0,0)", "zeroline": False, "showline": False},
-        "yaxis": {"gridcolor": grid, "zeroline": False, "showline": False},
-    }
+    layout = dict(get_plotly_theme(is_dark)["layout"])
+    layout["hovermode"] = "x unified"
+    return layout
 
 
 def _verdict_text(score: int) -> str:
@@ -69,7 +59,9 @@ def _render_activity_and_donut(records: List[Dict[str, Any]], is_dark: bool) -> 
     import plotly.graph_objects as go
 
     col_area, col_donut = st.columns([2, 1], gap="medium")
+    pt = get_plotly_theme(is_dark)
     base_layout = _plotly_layout_base(is_dark)
+    fill_area = "rgba(14,165,233,0.14)" if is_dark else "rgba(2,132,199,0.12)"
 
     with col_area:
         with st.container(border=True):
@@ -102,9 +94,9 @@ def _render_activity_and_donut(records: List[Dict[str, Any]], is_dark: bool) -> 
                     y=[total_by_day[d] for d in day_buckets],
                     name="Total Scans",
                     mode="lines+markers",
-                    line={"color": "#0EA5E9", "width": 2.2},
+                    line={"color": pt["primary"], "width": 2.2},
                     fill="tozeroy",
-                    fillcolor="rgba(14,165,233,0.12)",
+                    fillcolor=fill_area,
                     marker={"size": 4},
                 )
             )
@@ -114,7 +106,7 @@ def _render_activity_and_donut(records: List[Dict[str, Any]], is_dark: bool) -> 
                     y=[susp_by_day[d] for d in day_buckets],
                     name="Suspicious (>65)",
                     mode="lines",
-                    line={"color": "#FB7185", "width": 1.8, "dash": "dot"},
+                    line={"color": pt["danger"], "width": 1.8, "dash": "dot"},
                 )
             )
             fig_area.update_layout(
@@ -149,7 +141,7 @@ def _render_activity_and_donut(records: List[Dict[str, Any]], is_dark: bool) -> 
                                 hole=0.70,
                                 sort=False,
                                 marker={
-                                    "colors": ["#34D399", "#F5B94C", "#FB7185"],
+                                    "colors": [pt["success"], pt["warning"], pt["danger"]],
                                     "line": {"color": "#0D192B" if is_dark else "#FFFFFF", "width": 2},
                                 },
                                 textinfo="none",
@@ -172,7 +164,7 @@ def _render_activity_and_donut(records: List[Dict[str, Any]], is_dark: bool) -> 
                                 "x": 0.5,
                                 "y": 0.5,
                                 "showarrow": False,
-                                "font": {"color": "#EAF2FF" if is_dark else "#0F172A"},
+                                "font": {"color": pt["text"]},
                             }
                         ],
                     )
@@ -180,9 +172,9 @@ def _render_activity_and_donut(records: List[Dict[str, Any]], is_dark: bool) -> 
 
                 with c_leg:
                     items = [
-                        ("Authentic", auth_c, "#34D399"),
-                        ("Needs Review", rev_c, "#F5B94C"),
-                        ("Suspicious", susp_c, "#FB7185"),
+                        ("Authentic", auth_c, pt["success"]),
+                        ("Needs Review", rev_c, pt["warning"]),
+                        ("Suspicious", susp_c, pt["danger"]),
                     ]
                     leg_html = "<div style='display:flex; flex-direction:column; gap:12px;'>"
                     for lbl, cnt, col in items:
@@ -382,7 +374,7 @@ def _render_recent_and_indicators(records: List[Dict[str, Any]]) -> None:
                 rows_html = ""
                 for label, cnt, sev in ranked:
                     pct = int((cnt / max(1, max_c)) * 100)
-                    bar_col = "#FB7185" if sev in ("Critical", "High") else ("#F5B94C" if sev == "Medium" else "#0EA5E9")
+                    bar_col = "var(--danger)" if sev in ("Critical", "High") else ("var(--warning)" if sev == "Medium" else "var(--primary)")
                     esc_lbl = html.escape(label)
                     rows_html += (
                         "<div style='margin-bottom:12px;'>"
@@ -403,6 +395,7 @@ def _render_type_risk_and_feed(records: List[Dict[str, Any]], is_dark: bool) -> 
     import plotly.graph_objects as go
 
     col_bar, col_feed = st.columns([1.15, 1.0], gap="medium")
+    pt = get_plotly_theme(is_dark)
     base_layout = _plotly_layout_base(is_dark)
 
     with col_bar:
@@ -418,7 +411,7 @@ def _render_type_risk_and_feed(records: List[Dict[str, Any]], is_dark: bool) -> 
                     [{"type": str(r.get("document_type") or "Document"), "score": float(r.get("risk_score", 0) or 0)} for r in records]
                 )
                 grp = df_t.groupby("type", as_index=False)["score"].mean().sort_values("score")
-                colors = ["#34D399" if s <= 30 else ("#F5B94C" if s <= 65 else "#FB7185") for s in grp["score"]]
+                colors = [pt["success"] if s <= 30 else (pt["warning"] if s <= 65 else pt["danger"]) for s in grp["score"]]
                 fig_bar = go.Figure(
                     go.Bar(
                         x=grp["score"].round(1),
@@ -451,7 +444,7 @@ def _render_type_risk_and_feed(records: List[Dict[str, Any]], is_dark: bool) -> 
                     dtype = str(rec.get("document_type") or "Document")
                     sc = int(rec.get("risk_score", 0) or 0)
                     rel = format_relative_time(rec.get("upload_timestamp"))
-                    ico = lucide_svg(doc_type_icon(dtype), 14, "#8A94A6")
+                    ico = lucide_svg(doc_type_icon(dtype), 14, "currentColor")
                     pill = render_verdict_pill(sc)
                     feed_html += (
                         "<div style='display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 0; border-bottom:1px solid var(--border);'>"
