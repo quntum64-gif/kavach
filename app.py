@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import html
+import os
 import sys
 import time
 import types
 from datetime import datetime, timezone
 from typing import Any, Dict, List
+
+_APP_ROOT = os.path.dirname(os.path.abspath(__file__))
+if _APP_ROOT not in sys.path:
+    sys.path.insert(0, _APP_ROOT)
 
 # Ensure 'core' package resolves whether modules live in ./core or flat root (cloud fallback)
 if "core" not in sys.modules:
