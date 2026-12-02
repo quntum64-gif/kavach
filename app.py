@@ -50,7 +50,7 @@ def _init_session_state() -> None:
     defaults = {
         "user": None,
         "nav_page": "Overview",
-        "ui_theme": "light",
+        "ui_theme": "dark",
         "analyst_id": "Arpit Patil",
         "session_results": [],
         "last_analysis": None,
@@ -153,11 +153,10 @@ def main() -> None:
         fetch_recent_analyses_cached,
         get_firestore_service,
     )
-    from ui.components import render_skeleton_loader
     from ui.icons import lucide_svg
     from ui.theme import inject_theme_css, render_html
 
-    is_dark = st.session_state.get("ui_theme", "light") == "dark"
+    is_dark = st.session_state.get("ui_theme", "dark") == "dark"
     inject_theme_css(is_dark)
     user = st.session_state["user"]
 

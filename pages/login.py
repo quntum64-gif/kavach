@@ -31,12 +31,12 @@ _WARMUP_START_TS = 0.0
 
 
 def _background_warmup_worker() -> None:
-    """Quietly warm dashboard dependencies (Firestore & chart libs) without touching heavy OCR/CV."""
+    """Quietly warm Firestore summary records & chart libs while user types credentials."""
     global _WARMUP_DONE
     try:
-        from services.firestore import get_firestore_service
+        from services.firestore import prewarm_recent_analyses
 
-        get_firestore_service()
+        prewarm_recent_analyses(limit=50)
     except Exception:
         pass
     try:

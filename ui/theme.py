@@ -259,6 +259,11 @@ def inject_theme_css(is_dark: bool) -> None:
     [data-testid="stSidebar"] [data-testid="stButton"] button:hover {{
         background: var(--surface-2) !important;
         color: var(--text) !important;
+        border-color: transparent !important;
+        border-left: 3px solid var(--border-strong) !important;
+    }}
+    [data-testid="stSidebar"] [data-testid="stButton"] button:hover * {{
+        color: var(--text) !important;
     }}
     [data-testid="stSidebar"] [data-testid="stButton"] button[kind="primary"],
     [data-testid="stSidebar"] [data-testid="stButton"] button[data-testid="baseButton-primary"],
@@ -269,6 +274,13 @@ def inject_theme_css(is_dark: bool) -> None:
         color: var(--primary-text) !important;
         font-weight: 600 !important;
     }}
+    [data-testid="stSidebar"] [data-testid="stButton"] button[kind="primary"]:hover,
+    [data-testid="stSidebar"] [data-testid="stButton"] button[data-testid="baseButton-primary"]:hover,
+    [data-testid="stSidebar"] [data-testid="stButton"] button[data-testid="stBaseButton-primary"]:hover {{
+        background: var(--primary-soft) !important;
+        border-left: 3px solid var(--primary) !important;
+        color: var(--text) !important;
+    }}
     [data-testid="stSidebar"] [data-testid="stButton"] button[kind="primary"] *,
     [data-testid="stSidebar"] [data-testid="stButton"] button[data-testid="baseButton-primary"] *,
     [data-testid="stSidebar"] [data-testid="stButton"] button[data-testid="stBaseButton-primary"] * {{
@@ -276,14 +288,17 @@ def inject_theme_css(is_dark: bool) -> None:
         font-weight: 600 !important;
     }}
     [data-testid="stSidebar"] [data-testid="stButton"] button[kind="secondary"] * {{
-        color: inherit !important;
+        color: var(--muted) !important;
+    }}
+    [data-testid="stSidebar"] [data-testid="stButton"] button[kind="secondary"]:hover * {{
+        color: var(--text) !important;
     }}
     [data-testid="stSidebar"] [data-testid="stCheckbox"] label p {{
         font-size: 13px !important;
         color: var(--muted) !important;
     }}
 
-    /* Cards & Metrics (opaque surface-solid for fast GPU rendering without multi-layer blur lag) */
+    /* Cards & Metrics (opaque surface-solid for fast GPU rendering without blur/fade lag) */
     [data-testid="stVerticalBlockBorderWrapper"] {{
         background: var(--surface-solid) !important;
         border: 1px solid var(--border) !important;
@@ -293,10 +308,10 @@ def inject_theme_css(is_dark: bool) -> None:
         height: auto !important;
         min-height: 0 !important;
         overflow: visible !important;
-        transition: transform 160ms ease, box-shadow 160ms ease !important;
+        transition: border-color 140ms ease, box-shadow 140ms ease !important;
     }}
     [data-testid="stVerticalBlockBorderWrapper"]:hover {{
-        transform: translateY(-2px);
+        border-color: var(--border-strong) !important;
         box-shadow: var(--shadow-hover) !important;
     }}
     [data-testid="stVerticalBlockBorderWrapper"] > div {{
@@ -380,25 +395,43 @@ def inject_theme_css(is_dark: bool) -> None:
     .ds-pill.info    {{ background: var(--pill-info-bg);    color: var(--pill-info-fg); }}
     .ds-pill.primary {{ background: var(--primary-soft); color: var(--primary-text); }}
 
-    /* Main Content Buttons (on-primary text always contrasts with gradient) */
-    [data-testid="stMain"] [data-testid="stButton"] button,
+    /* Main Content Buttons (explicit text + child span colors in idle, hover & focus for Dark/Light) */
+    [data-testid="stMain"] [data-testid="stButton"] button:not([kind="primary"]):not([kind="segmented_control"]):not([kind="segmented_controlActive"]),
     [data-testid="stMain"] [data-testid="stDownloadButton"] button,
-    [data-testid="stMain"] [data-testid="stPopover"] button {{
-        background: var(--surface-solid) !important;
+    [data-testid="stMain"] [data-testid="stPopover"] button,
+    [data-testid="stMain"] button[data-testid="baseButton-secondary"],
+    [data-testid="stMain"] button[data-testid="stBaseButton-secondary"] {{
+        background: var(--surface-2) !important;
         color: var(--text) !important;
-        border: 1px solid var(--border) !important;
+        border: 1px solid var(--border-strong) !important;
         border-radius: 10px !important;
         font-weight: 500 !important;
         font-size: 13px !important;
         padding: 7px 14px !important;
         box-shadow: none !important;
-        transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease !important;
+        transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease !important;
     }}
-    [data-testid="stMain"] [data-testid="stButton"] button:hover,
+    [data-testid="stMain"] [data-testid="stButton"] button:not([kind="primary"]):not([kind="segmented_control"]):not([kind="segmented_controlActive"]) *,
+    [data-testid="stMain"] [data-testid="stDownloadButton"] button *,
+    [data-testid="stMain"] [data-testid="stPopover"] button *,
+    [data-testid="stMain"] button[data-testid="baseButton-secondary"] *,
+    [data-testid="stMain"] button[data-testid="stBaseButton-secondary"] * {{
+        color: var(--text) !important;
+    }}
+    [data-testid="stMain"] [data-testid="stButton"] button:not([kind="primary"]):not([kind="segmented_control"]):not([kind="segmented_controlActive"]):hover,
     [data-testid="stMain"] [data-testid="stDownloadButton"] button:hover,
-    [data-testid="stMain"] [data-testid="stPopover"] button:hover {{
-        background: var(--surface-2) !important;
-        border-color: var(--border-strong) !important;
+    [data-testid="stMain"] [data-testid="stPopover"] button:hover,
+    [data-testid="stMain"] button[data-testid="baseButton-secondary"]:hover,
+    [data-testid="stMain"] button[data-testid="stBaseButton-secondary"]:hover,
+    [data-testid="stMain"] [data-testid="stPopover"] button:focus {{
+        background: var(--primary-soft) !important;
+        border-color: var(--primary) !important;
+        color: var(--text) !important;
+    }}
+    [data-testid="stMain"] [data-testid="stButton"] button:not([kind="primary"]):not([kind="segmented_control"]):not([kind="segmented_controlActive"]):hover *,
+    [data-testid="stMain"] [data-testid="stDownloadButton"] button:hover *,
+    [data-testid="stMain"] [data-testid="stPopover"] button:hover * {{
+        color: var(--text) !important;
     }}
     [data-testid="stMain"] [data-testid="stButton"] button[kind="primary"],
     [data-testid="stMain"] button[data-testid="baseButton-primary"],
@@ -410,20 +443,32 @@ def inject_theme_css(is_dark: bool) -> None:
         font-weight: 600 !important;
         box-shadow: 0 6px 18px var(--primary-soft) !important;
     }}
+    [data-testid="stMain"] [data-testid="stButton"] button[kind="primary"]:hover,
+    [data-testid="stMain"] button[data-testid="baseButton-primary"]:hover,
+    [data-testid="stMain"] button[data-testid="stBaseButton-primary"]:hover,
+    [data-testid="stMain"] [data-testid="stFormSubmitButton"] button:hover {{
+        filter: brightness(1.07);
+        background: var(--btn-grad) !important;
+        color: var(--on-primary) !important;
+    }}
     [data-testid="stMain"] button[kind="primary"] *,
+    [data-testid="stMain"] button[kind="primary"]:hover *,
     [data-testid="stMain"] button[data-testid="baseButton-primary"] *,
+    [data-testid="stMain"] button[data-testid="baseButton-primary"]:hover *,
     [data-testid="stMain"] button[data-testid="stBaseButton-primary"] *,
-    [data-testid="stMain"] [data-testid="stFormSubmitButton"] button * {{
+    [data-testid="stMain"] button[data-testid="stBaseButton-primary"]:hover *,
+    [data-testid="stMain"] [data-testid="stFormSubmitButton"] button *,
+    [data-testid="stMain"] [data-testid="stFormSubmitButton"] button:hover * {{
         color: var(--on-primary) !important;
     }}
 
-    /* Inputs, Unified Selects, Segmented Control, Tabs, Popovers */
+    /* Inputs, Selectbox, Popovers & Dropdown Menus */
     [data-testid="stTextInput"] input,
     [data-testid="stTextArea"] textarea,
     [data-testid="stNumberInput"] input {{
-        background-color: var(--surface-solid) !important;
+        background-color: var(--surface-2) !important;
         color: var(--text) !important;
-        border: 1px solid var(--border) !important;
+        border: 1px solid var(--border-strong) !important;
         border-radius: 10px !important;
         padding: 8px 12px !important;
         font-size: 13px !important;
@@ -439,14 +484,20 @@ def inject_theme_css(is_dark: bool) -> None:
         box-shadow: 0 0 0 3px var(--primary-soft) !important;
     }}
 
+    [data-testid="stSelectbox"] [data-baseweb="select"] > div,
     [data-baseweb="select"] > div {{
-        background-color: var(--surface-solid) !important;
-        border: 1px solid var(--border) !important;
+        background-color: var(--surface-2) !important;
+        border: 1px solid var(--border-strong) !important;
         border-radius: 10px !important;
         min-height: 40px !important;
         height: 40px !important;
         color: var(--text) !important;
         box-shadow: none !important;
+    }}
+    [data-testid="stSelectbox"] [data-baseweb="select"] > div:hover,
+    [data-baseweb="select"] > div:hover {{
+        background-color: var(--surface-2) !important;
+        border-color: var(--primary) !important;
     }}
     [data-baseweb="select"] > div > div,
     [data-baseweb="select"] span,
@@ -459,38 +510,114 @@ def inject_theme_css(is_dark: bool) -> None:
     }}
     [data-baseweb="popover"],
     [data-baseweb="popover"] > div,
+    [data-testid="stPopoverBody"],
+    [data-testid="stSelectboxVirtualDropdown"],
     [data-baseweb="menu"],
-    ul[role="listbox"],
-    li[data-baseweb="menu-item"] {{
+    ul[role="listbox"] {{
         background-color: var(--surface-solid) !important;
         color: var(--text) !important;
-        border-color: var(--border) !important;
+        border: 1px solid var(--border-strong) !important;
+        border-radius: 12px !important;
+    }}
+    [data-testid="stPopoverBody"] * {{
+        color: var(--text) !important;
+    }}
+    li[data-baseweb="menu-item"],
+    li[role="option"],
+    [data-baseweb="menu"] li {{
+        background-color: transparent !important;
+        color: var(--text) !important;
+    }}
+    li[data-baseweb="menu-item"] *,
+    li[role="option"] * {{
+        color: var(--text) !important;
     }}
     li[data-baseweb="menu-item"]:hover,
-    li[data-baseweb="menu-item"][aria-selected="true"] {{
-        background-color: var(--surface-2) !important;
+    li[data-baseweb="menu-item"][aria-selected="true"],
+    li[role="option"]:hover,
+    li[role="option"][aria-selected="true"],
+    li[role="option"][data-highlighted="true"] {{
+        background-color: var(--primary-soft) !important;
+        color: var(--text) !important;
+    }}
+    li[data-baseweb="menu-item"]:hover *,
+    li[role="option"]:hover * {{
         color: var(--text) !important;
     }}
 
-    /* Segmented Control & Tabs */
+    /* Segmented Control (Streamlit stButtonGroup / baseweb button-group / segmented_control) */
+    [data-testid="stButtonGroup"],
+    [data-testid="stSegmentedControl"],
     [data-testid="stSegmentedControl"] [data-baseweb="button-group"],
-    [data-testid="stSegmentedControl"] {{
+    [data-testid="stButtonGroup"] [data-baseweb="button-group"] {{
         background: var(--surface-2) !important;
-        border: 1px solid var(--border) !important;
+        border: 1px solid var(--border-strong) !important;
         border-radius: 10px !important;
+        padding: 3px !important;
+        gap: 3px !important;
     }}
-    [data-testid="stSegmentedControl"] button {{
+    [data-testid="stButtonGroup"] button,
+    [data-testid="stSegmentedControl"] button,
+    button[kind="segmented_control"],
+    button[data-testid="stBaseButton-segmented_control"],
+    button[data-testid="baseButton-segmented_control"] {{
         background: transparent !important;
+        background-color: transparent !important;
         color: var(--muted) !important;
-        border: none !important;
+        border: 1px solid transparent !important;
+        border-radius: 8px !important;
+        box-shadow: none !important;
+        font-weight: 500 !important;
     }}
-    [data-testid="stSegmentedControl"] button[aria-pressed="true"],
-    [data-testid="stSegmentedControl"] button[kind="active"] {{
-        background: var(--surface-solid) !important;
+    [data-testid="stButtonGroup"] button *,
+    [data-testid="stSegmentedControl"] button *,
+    button[kind="segmented_control"] *,
+    button[data-testid="stBaseButton-segmented_control"] * {{
+        color: var(--muted) !important;
+    }}
+    [data-testid="stButtonGroup"] button:hover,
+    [data-testid="stSegmentedControl"] button:hover,
+    button[kind="segmented_control"]:hover,
+    button[data-testid="stBaseButton-segmented_control"]:hover {{
+        background: var(--primary-soft) !important;
+        background-color: var(--primary-soft) !important;
+        border-color: var(--primary) !important;
         color: var(--text) !important;
-        font-weight: 600 !important;
-        box-shadow: 0 2px 6px rgba(11, 27, 51, 0.08) !important;
     }}
+    [data-testid="stButtonGroup"] button:hover *,
+    [data-testid="stSegmentedControl"] button:hover *,
+    button[kind="segmented_control"]:hover *,
+    button[data-testid="stBaseButton-segmented_control"]:hover * {{
+        color: var(--text) !important;
+    }}
+    [data-testid="stButtonGroup"] button[aria-pressed="true"],
+    [data-testid="stButtonGroup"] button[aria-checked="true"],
+    [data-testid="stSegmentedControl"] button[aria-pressed="true"],
+    [data-testid="stSegmentedControl"] button[kind="active"],
+    [data-testid="stButtonGroup"] button[kind="segmented_controlActive"],
+    [data-testid="stSegmentedControl"] button[kind="segmented_controlActive"],
+    button[kind="segmented_controlActive"],
+    button[data-testid="stBaseButton-segmented_controlActive"],
+    button[data-testid="baseButton-segmented_controlActive"] {{
+        background: var(--btn-grad) !important;
+        color: var(--on-primary) !important;
+        border: 1px solid transparent !important;
+        font-weight: 600 !important;
+        box-shadow: 0 2px 8px var(--primary-soft) !important;
+    }}
+    [data-testid="stButtonGroup"] button[aria-pressed="true"] *,
+    [data-testid="stButtonGroup"] button[aria-checked="true"] *,
+    [data-testid="stSegmentedControl"] button[aria-pressed="true"] *,
+    [data-testid="stButtonGroup"] button[kind="segmented_controlActive"] *,
+    [data-testid="stButtonGroup"] button[kind="segmented_controlActive"]:hover,
+    [data-testid="stButtonGroup"] button[kind="segmented_controlActive"]:hover *,
+    button[kind="segmented_controlActive"] *,
+    button[data-testid="stBaseButton-segmented_controlActive"] *,
+    button[kind="segmented_controlActive"]:hover,
+    button[kind="segmented_controlActive"]:hover * {{
+        color: var(--on-primary) !important;
+    }}
+
     [data-baseweb="tab-list"] {{
         border-bottom: 1px solid var(--border) !important;
         gap: 6px !important;
@@ -498,6 +625,9 @@ def inject_theme_css(is_dark: bool) -> None:
     [data-baseweb="tab"] {{
         color: var(--muted) !important;
         background: transparent !important;
+    }}
+    [data-baseweb="tab"]:hover {{
+        color: var(--text) !important;
     }}
     [data-baseweb="tab"][aria-selected="true"] {{
         color: var(--primary-text) !important;
@@ -518,12 +648,36 @@ def inject_theme_css(is_dark: bool) -> None:
     [data-testid="stFileUploaderDropzone"] small {{
         color: var(--muted) !important;
     }}
+    [data-testid="stFileUploaderDropzone"] button {{
+        background: var(--surface-solid) !important;
+        color: var(--text) !important;
+        border: 1px solid var(--border-strong) !important;
+        border-radius: 9px !important;
+    }}
+    [data-testid="stFileUploaderDropzone"] button:hover {{
+        background: var(--primary-soft) !important;
+        border-color: var(--primary) !important;
+        color: var(--text) !important;
+    }}
+    [data-testid="stFileUploaderDropzone"] button:hover * {{
+        color: var(--text) !important;
+    }}
+    [data-testid="stCheckbox"] label,
+    [data-testid="stCheckbox"] label *,
+    [data-testid="stRadio"] label,
+    [data-testid="stRadio"] label * {{
+        color: var(--text) !important;
+    }}
+    [data-testid="stExpander"] summary:hover {{
+        background: var(--surface-2) !important;
+    }}
 
     /* DataFrame, Alerts, Toasts, Tooltips, Code/JSON, Progress */
     [data-testid="stDataFrame"] {{
         background: var(--df-bg) !important;
-        border: 1px solid var(--border) !important;
+        border: 1px solid var(--border-strong) !important;
         border-radius: 12px !important;
+        overflow: hidden !important;
         --gdg-bg-cell: var(--df-bg) !important;
         --gdg-bg-cell-medium: var(--df-alt) !important;
         --gdg-bg-header: var(--df-header) !important;
@@ -532,6 +686,7 @@ def inject_theme_css(is_dark: bool) -> None:
         --gdg-text-header: var(--text) !important;
         --gdg-border-color: var(--border) !important;
     }}
+    {"[data-testid='stDataFrame'] canvas { filter: invert(0.94) hue-rotate(180deg) saturate(1.1); }" if not is_dark else ""}
     [data-testid="stExpander"] {{
         background: var(--surface-solid) !important;
         border: 1px solid var(--border) !important;

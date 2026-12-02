@@ -6,20 +6,20 @@ import base64
 import html
 import io
 import time
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 import streamlit as st
 from PIL import Image
 
 from core.config import ALLOWED_EXTENSIONS, DOCUMENT_TYPES, MAX_FILE_SIZE_MB
-from core.document_loader import DocumentLoadError
 from core.firebase_service import FirebaseService
-from core.pipeline import AnalysisOutput, analyze_document
-from core.sample_generator import generate_synthetic_invoice_png, generate_synthetic_tampered_pdf
 from pages.reports import render_report_body
 from ui.components import render_empty_state, render_topbar
 from ui.icons import lucide_svg
 from ui.theme import render_html
+
+if TYPE_CHECKING:
+    from core.pipeline import AnalysisOutput
 
 _DOC_TYPE_META = {
     "Auto-detect": ("sparkles", "Auto-classify before running checks"),
@@ -134,15 +134,21 @@ def render(
                 "<div style='font-size:12px; color:var(--muted); margin:2px 0 12px 0;'>Watermarked demo invoices to validate forensic rules safely.</div>"
             )
             if st.button("Load Demo PDF", use_container_width=True, key="btn_demo_pdf"):
+                from core.sample_generator import generate_synthetic_tampered_pdf
+
                 fn, raw = generate_synthetic_tampered_pdf()
                 st.session_state["pending_demo"] = (fn, raw, "Business Invoice")
                 st.toast("Loaded synthetic demo PDF.", icon="📄")
             d1, d2 = st.columns(2, gap="small")
             if d1.button("Clean PNG", use_container_width=True, key="btn_demo_clean"):
+                from core.sample_generator import generate_synthetic_invoice_png
+
                 fn, raw = generate_synthetic_invoice_png(tampered=False)
                 st.session_state["pending_demo"] = (fn, raw, "Business Invoice")
                 st.toast("Loaded clean sample PNG.", icon="✅")
             if d2.button("Tampered PNG", use_container_width=True, key="btn_demo_tamp"):
+                from core.sample_generator import generate_synthetic_invoice_png
+
                 fn, raw = generate_synthetic_invoice_png(tampered=True)
                 st.session_state["pending_demo"] = (fn, raw, "Business Invoice")
                 st.toast("Loaded tampered sample PNG.", icon="⚠️")
@@ -178,6 +184,9 @@ def render(
                 )
         except Exception:
             pass
+
+        from core.document_loader import DocumentLoadError
+        from core.pipeline import analyze_document
 
         with st.status(f"Verifying `{fname}`...", expanded=True) as status_box:
             try:

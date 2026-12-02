@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
+
+_MEM_RECENT_CACHE: Dict[int, Tuple[float, List[Dict[str, Any]], Optional[str]]] = {}
+_MEM_CACHE_TTL_SEC = 300.0
 
 from core.firebase_service import FirebaseService
 from utils.hashing import hamming_distance
@@ -38,7 +42,8 @@ def get_firestore_service() -> FirebaseService:
 
 
 def clear_firestore_cache() -> None:
-    """Clear Streamlit data caches after new document persistence."""
+    """Clear memory and Streamlit data caches after new document persistence."""
+    _MEM_RECENT_CACHE.clear()
     try:
         import streamlit as st
 
@@ -47,11 +52,26 @@ def clear_firestore_cache() -> None:
         pass
 
 
+def prewarm_recent_analyses(limit: int = 50) -> None:
+    """Warm up Firebase client & summary records in background thread during login."""
+    svc = get_firestore_service()
+    if svc.is_connected:
+        rows, err = svc.fetch_recent_analyses(limit=limit)
+        if not err:
+            _MEM_RECENT_CACHE[limit] = (time.monotonic(), rows, err)
+
+
 @_st_cache_data(ttl=300)
 def fetch_recent_analyses_cached(limit: int = 100) -> Tuple[List[Dict[str, Any]], Optional[str]]:
-    """Fetch recent Firestore documents cached for 5 minutes."""
+    """Fetch recent Firestore documents cached for 5 minutes (with login prewarm hit)."""
+    cached = _MEM_RECENT_CACHE.get(limit)
+    if cached and (time.monotonic() - cached[0]) < _MEM_CACHE_TTL_SEC:
+        return cached[1], cached[2]
     svc = get_firestore_service()
-    return svc.fetch_recent_analyses(limit=limit)
+    rows, err = svc.fetch_recent_analyses(limit=limit)
+    if not err:
+        _MEM_RECENT_CACHE[limit] = (time.monotonic(), rows, err)
+    return rows, err
 
 
 def fetch_paginated_analyses(
