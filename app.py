@@ -14,14 +14,15 @@ _APP_ROOT = os.path.dirname(os.path.abspath(__file__))
 if _APP_ROOT not in sys.path:
     sys.path.insert(0, _APP_ROOT)
 
-# Ensure 'core' package resolves whether modules live in ./core or flat root (cloud fallback)
-if "core" not in sys.modules:
-    try:
-        import core  # noqa: F401
-    except (ModuleNotFoundError, ImportError):
-        core_pkg = types.ModuleType("core")
-        core_pkg.__path__ = ["."]
-        sys.modules["core"] = core_pkg
+# Ensure packages resolve whether deployed as subfolders or flat root files on cloud hosts
+for _pkg_name in ("core", "services", "pages", "ui", "utils"):
+    if _pkg_name not in sys.modules:
+        try:
+            __import__(_pkg_name)
+        except (ModuleNotFoundError, ImportError):
+            _mod_pkg = types.ModuleType(_pkg_name)
+            _mod_pkg.__path__ = [_APP_ROOT]
+            sys.modules[_pkg_name] = _mod_pkg
 
 import streamlit as st
 import streamlit.runtime
