@@ -174,10 +174,7 @@ def main() -> None:
 
     fb_records: List[Dict[str, Any]] = []
     if fb_service.is_connected and not is_demo:
-        if not st.session_state.get("_warm_loaded"):
-            with warmup_slot:
-                render_skeleton_loader()
-        fb_records, _err = fetch_recent_analyses_cached(limit=100)
+        fb_records, _err = fetch_recent_analyses_cached(limit=50)
         st.session_state["_warm_loaded"] = True
     warmup_slot.empty()
 

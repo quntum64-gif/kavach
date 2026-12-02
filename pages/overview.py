@@ -110,10 +110,12 @@ def _render_activity_and_donut(records: List[Dict[str, Any]], is_dark: bool) -> 
                 )
             )
             fig_area.update_layout(
-                **base_layout,
-                height=248,
-                margin={"l": 8, "r": 8, "t": 12, "b": 4},
-                legend={"orientation": "h", "y": 1.12, "x": 0},
+                {
+                    **base_layout,
+                    "height": 248,
+                    "margin": {"l": 8, "r": 8, "t": 12, "b": 4},
+                    "legend": {"orientation": "h", "y": 1.12, "x": 0},
+                }
             )
             st.plotly_chart(fig_area, use_container_width=True, config={"displayModeBar": False})
 
@@ -391,7 +393,7 @@ def _render_recent_and_indicators(records: List[Dict[str, Any]]) -> None:
 
 @_st_fragment
 def _render_type_risk_and_feed(records: List[Dict[str, Any]], is_dark: bool) -> None:
-    import pandas as pd
+    from collections import defaultdict
     import plotly.graph_objects as go
 
     col_bar, col_feed = st.columns([1.15, 1.0], gap="medium")
@@ -407,25 +409,32 @@ def _render_type_risk_and_feed(records: List[Dict[str, Any]], is_dark: bool) -> 
             if not records:
                 render_empty_state("activity", "No type metrics yet", "Scan documents to compare risk across templates.", bordered=False)
             else:
-                df_t = pd.DataFrame(
-                    [{"type": str(r.get("document_type") or "Document"), "score": float(r.get("risk_score", 0) or 0)} for r in records]
-                )
-                grp = df_t.groupby("type", as_index=False)["score"].mean().sort_values("score")
-                colors = [pt["success"] if s <= 30 else (pt["warning"] if s <= 65 else pt["danger"]) for s in grp["score"]]
+                sums: Dict[str, float] = defaultdict(float)
+                cnts: Dict[str, int] = defaultdict(int)
+                for r in records:
+                    t_name = str(r.get("document_type") or "Document")
+                    sums[t_name] += float(r.get("risk_score", 0) or 0)
+                    cnts[t_name] += 1
+                paired = sorted(((t, round(sums[t] / cnts[t], 1)) for t in sums), key=lambda x: x[1])
+                y_types = [p[0] for p in paired]
+                x_scores = [p[1] for p in paired]
+                colors = [pt["success"] if s <= 30 else (pt["warning"] if s <= 65 else pt["danger"]) for s in x_scores]
                 fig_bar = go.Figure(
                     go.Bar(
-                        x=grp["score"].round(1),
-                        y=grp["type"],
+                        x=x_scores,
+                        y=y_types,
                         orientation="h",
                         marker_color=colors,
-                        text=grp["score"].round(1),
+                        text=x_scores,
                         textposition="auto",
                     )
                 )
                 fig_bar.update_layout(
-                    **base_layout,
-                    height=220,
-                    margin={"l": 8, "r": 12, "t": 6, "b": 6},
+                    {
+                        **base_layout,
+                        "height": 220,
+                        "margin": {"l": 8, "r": 12, "t": 6, "b": 6},
+                    }
                 )
                 st.plotly_chart(fig_bar, use_container_width=True, config={"displayModeBar": False})
 

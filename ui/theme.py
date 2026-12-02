@@ -36,15 +36,10 @@ def get_plotly_theme(is_dark: bool) -> Dict[str, Any]:
         "paper_bgcolor": "rgba(0,0,0,0)",
         "plot_bgcolor": "rgba(0,0,0,0)",
         "font": {"family": _FONT_STACK, "color": text, "size": 12},
-        "margin": {"l": 12, "r": 12, "t": 16, "b": 12},
         "hoverlabel": {
             "bgcolor": hover_bg,
             "bordercolor": hover_border,
             "font": {"family": _FONT_STACK, "color": text, "size": 12},
-        },
-        "legend": {
-            "bgcolor": "rgba(0,0,0,0)",
-            "font": {"color": muted, "size": 12},
         },
         "xaxis": {
             "showgrid": False,
@@ -288,11 +283,9 @@ def inject_theme_css(is_dark: bool) -> None:
         color: var(--muted) !important;
     }}
 
-    /* Cards & Metrics */
+    /* Cards & Metrics (opaque surface-solid for fast GPU rendering without multi-layer blur lag) */
     [data-testid="stVerticalBlockBorderWrapper"] {{
-        background: var(--surface) !important;
-        backdrop-filter: blur(12px) !important;
-        -webkit-backdrop-filter: blur(12px) !important;
+        background: var(--surface-solid) !important;
         border: 1px solid var(--border) !important;
         border-radius: 14px !important;
         padding: 20px 24px !important;
@@ -300,8 +293,7 @@ def inject_theme_css(is_dark: bool) -> None:
         height: auto !important;
         min-height: 0 !important;
         overflow: visible !important;
-        transition: transform 180ms ease, box-shadow 180ms ease !important;
-        animation: dsFadeUp 220ms ease-out both;
+        transition: transform 160ms ease, box-shadow 160ms ease !important;
     }}
     [data-testid="stVerticalBlockBorderWrapper"]:hover {{
         transform: translateY(-2px);

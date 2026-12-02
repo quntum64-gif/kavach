@@ -31,7 +31,7 @@ _WARMUP_START_TS = 0.0
 
 
 def _background_warmup_worker() -> None:
-    """Silently warm up heavy forensic modules in a daemon thread while user types credentials."""
+    """Quietly warm dashboard dependencies (Firestore & chart libs) without touching heavy OCR/CV."""
     global _WARMUP_DONE
     try:
         from services.firestore import get_firestore_service
@@ -40,7 +40,8 @@ def _background_warmup_worker() -> None:
     except Exception:
         pass
     try:
-        import services.ocr  # noqa: F401
+        import pandas  # noqa: F401
+        import plotly.graph_objects  # noqa: F401
     except Exception:
         pass
     _WARMUP_DONE = True

@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import html
 import json
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 import streamlit as st
 
 from core.firebase_service import FirebaseService
-from core.pipeline import AnalysisOutput
+if TYPE_CHECKING:
+    from core.pipeline import AnalysisOutput
 from ui.components import (
     render_empty_state,
     render_extracted_details_grid,
