@@ -1,23 +1,39 @@
-"""End-to-end orchestration pipeline for KAVACH document forensics."""
+"""End-to-end orchestration pipeline for DocuShield AI / KAVACH document forensics."""
 
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 
 from core.consistency_checker import ConsistencyCheckResult, run_consistency_checks
+from core.detectors import DetectorContext, detector_registry
 from core.document_loader import LoadedDocument, load_document
 from core.firebase_service import FirebaseService
-from core.ocr_extractor import ExtractedFields, extract_document_fields
+from core.ocr_extractor import ExtractedFields
 from core.report_generator import generate_pdf_report
 from core.risk_scorer import RiskAssessment, compute_risk_score
 from core.security import ValidationResult, validate_upload
 from core.tampering_detector import TamperingReport, detect_tampering
 from core.visualizer import render_annotated_pages
+from services.firestore import (
+    build_masked_audit_metadata,
+    clear_firestore_cache,
+    find_duplicate_by_sha256,
+    find_duplicate_by_utr,
+    find_similar_by_dhash,
+    log_audit_event,
+)
+from services.ocr import run_ocr_extraction
+from utils.hashing import compute_perceptual_dhash, compute_sha256
+from utils.image_quality import assess_image_quality
+
+
+_SHA256_TYPE_CACHE: Dict[str, str] = {}
 
 
 @dataclass
@@ -34,6 +50,16 @@ class AnalysisOutput:
     pdf_report_bytes: bytes
     firebase_saved: bool
     firebase_message: str
+    sha256_hash: str = ""
+    perceptual_dhash: str = ""
+    verdict: str = "Likely Authentic"
+    quality_warnings: List[str] = field(default_factory=list)
+    detector_fields: Dict[str, Any] = field(default_factory=dict)
+    missing_fields: List[str] = field(default_factory=list)
+    classification_confidence: float = 1.0
+    classification_unsure: bool = False
+    suggested_type: str = ""
+    cached_match: Optional[Dict[str, Any]] = None
 
 
 def analyze_document(
@@ -46,17 +72,126 @@ def analyze_document(
     force_ocr: bool = False,
     analyst_id: Optional[str] = None,
 ) -> AnalysisOutput:
-    """Validate, inspect, extract, score, visualize, report, and optionally persist a document."""
+    """Validate, inspect, extract, route to pluggable detector, score, report, and optionally persist."""
     validation = validate_upload(filename, file_bytes)
+    sha256_hash = compute_sha256(file_bytes)
     loaded_doc = load_document(validation, file_bytes)
-    fields = extract_document_fields(loaded_doc, force_ocr=force_ocr)
-    tampering = detect_tampering(loaded_doc, fields.ocr_tokens)
+    perceptual_dhash = (
+        compute_perceptual_dhash(loaded_doc.pages[0].image_rgb)
+        if loaded_doc.pages
+        else "0" * 16
+    )
 
-    duplicates = []
-    if firebase_service and firebase_service.is_connected and fields.invoice_number:
-        duplicates = firebase_service.find_duplicate_invoices(fields.invoice_number)
+    quality_warnings: List[str] = []
+    if loaded_doc.pages:
+        q_rep = assess_image_quality(loaded_doc.pages[0].image_rgb)
+        quality_warnings.extend(q_rep.warnings)
 
-    checks = run_consistency_checks(fields, document_type, duplicate_records=duplicates)
+    # Parallel OCR extraction + initial tampering detection when not strictly sequential
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        fut_ocr = pool.submit(run_ocr_extraction, loaded_doc, force_ocr)
+        fields = fut_ocr.result()
+        tampering = detect_tampering(loaded_doc, fields.ocr_tokens)
+
+    # Query Firestore for SHA-256 cached duplicate, invoice duplicates, UTR reuse, and dHash clones
+    cached_match: Optional[Dict[str, Any]] = None
+    dup_invoices: List[Dict[str, Any]] = []
+    utr_dups: List[Dict[str, Any]] = []
+    similar_hashes: List[Dict[str, Any]] = []
+
+    if firebase_service and firebase_service.is_connected:
+        sha_matches = find_duplicate_by_sha256(firebase_service, sha256_hash)
+        if sha_matches:
+            cached_match = sha_matches[0]
+        if fields.invoice_number:
+            dup_invoices = firebase_service.find_duplicate_invoices(fields.invoice_number)
+        similar_hashes = find_similar_by_dhash(firebase_service, perceptual_dhash)
+
+    # Deterministic pre-extraction document-type classification + SHA-256 type cache
+    clf = detector_registry.classify(fields.raw_text, loaded_doc)
+    is_auto = not document_type or document_type.strip().lower() == "auto-detect"
+    if is_auto:
+        cached_type = _SHA256_TYPE_CACHE.get(sha256_hash) or (
+            cached_match.get("document_type") if cached_match else None
+        )
+        if cached_type and detector_registry.get(cached_type) is not None:
+            resolved_type = cached_type
+            classification_confidence = max(clf.confidence, 0.90)
+            classification_unsure = False
+        else:
+            resolved_type = clf.predicted_type
+            classification_confidence = clf.confidence
+            classification_unsure = clf.is_unsure
+        suggested_type = clf.predicted_type
+    else:
+        resolved_type = document_type
+        suggested_type = clf.predicted_type
+        req_det = detector_registry.get(resolved_type)
+        canonical_req = req_det.document_type if req_det else resolved_type
+        req_score = clf.scores.get(canonical_req, 0.0)
+        best_score = clf.scores.get(clf.predicted_type, 0.0)
+        type_mismatch = canonical_req != clf.predicted_type and (best_score - req_score) >= 2.5
+        classification_confidence = clf.confidence if not type_mismatch else max(0.2, round(1.0 - clf.confidence, 2))
+        classification_unsure = type_mismatch
+        # Remember explicit non-mismatching or manual user override for this SHA-256
+        if not type_mismatch and len(_SHA256_TYPE_CACHE) < 512:
+            _SHA256_TYPE_CACHE[sha256_hash] = resolved_type
+
+    if is_auto and len(_SHA256_TYPE_CACHE) < 512:
+        _SHA256_TYPE_CACHE[sha256_hash] = resolved_type
+
+    # Route through matching pluggable detector (or fallback to standard consistency checks)
+    detector = detector_registry.get(resolved_type)
+    utr_candidate = None
+    if resolved_type == "Payment / UPI Screenshot":
+        import re
+
+        utr_m = re.search(
+            r"(?:utr|upi\s*ref(?:\s*no)?|transaction\s*id|ref(?:\s*no)?|rrn)[:\s#-]*(\d{10,16})",
+            fields.raw_text or "",
+            re.IGNORECASE,
+        ) or re.search(r"\b([2-6]\d{11})\b", fields.raw_text or "")
+        if utr_m:
+            utr_candidate = utr_m.group(1)
+            if firebase_service and firebase_service.is_connected:
+                utr_dups = find_duplicate_by_utr(firebase_service, utr_candidate)
+
+    if detector is not None:
+        det_ctx = DetectorContext(
+            doc=loaded_doc,
+            fields=fields,
+            tampering=tampering,
+            requested_type=resolved_type,
+            sha256_hash=sha256_hash,
+            perceptual_dhash=perceptual_dhash,
+            duplicate_records=dup_invoices,
+            utr_duplicates=utr_dups,
+            similar_hash_records=similar_hashes,
+        )
+        det_res = detector.validate(det_ctx)
+        checks = det_res.checks
+        detector_fields = det_res.fields
+        missing_fields = det_res.missing_fields
+    else:
+        checks = run_consistency_checks(fields, resolved_type, duplicate_records=dup_invoices)
+        detector_fields = {
+            k: v for k, v in fields.to_safe_dict().items()
+            if v not in (None, "", [], 0) and k not in ("ocr_engine_used", "line_item_count")
+        }
+        missing_fields = []
+
+    if quality_warnings:
+        checks.append(
+            ConsistencyCheckResult(
+                check_name="Input Image Quality Diagnostics",
+                status="warning",
+                scope="Quality Gate",
+                severity="Low",
+                details=" ".join(quality_warnings),
+                points=0,
+            )
+        )
+
     risk = compute_risk_score(tampering.indicators, checks)
     annotated_pages = render_annotated_pages(loaded_doc, tampering.indicators)
 
@@ -65,7 +200,7 @@ def analyze_document(
     pdf_bytes = generate_pdf_report(
         document_id=document_id,
         filename=validation.sanitized_filename,
-        document_type=document_type,
+        document_type=resolved_type,
         fields=fields,
         checks=checks,
         indicators=tampering.indicators,
@@ -77,22 +212,38 @@ def analyze_document(
     fb_msg = "Firebase persistence disabled or not configured."
     if firebase_service and persist_to_firebase:
         now_iso = datetime.now(timezone.utc).isoformat()
+        masked_info = build_masked_audit_metadata(detector_fields)
+        triggered_indicators = [
+            {"name": c.check_name, "severity": c.severity}
+            for c in checks
+            if c.status in ("fail", "warning")
+        ] + [
+            {"name": ind.title, "severity": ind.severity}
+            for ind in tampering.indicators
+        ]
         doc_record = {
             "document_id": document_id,
             "filename": validation.sanitized_filename,
-            "document_type": document_type,
+            "document_type": resolved_type,
             "mime_type": validation.mime_type,
             "size_bytes": validation.size_bytes,
+            "sha256_hash": sha256_hash,
+            "perceptual_dhash": perceptual_dhash,
+            "utr_number": detector_fields.get("12-Digit UTR / RRN") or utr_candidate,
             "upload_timestamp": now_iso,
-            "extracted_info": fields.to_safe_dict(),
+            "extracted_info": masked_info,
+            "triggered_indicators": triggered_indicators,
             "risk_score": risk.score,
             "risk_level": risk.level,
+            "verdict": risk.verdict,
             "analysis_status": "completed",
         }
         analysis_record = {
             "document_id": document_id,
+            "document_type": resolved_type,
             "risk_score": risk.score,
             "risk_level": risk.level,
+            "verdict": risk.verdict,
             "risk_summary": risk.summary,
             "risk_factors": [f.to_dict() for f in risk.factors],
             "tampering_indicators": [
@@ -129,10 +280,24 @@ def analyze_document(
             raw_filename=validation.sanitized_filename,
             pdf_report_bytes=pdf_bytes if upload_to_storage else None,
         )
+        if fb_saved:
+            log_audit_event(
+                firebase_service,
+                document_id=document_id,
+                event_type="scan_completed",
+                analyst_id=analyst_id,
+                details={
+                    "document_type": resolved_type,
+                    "risk_score": risk.score,
+                    "verdict": risk.verdict,
+                    "sha256_hash": sha256_hash,
+                },
+            )
+            clear_firestore_cache()
 
     return AnalysisOutput(
         document_id=document_id,
-        document_type=document_type,
+        document_type=resolved_type,
         validation=validation,
         document=loaded_doc,
         fields=fields,
@@ -143,4 +308,14 @@ def analyze_document(
         pdf_report_bytes=pdf_bytes,
         firebase_saved=fb_saved,
         firebase_message=fb_msg,
+        sha256_hash=sha256_hash,
+        perceptual_dhash=perceptual_dhash,
+        verdict=risk.verdict,
+        quality_warnings=quality_warnings,
+        detector_fields=detector_fields,
+        missing_fields=missing_fields,
+        classification_confidence=classification_confidence,
+        classification_unsure=classification_unsure,
+        suggested_type=suggested_type,
+        cached_match=cached_match,
     )

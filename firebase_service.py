@@ -45,30 +45,56 @@ class FirebaseService:
                 message=f"firebase-admin package unavailable: {exc}",
             )
 
-        sa_json_str = os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()
-        sa_path = os.getenv("FIREBASE_CREDENTIALS_PATH", "").strip()
+        sa_json_str = (
+            os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()
+            or os.getenv("FIREBASE_CREDENTIALS", "").strip()
+            or os.getenv("FIREBASE_KEY", "").strip()
+            or os.getenv("FIREBASE_CONFIG", "").strip()
+        )
+        sa_path = (
+            os.getenv("FIREBASE_CREDENTIALS_PATH", "").strip()
+            or os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
+            or os.getenv("FIREBASE_KEY_PATH", "").strip()
+        )
+        if sa_path.startswith("{") and "project_id" in sa_path:
+            sa_json_str = sa_path
+            sa_path = ""
+
         bucket_name = os.getenv("FIREBASE_STORAGE_BUCKET", "").strip()
 
-        # Automatic fallback resolution for local service account keys
-        if not sa_path:
-            candidates = [
-                "firebase-key.json",
-                "firebase_credentials.json",
-                "serviceAccountKey.json",
-                os.path.join(os.path.dirname(__file__), "..", "firebase-key.json"),
-                os.path.join(os.path.dirname(__file__), "..", "..", "firebase-key.json"),
-            ]
+        # Automatic fallback resolution for cloud (Render/K8s) and local service account keys
+        candidates = [
+            "/etc/secrets/firebase-key.json",
+            "/etc/secrets/firebase_credentials.json",
+            "/etc/secrets/serviceAccountKey.json",
+            "firebase-key.json",
+            "firebase_credentials.json",
+            "serviceAccountKey.json",
+            os.path.join(os.path.dirname(__file__), "..", "firebase-key.json"),
+            os.path.join(os.path.dirname(__file__), "..", "..", "firebase-key.json"),
+        ]
+        # Auto-scan /etc/secrets directory for any mounted secret JSON files on Render
+        if os.path.isdir("/etc/secrets"):
+            try:
+                for fname in os.listdir("/etc/secrets"):
+                    if fname.endswith(".json"):
+                        candidates.insert(0, os.path.join("/etc/secrets", fname))
+            except Exception:
+                pass
+
+        if not sa_path and not sa_json_str:
             for cand in candidates:
                 if os.path.isfile(cand):
                     sa_path = os.path.abspath(cand)
                     break
-        elif not os.path.isabs(sa_path) and not os.path.isfile(sa_path):
-            candidates = [
+        elif sa_path and not os.path.isabs(sa_path) and not os.path.isfile(sa_path):
+            rel_candidates = [
                 os.path.join(os.getcwd(), sa_path),
+                os.path.join("/etc/secrets", sa_path),
                 os.path.join(os.path.dirname(__file__), "..", sa_path),
                 os.path.join(os.path.dirname(__file__), "..", "..", sa_path),
             ]
-            for cand in candidates:
+            for cand in rel_candidates:
                 if os.path.isfile(cand):
                     sa_path = os.path.abspath(cand)
                     break
