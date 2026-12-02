@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import html
 import io
-import time
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 import streamlit as st
@@ -188,14 +187,8 @@ def render(
         from core.document_loader import DocumentLoadError
         from core.pipeline import analyze_document
 
-        with st.status(f"Verifying `{fname}`...", expanded=True) as status_box:
-            try:
-                st.write("Step 1/6 · Upload & magic-byte validation — Passed")
-                time.sleep(0.06)
-                st.write(f"Step 2/6 · Classify template (`{dtype_arg}`) — In progress")
-                st.write("Step 3/6 · OCR & embedded token extraction — Running")
-                st.write("Step 4/6 · Forensics (ELA, local noise, ORB, metadata) — Parallel execution")
-                st.write("Step 5/6 · Rule & checksum validation — Applying detector")
+        try:
+            with st.spinner(f"Analyzing {fname}..."):
                 output = analyze_document(
                     filename=fname,
                     file_bytes=fbytes,
@@ -206,43 +199,43 @@ def render(
                     force_ocr=force_ocr,
                     analyst_id=analyst_id,
                 )
-                st.write(f"Step 6/6 · Score `{output.risk.score}/100` (`{output.verdict}`) — Complete")
-                status_box.update(
-                    label=f"Verification Complete — {output.verdict} ({output.risk.score}/100)",
-                    state="complete",
-                    expanded=False,
-                )
-                preview_slot.empty()
-                st.session_state["last_analysis"] = output
-                history_list = st.session_state.setdefault("session_results", [])
-                history_list.insert(
-                    0,
-                    {
-                        "document_id": output.document_id,
-                        "filename": output.validation.sanitized_filename,
-                        "document_type": output.document_type,
-                        "risk_score": output.risk.score,
-                        "risk_level": output.risk.level,
-                        "verdict": output.verdict,
-                        "output": output,
-                    },
-                )
-                st.toast(f"{output.verdict} ({output.risk.score}/100)", icon="🛡️")
-            except (DocumentLoadError, ValueError) as exc:
-                preview_slot.empty()
-                status_box.update(label="Document rejected by input validation", state="error", expanded=True)
-                st.error(f"Could not process document: {exc}")
-                return
-            except Exception as exc:
-                preview_slot.empty()
-                status_box.update(label="Verification pipeline error", state="error", expanded=True)
-                st.error(f"Unexpected verification error: {exc}")
-                return
+            preview_slot.empty()
+            st.session_state["last_analysis"] = output
+            history_list = st.session_state.setdefault("session_results", [])
+            history_list.insert(
+                0,
+                {
+                    "document_id": output.document_id,
+                    "filename": output.validation.sanitized_filename,
+                    "document_type": output.document_type,
+                    "risk_score": output.risk.score,
+                    "risk_level": output.risk.level,
+                    "verdict": output.verdict,
+                    "output": output,
+                },
+            )
+            st.toast(f"{output.verdict} ({output.risk.score}/100)", icon="🛡️")
+        except (DocumentLoadError, ValueError) as exc:
+            preview_slot.empty()
+            st.error(f"Could not process document: {exc}")
+            return
+        except Exception as exc:
+            preview_slot.empty()
+            st.error(f"Unexpected verification error: {exc}")
+            return
 
     last_out: Optional[AnalysisOutput] = st.session_state.get("last_analysis")
     if last_out is not None:
         st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
-        render_report_body(last_out, fb_service, sync_fb, upload_storage, analyst_id, key_prefix="vf")
+        render_report_body(
+            last_out,
+            fb_service,
+            sync_fb,
+            upload_storage,
+            analyst_id,
+            show_header_banner=True,
+            key_prefix="vf",
+        )
     else:
         render_empty_state(
             "upload-cloud",

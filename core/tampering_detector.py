@@ -54,13 +54,12 @@ EDITING_SOFTWARE_KEYWORDS = (
 )
 
 
-def detect_tampering(doc: LoadedDocument, ocr_tokens: List[OCRToken]) -> TamperingReport:
-    """Run defensive visual, typography, and PDF structural forensics."""
+def detect_visual_tampering(doc: LoadedDocument) -> TamperingReport:
+    """Run metadata, ELA, local noise, copy-move ORB, and PDF font checks without OCR tokens."""
     indicators: List[TamperingIndicator] = []
     ela_previews: Dict[int, np.ndarray] = {}
     counter = 1
 
-    # 1. PDF Metadata & Structural Anomalies or Image EXIF Software Forensics
     if doc.is_pdf:
         meta_inds = _analyze_pdf_structure(doc, start_idx=counter)
         indicators.extend(meta_inds)
@@ -70,7 +69,6 @@ def detect_tampering(doc: LoadedDocument, ocr_tokens: List[OCRToken]) -> Tamperi
         indicators.extend(exif_inds)
         counter += len(exif_inds)
 
-    # 2. Per-page Visual & Typography Forensics (parallel visual kernels)
     for page in doc.pages:
         with ThreadPoolExecutor(max_workers=3) as pool:
             fut_ela = pool.submit(_analyze_ela, page, doc.is_pdf, counter)
@@ -91,11 +89,6 @@ def detect_tampering(doc: LoadedDocument, ocr_tokens: List[OCRToken]) -> Tamperi
             font_inds = _analyze_pdf_font_anomalies(page, start_idx=counter)
             indicators.extend(font_inds)
             counter += len(font_inds)
-        else:
-            page_tokens = [t for t in ocr_tokens if t.page == page.page_number]
-            align_inds = _analyze_ocr_alignment(page, page_tokens, start_idx=counter)
-            indicators.extend(align_inds)
-            counter += len(align_inds)
 
     meta_summary = dict(doc.pdf_metadata) if doc.is_pdf else {
         "format": doc.validation.mime_type,
@@ -103,12 +96,35 @@ def detect_tampering(doc: LoadedDocument, ocr_tokens: List[OCRToken]) -> Tamperi
         "height": doc.pages[0].height,
         "size_bytes": doc.validation.size_bytes,
     }
-
     return TamperingReport(
         indicators=indicators,
         ela_previews_rgb=ela_previews,
         metadata_summary=meta_summary,
     )
+
+
+def append_ocr_alignment_indicators(
+    doc: LoadedDocument,
+    report: TamperingReport,
+    ocr_tokens: List[OCRToken],
+) -> TamperingReport:
+    """Append OCR bounding-box alignment anomalies onto an existing visual TamperingReport."""
+    counter = len(report.indicators) + 1
+    for page in doc.pages:
+        if not (doc.is_pdf and page.text_spans):
+            page_tokens = [t for t in ocr_tokens if t.page == page.page_number]
+            align_inds = _analyze_ocr_alignment(page, page_tokens, start_idx=counter)
+            for ind in align_inds:
+                ind.id = f"IND-{counter:02d}"
+                report.indicators.append(ind)
+                counter += 1
+    return report
+
+
+def detect_tampering(doc: LoadedDocument, ocr_tokens: List[OCRToken]) -> TamperingReport:
+    """Run defensive visual, typography, and PDF structural forensics."""
+    report = detect_visual_tampering(doc)
+    return append_ocr_alignment_indicators(doc, report, ocr_tokens)
 
 
 def _analyze_image_exif(doc: LoadedDocument, start_idx: int) -> List[TamperingIndicator]:

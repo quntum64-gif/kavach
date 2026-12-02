@@ -31,7 +31,38 @@ def render_report_body(
     key_prefix: str = "rp",
 ) -> None:
     """Shared designed 2-column forensic report view (reused by both Reports and Verify Document)."""
+    marked_inds = [ind for ind in out.tampering.indicators if ind.bbox is not None]
+    failed_checks = [chk for chk in out.consistency_checks if chk.status in ("fail", "warning")]
     if show_header_banner:
+        if out.risk.score > 65:
+            status_bg, status_fg, status_bd = "var(--pill-danger-bg)", "var(--pill-danger-fg)", "var(--danger)"
+            status_head = f"TAMPERED OR FAKED SIGNALS DETECTED ({out.risk.score}/100)"
+            status_ico = "shield-alert"
+        elif out.risk.score > 30:
+            status_bg, status_fg, status_bd = "var(--pill-warning-bg)", "var(--pill-warning-fg)", "var(--warning)"
+            status_head = f"SUSPICIOUS / NEEDS REVIEW ({out.risk.score}/100)"
+            status_ico = "alert-triangle"
+        else:
+            status_bg, status_fg, status_bd = "var(--pill-success-bg)", "var(--pill-success-fg)", "var(--success)"
+            status_head = f"LIKELY AUTHENTIC — NO TAMPERING FLAGGED ({out.risk.score}/100)"
+            status_ico = "check-circle-2"
+
+        mark_bits = [f"{ind.id}: {ind.title} (Page {ind.page})" for ind in out.tampering.indicators[:4]]
+        mark_bits.extend(f"{chk.check_name}" for chk in failed_checks[:3])
+        marks_line = (
+            " &bull; ".join(html.escape(m) for m in mark_bits)
+            if mark_bits
+            else "All pixel, metadata, and rule checks passed."
+        )
+        render_html(
+            f"<div style='padding:14px 18px; border-radius:14px; background:{status_bg}; color:{status_fg}; border:1.5px solid {status_bd}; margin-bottom:12px;'>"
+            f"<div style='display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;'>"
+            f"<div style='display:flex; align-items:center; gap:9px; font-size:15px; font-weight:700; color:{status_fg};'>"
+            f"{lucide_svg(status_ico, 18, status_fg)} <span style='color:{status_fg} !important;'>{status_head}</span></div>"
+            f"<span class='ds-pill' style='background:var(--surface-solid); color:{status_fg} !important;'>"
+            f"{len(marked_inds)} Marked Region(s) &bull; {len(out.tampering.indicators) + len(failed_checks)} Flag(s)</span></div>"
+            f"<div style='font-size:12.5px; margin-top:6px; color:{status_fg}; opacity:0.95;'>{marks_line}</div></div>"
+        )
         render_verdict_card(
             doc_id=out.document_id,
             doc_type=out.document_type,
@@ -101,11 +132,25 @@ def render_report_body(
                     caption=f"Page {sel_pg} — Error Level Analysis (ELA) Overlay",
                 )
             elif sel_pg in out.annotated_pages_rgb:
+                pg_marks = [ind for ind in out.tampering.indicators if ind.page == sel_pg and ind.bbox is not None]
+                cap = (
+                    f"Page {sel_pg} — {len(pg_marks)} Tampered/Suspicious Region(s) Marked"
+                    if pg_marks
+                    else f"Page {sel_pg} — Annotated Visual Evidence"
+                )
                 st.image(
                     out.annotated_pages_rgb[sel_pg],
                     use_container_width=True,
-                    caption=f"Page {sel_pg} — Annotated Visual Evidence",
+                    caption=cap,
                 )
+            if marked_inds or failed_checks:
+                pills = "".join(
+                    f"<span class='ds-pill {'danger' if ind.severity == 'High' else 'warning'}'>"
+                    f"{html.escape(ind.id)} · P{ind.page} · {html.escape(ind.title[:36])}</span>"
+                    for ind in out.tampering.indicators[:6]
+                )
+                if pills:
+                    render_html(f"<div style='display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;'>{pills}</div>")
 
     # RIGHT: Verdict Card -> Why this score -> Clean Extracted Details -> Export Actions
     with col_det:
