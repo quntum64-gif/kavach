@@ -50,33 +50,22 @@ def render_annotated_pages(
             y2 = max(y1 + 1, min(page.height, y2))
 
             color = SEVERITY_COLORS_RGB.get(ind.severity, (217, 119, 6))
-            # Outer high-visibility box + corner ticks around marked tampered region
-            cv2.rectangle(canvas, (x1, y1), (x2, y2), color, thickness=4)
-            corner = max(12, min(28, (x2 - x1) // 4, (y2 - y1) // 4))
-            for cx, cy, dx, dy in (
-                (x1, y1, corner, corner),
-                (x2, y1, -corner, corner),
-                (x1, y2, corner, -corner),
-                (x2, y2, -corner, -corner),
-            ):
-                cv2.line(canvas, (cx, cy), (cx + dx, cy), color, thickness=6)
-                cv2.line(canvas, (cx, cy), (cx, cy + dy), color, thickness=6)
+            cv2.rectangle(canvas, (x1, y1), (x2, y2), color, thickness=3)
 
-            tag_prefix = "TAMPERED" if ind.severity == "High" else "FLAGGED"
-            label = f"{tag_prefix}: {ind.id} ({ind.severity})"
+            label = f"{ind.id} ({ind.severity})"
             font = cv2.FONT_HERSHEY_SIMPLEX
-            font_scale = 0.56
+            font_scale = 0.55
             thickness = 2
             (tw, th), _ = cv2.getTextSize(label, font, font_scale, thickness)
-            badge_y1 = max(0, y1 - th - 12)
-            badge_y2 = badge_y1 + th + 12
-            badge_x2 = min(page.width, x1 + tw + 14)
+            badge_y1 = max(0, y1 - th - 10)
+            badge_y2 = badge_y1 + th + 10
+            badge_x2 = min(page.width, x1 + tw + 12)
 
             cv2.rectangle(canvas, (x1, badge_y1), (badge_x2, badge_y2), color, thickness=-1)
             cv2.putText(
                 canvas,
                 label,
-                (x1 + 7, badge_y2 - 5),
+                (x1 + 6, badge_y2 - 4),
                 font,
                 font_scale,
                 (255, 255, 255),

@@ -47,6 +47,27 @@ def _verdict_text(score: int) -> str:
     return "Suspicious"
 
 
+@st.cache_data(ttl=120, show_spinner=False)
+def _cached_activity_series(
+    compact_rows: Tuple[Tuple[str, int], ...], days: int
+) -> Tuple[List[str], List[int], List[int]]:
+    now = datetime.now(timezone.utc).date()
+    day_buckets = [(now - timedelta(days=i)) for i in range(days - 1, -1, -1)]
+    total_by_day = {d: 0 for d in day_buckets}
+    susp_by_day = {d: 0 for d in day_buckets}
+    for ts_str, sc in compact_rows:
+        d = _parse_iso(ts_str).date()
+        if d in total_by_day:
+            total_by_day[d] += 1
+            if sc > 65:
+                susp_by_day[d] += 1
+    return (
+        [d.strftime("%b %d") for d in day_buckets],
+        [total_by_day[d] for d in day_buckets],
+        [susp_by_day[d] for d in day_buckets],
+    )
+
+
 def _segmented_control(label: str, options: List[str], default: str, key: str) -> str:
     seg_fn = getattr(st, "segmented_control", None)
     if callable(seg_fn):
@@ -75,23 +96,16 @@ def _render_activity_and_donut(records: List[Dict[str, Any]], is_dark: bool) -> 
                 window_choice = _segmented_control("Range", ["7D", "30D", "90D"], "7D", "ov_seg_range")
 
             days = {"7D": 7, "30D": 30, "90D": 90}.get(window_choice, 7)
-            now = datetime.now(timezone.utc).date()
-            day_buckets = [(now - timedelta(days=i)) for i in range(days - 1, -1, -1)]
-            total_by_day = {d: 0 for d in day_buckets}
-            susp_by_day = {d: 0 for d in day_buckets}
-            for rec in records:
-                d = _parse_iso(rec.get("upload_timestamp")).date()
-                if d in total_by_day:
-                    total_by_day[d] += 1
-                    if int(rec.get("risk_score", 0) or 0) > 65:
-                        susp_by_day[d] += 1
-
-            x_labels = [d.strftime("%b %d") for d in day_buckets]
+            compact_rows = tuple(
+                (str(rec.get("upload_timestamp") or ""), int(rec.get("risk_score", 0) or 0))
+                for rec in records
+            )
+            x_labels, y_totals, y_susp = _cached_activity_series(compact_rows, days)
             fig_area = go.Figure()
             fig_area.add_trace(
                 go.Scatter(
                     x=x_labels,
-                    y=[total_by_day[d] for d in day_buckets],
+                    y=y_totals,
                     name="Total Scans",
                     mode="lines+markers",
                     line={"color": pt["primary"], "width": 2.2},
@@ -103,7 +117,7 @@ def _render_activity_and_donut(records: List[Dict[str, Any]], is_dark: bool) -> 
             fig_area.add_trace(
                 go.Scatter(
                     x=x_labels,
-                    y=[susp_by_day[d] for d in day_buckets],
+                    y=y_susp,
                     name="Suspicious (>65)",
                     mode="lines",
                     line={"color": pt["danger"], "width": 1.8, "dash": "dot"},

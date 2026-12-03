@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 
@@ -19,12 +18,7 @@ from core.ocr_extractor import ExtractedFields
 from core.report_generator import generate_pdf_report
 from core.risk_scorer import RiskAssessment, compute_risk_score
 from core.security import ValidationResult, validate_upload
-from core.tampering_detector import (
-    TamperingReport,
-    append_ocr_alignment_indicators,
-    detect_tampering,
-    detect_visual_tampering,
-)
+from core.tampering_detector import TamperingReport, detect_tampering
 from core.visualizer import render_annotated_pages
 from services.firestore import (
     build_masked_audit_metadata,
@@ -40,7 +34,6 @@ from utils.image_quality import assess_image_quality
 
 
 _SHA256_TYPE_CACHE: Dict[str, str] = {}
-_EXTRACTION_CACHE: Dict[Tuple[str, bool], Tuple[LoadedDocument, ExtractedFields, TamperingReport, List[str], str]] = {}
 
 
 @dataclass
@@ -82,66 +75,37 @@ def analyze_document(
     """Validate, inspect, extract, route to pluggable detector, score, report, and optionally persist."""
     validation = validate_upload(filename, file_bytes)
     sha256_hash = compute_sha256(file_bytes)
-    cache_key = (sha256_hash, bool(force_ocr))
-    cached_stage = _EXTRACTION_CACHE.get(cache_key)
-    if cached_stage is not None:
-        loaded_doc, fields, base_tampering, quality_warnings, perceptual_dhash = cached_stage
-        tampering = TamperingReport(
-            indicators=list(base_tampering.indicators),
-            ela_previews_rgb=base_tampering.ela_previews_rgb,
-            metadata_summary=dict(base_tampering.metadata_summary),
-        )
-    else:
-        loaded_doc = load_document(validation, file_bytes)
-        perceptual_dhash = (
-            compute_perceptual_dhash(loaded_doc.pages[0].image_rgb)
-            if loaded_doc.pages
-            else "0" * 16
-        )
-        quality_warnings = []
-        if loaded_doc.pages:
-            q_rep = assess_image_quality(loaded_doc.pages[0].image_rgb)
-            quality_warnings.extend(q_rep.warnings)
+    loaded_doc = load_document(validation, file_bytes)
+    perceptual_dhash = (
+        compute_perceptual_dhash(loaded_doc.pages[0].image_rgb)
+        if loaded_doc.pages
+        else "0" * 16
+    )
 
-        # True parallel execution: OCR extraction runs simultaneously with ELA/noise/ORB forensics
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            fut_ocr = pool.submit(run_ocr_extraction, loaded_doc, force_ocr)
-            fut_vis = pool.submit(detect_visual_tampering, loaded_doc)
-            fields = fut_ocr.result()
-            tampering = fut_vis.result()
+    quality_warnings: List[str] = []
+    if loaded_doc.pages:
+        q_rep = assess_image_quality(loaded_doc.pages[0].image_rgb)
+        quality_warnings.extend(q_rep.warnings)
 
-        append_ocr_alignment_indicators(loaded_doc, tampering, fields.ocr_tokens)
-        if len(_EXTRACTION_CACHE) >= 12:
-            _EXTRACTION_CACHE.pop(next(iter(_EXTRACTION_CACHE)))
-        _EXTRACTION_CACHE[cache_key] = (
-            loaded_doc,
-            fields,
-            TamperingReport(
-                indicators=list(tampering.indicators),
-                ela_previews_rgb=tampering.ela_previews_rgb,
-                metadata_summary=dict(tampering.metadata_summary),
-            ),
-            list(quality_warnings),
-            perceptual_dhash,
-        )
+    # Parallel OCR extraction + initial tampering detection when not strictly sequential
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        fut_ocr = pool.submit(run_ocr_extraction, loaded_doc, force_ocr)
+        fields = fut_ocr.result()
+        tampering = detect_tampering(loaded_doc, fields.ocr_tokens)
 
-    # Query Firestore duplicates concurrently instead of sequentially
+    # Query Firestore for SHA-256 cached duplicate, invoice duplicates, UTR reuse, and dHash clones
     cached_match: Optional[Dict[str, Any]] = None
     dup_invoices: List[Dict[str, Any]] = []
     utr_dups: List[Dict[str, Any]] = []
     similar_hashes: List[Dict[str, Any]] = []
 
     if firebase_service and firebase_service.is_connected:
-        with ThreadPoolExecutor(max_workers=3) as pool:
-            f_sha = pool.submit(find_duplicate_by_sha256, firebase_service, sha256_hash)
-            f_inv = pool.submit(firebase_service.find_duplicate_invoices, fields.invoice_number) if fields.invoice_number else None
-            f_dh = pool.submit(find_similar_by_dhash, firebase_service, perceptual_dhash)
-            sha_matches = f_sha.result()
-            if sha_matches:
-                cached_match = sha_matches[0]
-            if f_inv is not None:
-                dup_invoices = f_inv.result()
-            similar_hashes = f_dh.result()
+        sha_matches = find_duplicate_by_sha256(firebase_service, sha256_hash)
+        if sha_matches:
+            cached_match = sha_matches[0]
+        if fields.invoice_number:
+            dup_invoices = firebase_service.find_duplicate_invoices(fields.invoice_number)
+        similar_hashes = find_similar_by_dhash(firebase_service, perceptual_dhash)
 
     # Deterministic pre-extraction document-type classification + SHA-256 type cache
     clf = detector_registry.classify(fields.raw_text, loaded_doc)
@@ -317,23 +281,19 @@ def analyze_document(
             pdf_report_bytes=pdf_bytes if upload_to_storage else None,
         )
         if fb_saved:
-            clear_firestore_cache()
-            threading.Thread(
-                target=log_audit_event,
-                args=(firebase_service,),
-                kwargs={
-                    "document_id": document_id,
-                    "event_type": "scan_completed",
-                    "analyst_id": analyst_id,
-                    "details": {
-                        "document_type": resolved_type,
-                        "risk_score": risk.score,
-                        "verdict": risk.verdict,
-                        "sha256_hash": sha256_hash,
-                    },
+            log_audit_event(
+                firebase_service,
+                document_id=document_id,
+                event_type="scan_completed",
+                analyst_id=analyst_id,
+                details={
+                    "document_type": resolved_type,
+                    "risk_score": risk.score,
+                    "verdict": risk.verdict,
+                    "sha256_hash": sha256_hash,
                 },
-                daemon=True,
-            ).start()
+            )
+            clear_firestore_cache()
 
     return AnalysisOutput(
         document_id=document_id,

@@ -143,7 +143,7 @@ def find_similar_by_dhash(
     if not service or not service.is_connected or not dhash:
         return []
     try:
-        recent, err = fetch_recent_analyses_cached(limit=60)
+        recent, err = fetch_recent_analyses_cached(limit=50)
         if err or not recent:
             return []
         matches: List[Dict[str, Any]] = []

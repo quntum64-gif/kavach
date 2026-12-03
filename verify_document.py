@@ -55,7 +55,7 @@ def _prewarm_ocr_once() -> None:
         except Exception:
             pass
 
-    threading.Thread(target=_job, daemon=True).start()
+    threading.Timer(0.6, _job).start()
 
 
 def render(
@@ -201,6 +201,7 @@ def render(
                     upload_to_storage=bool(upload_storage),
                     force_ocr=force_ocr,
                     analyst_id=analyst_id,
+                    persist_async=not bool(upload_storage),
                 )
             st.session_state["last_analysis"] = output
             history_list = st.session_state.setdefault("session_results", [])

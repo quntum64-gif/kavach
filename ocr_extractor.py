@@ -15,15 +15,12 @@ _EASYOCR_READER = None
 
 
 def _get_easyocr_reader():
-    """Lazy-load quantized EasyOCR reader once per process."""
+    """Lazy-load EasyOCR reader once per process."""
     global _EASYOCR_READER
     if _EASYOCR_READER is None:
         import easyocr
 
-        try:
-            _EASYOCR_READER = easyocr.Reader(["en"], gpu=False, verbose=False, quantize=True)
-        except TypeError:
-            _EASYOCR_READER = easyocr.Reader(["en"], gpu=False, verbose=False)
+        _EASYOCR_READER = easyocr.Reader(["en"], gpu=False, verbose=False)
     return _EASYOCR_READER
 
 
@@ -115,12 +112,12 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
             reader = _get_easyocr_reader()
             engines.append("EasyOCR")
             for p in doc.pages:
-                # Downscale to max 800px and convert to grayscale for ~2x faster CPU OCR
+                # Downscale to max 1000px and convert to grayscale for 4x-6x faster CPU OCR
                 img = p.image_rgb
                 h, w = img.shape[:2]
                 scale = 1.0
-                if max(h, w) > 800:
-                    scale = 800.0 / float(max(h, w))
+                if max(h, w) > 1000:
+                    scale = 1000.0 / float(max(h, w))
                     img_in = cv2.resize(img, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
                 else:
                     img_in = img
@@ -130,10 +127,9 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
                     gray_in,
                     detail=1,
                     paragraph=False,
-                    batch_size=16,
-                    canvas_size=768,
+                    batch_size=8,
+                    canvas_size=960,
                     mag_ratio=1.0,
-                    slope_ths=0.25,
                 )
                 page_lines: List[str] = []
                 for box, txt, conf in results:

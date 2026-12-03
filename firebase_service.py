@@ -202,15 +202,13 @@ class FirebaseService:
                 "created_at": now_iso,
             }
 
-            batch = self._db.batch()
-            batch.set(self._db.collection("documents").document(document_id), doc_payload)
-            batch.set(self._db.collection("analysis_results").document(document_id), analysis_payload)
+            self._db.collection("documents").document(document_id).set(doc_payload)
+            self._db.collection("analysis_results").document(document_id).set(analysis_payload)
 
             if analyst_id:
                 from firebase_admin import firestore as fb_fs
 
-                batch.set(
-                    self._db.collection("users").document(analyst_id),
+                self._db.collection("users").document(analyst_id).set(
                     {
                         "analyst_id": analyst_id,
                         "last_active_at": now_iso,
@@ -218,7 +216,6 @@ class FirebaseService:
                     },
                     merge=True,
                 )
-            batch.commit()
 
             msg = f"Saved to Cloud Firestore (documents/{document_id} & analysis_results/{document_id})."
             if storage_urls:
@@ -227,31 +224,17 @@ class FirebaseService:
         except Exception as exc:
             return False, f"Firestore write failed (local session preserved): {exc}"
 
-    def fetch_recent_analyses(self, limit: int = 50) -> Tuple[List[Dict[str, Any]], Optional[str]]:
-        """Retrieve recent lightweight document summaries from Cloud Firestore."""
+    def fetch_recent_analyses(self, limit: int = 100) -> Tuple[List[Dict[str, Any]], Optional[str]]:
+        """Retrieve recent document records from Firestore for the dashboard."""
         if not self.is_connected:
             return [], "Firebase is not connected."
-        fields = [
-            "document_id",
-            "filename",
-            "document_type",
-            "risk_score",
-            "verdict",
-            "risk_level",
-            "upload_timestamp",
-            "triggered_indicators",
-            "extracted_info",
-        ]
         try:
-            query = (
+            docs = (
                 self._db.collection("documents")
                 .order_by("upload_timestamp", direction="DESCENDING")
                 .limit(limit)
+                .stream()
             )
-            try:
-                docs = query.select(fields).stream()
-            except Exception:
-                docs = query.stream()
             return [d.to_dict() for d in docs], None
         except Exception as exc:
             return [], f"Failed to fetch Firestore records: {exc}"
