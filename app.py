@@ -5,6 +5,9 @@ from __future__ import annotations
 import html
 import os
 import sys
+
+for _env_k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+    os.environ.setdefault(_env_k, "1")
 import time
 import types
 from datetime import datetime, timezone
@@ -167,6 +170,7 @@ def main() -> None:
     from services.firestore import (
         clear_firestore_cache,
         fetch_recent_analyses_cached,
+        get_firestore_cache_generation,
         get_firestore_service,
     )
     from ui.icons import lucide_svg
@@ -179,8 +183,25 @@ def main() -> None:
     is_demo = bool(user.get("is_demo", False))
     analyst_id = str(user.get("display_name") or st.session_state.get("analyst_id") or "Analyst")
     st.session_state["analyst_id"] = analyst_id
+    owner_uid = str(user.get("uid") or user.get("email") or analyst_id).strip()
 
-    # Backend warm-up without allocating empty placeholder on warm navigation runs
+    # Enforce strict per-account session isolation whenever the active user changes
+    if st.session_state.get("_active_owner_uid") != owner_uid:
+        for _pk in (
+            "session_results",
+            "last_analysis",
+            "last_input_payload",
+            "selected_report_doc_id",
+            "_fb_records_session",
+            "_fb_records_session_gen",
+            "_merged_records_cache",
+            "_warm_loaded",
+            "global_search",
+        ):
+            st.session_state.pop(_pk, None)
+        st.session_state["session_results"] = []
+        st.session_state["_active_owner_uid"] = owner_uid
+
     if not st.session_state.get("_warm_loaded"):
         t0 = time.monotonic()
         fb_service = get_firestore_service()
@@ -191,11 +212,23 @@ def main() -> None:
 
     fb_records: List[Dict[str, Any]] = []
     if fb_service.is_connected and not is_demo:
-        fb_records, _err = fetch_recent_analyses_cached(limit=50)
+        cur_gen = get_firestore_cache_generation()
+        sess_fb = st.session_state.get("_fb_records_session")
+        if (
+            sess_fb is not None
+            and st.session_state.get("_fb_records_session_owner") == owner_uid
+            and st.session_state.get("_fb_records_session_gen") == cur_gen
+        ):
+            fb_records = sess_fb
+        else:
+            fb_records, _err = fetch_recent_analyses_cached(limit=50, owner_uid=owner_uid)
+            st.session_state["_fb_records_session"] = fb_records
+            st.session_state["_fb_records_session_owner"] = owner_uid
+            st.session_state["_fb_records_session_gen"] = cur_gen
         st.session_state["_warm_loaded"] = True
 
     session_res = st.session_state.get("session_results", [])
-    cache_sig = (id(fb_records), len(fb_records), len(session_res), is_demo)
+    cache_sig = (owner_uid, id(fb_records), len(fb_records), len(session_res), is_demo)
     merged_cached = st.session_state.get("_merged_records_cache")
     if merged_cached and merged_cached[0] == cache_sig:
         all_records = merged_cached[1]
@@ -307,10 +340,24 @@ def main() -> None:
         except TypeError:
             logout_clicked = st.button("Logout", key="sb_logout_btn", use_container_width=True)
         if logout_clicked:
-            st.session_state["user"] = None
-            st.session_state["last_activity_ts"] = None
-            st.session_state.pop("_login_feedback", None)
-            st.session_state.pop("_last_login_nonce", None)
+            for _k in (
+                "user",
+                "last_activity_ts",
+                "_login_feedback",
+                "_last_login_nonce",
+                "_active_owner_uid",
+                "session_results",
+                "last_analysis",
+                "last_input_payload",
+                "selected_report_doc_id",
+                "_fb_records_session",
+                "_fb_records_session_owner",
+                "_fb_records_session_gen",
+                "_merged_records_cache",
+                "_warm_loaded",
+                "global_search",
+            ):
+                st.session_state.pop(_k, None)
             st.rerun()
 
         render_html(

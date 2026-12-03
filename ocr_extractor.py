@@ -15,13 +15,14 @@ _EASYOCR_READER = None
 
 
 def _get_easyocr_reader():
-    """Lazy-load quantized EasyOCR reader once per process."""
+    """Lazy-load quantized EasyOCR reader once per process with strict single-thread CPU cap."""
     global _EASYOCR_READER
     if _EASYOCR_READER is None:
         try:
             import torch
 
-            torch.set_num_threads(2)
+            torch.set_num_threads(1)
+            torch.set_num_interop_threads(1)
         except Exception:
             pass
         import easyocr
@@ -115,17 +116,60 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
                 )
 
     if (not has_digital_text) or force_ocr:
+        tess_bin = None
+        if not force_ocr:
+            import shutil
+
+            tess_bin = shutil.which("tesseract")
+
+        if tess_bin and not force_ocr:
+            try:
+                import subprocess
+                import tempfile
+                from pathlib import Path
+                from PIL import Image
+
+                engines.append("Tesseract Fast CLI")
+                for p in doc.pages:
+                    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
+                        tmp_p = Path(tmp.name)
+                        Image.fromarray(p.image_rgb).save(tmp_p, format="PNG")
+                    try:
+                        proc = subprocess.run(
+                            [tess_bin, str(tmp_p), "stdout", "--oem", "1", "--psm", "6"],
+                            capture_output=True,
+                            text=True,
+                            timeout=6,
+                        )
+                        txt_out = (proc.stdout or "").strip()
+                        if txt_out and not has_digital_text:
+                            text_chunks.append(txt_out)
+                    finally:
+                        tmp_p.unlink(missing_ok=True)
+                full_tess = "\n".join(text_chunks).strip()
+                if len(full_tess) >= 20:
+                    parsed = _parse_business_fields(full_tess)
+                    parsed.raw_text = full_tess
+                    parsed.raw_text_masked = redact_sensitive_text(full_tess)
+                    parsed.ocr_tokens = tokens
+                    parsed.ocr_engine_used = " + ".join(engines)
+                    parsed.ocr_warnings = warnings
+                    return parsed
+            except Exception:
+                pass
+
         try:
+            import gc
             import cv2
 
             reader = _get_easyocr_reader()
             engines.append("EasyOCR")
             for p in doc.pages:
-                # Downscale to 560px (or 768px on force_ocr) + greedy decoder for fast 2-4s CPU OCR
+                # Downscale to 480px (or 768px on force_ocr) + greedy decoder for low-RAM fast CPU OCR
                 img = p.image_rgb
                 h, w = img.shape[:2]
-                max_dim = 768 if force_ocr else 560
-                c_size = 768 if force_ocr else 512
+                max_dim = 768 if force_ocr else 480
+                c_size = 768 if force_ocr else 480
                 scale = 1.0
                 if max(h, w) > max_dim:
                     scale = float(max_dim) / float(max(h, w))
@@ -139,7 +183,7 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
                         gray_in,
                         detail=1,
                         paragraph=False,
-                        batch_size=16,
+                        batch_size=8,
                         canvas_size=c_size,
                         mag_ratio=1.0,
                         decoder="greedy",
@@ -153,7 +197,7 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
                         gray_in,
                         detail=1,
                         paragraph=False,
-                        batch_size=16,
+                        batch_size=8,
                         canvas_size=c_size,
                         mag_ratio=1.0,
                     )
@@ -177,6 +221,7 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
                     page_lines.append(clean_t)
                 if not has_digital_text:
                     text_chunks.append("\n".join(page_lines))
+            gc.collect()
         except Exception as exc:
             warnings.append(f"EasyOCR fallback warning: {exc}")
 

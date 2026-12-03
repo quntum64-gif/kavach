@@ -227,8 +227,10 @@ class FirebaseService:
         except Exception as exc:
             return False, f"Firestore write failed (local session preserved): {exc}"
 
-    def fetch_recent_analyses(self, limit: int = 50) -> Tuple[List[Dict[str, Any]], Optional[str]]:
-        """Retrieve recent lightweight document summaries from Cloud Firestore."""
+    def fetch_recent_analyses(
+        self, limit: int = 50, owner_uid: Optional[str] = None
+    ) -> Tuple[List[Dict[str, Any]], Optional[str]]:
+        """Retrieve recent document summaries scoped strictly to owner_uid when provided."""
         if not self.is_connected:
             return [], "Firebase is not connected."
         fields = [
@@ -242,17 +244,22 @@ class FirebaseService:
             "perceptual_dhash",
             "triggered_indicators",
             "extracted_info",
+            "owner_uid",
+            "analyst_id",
         ]
         try:
-            query = (
-                self._db.collection("documents")
-                .order_by("upload_timestamp", direction="DESCENDING")
-                .limit(limit)
-            )
+            col = self._db.collection("documents")
+            if owner_uid:
+                query = col.where("owner_uid", "==", owner_uid).limit(limit)
+            else:
+                query = col.order_by("upload_timestamp", direction="DESCENDING").limit(limit)
             try:
                 docs = query.select(fields).stream()
             except Exception:
                 docs = query.stream()
-            return [d.to_dict() for d in docs], None
+            rows = [d.to_dict() for d in docs]
+            if owner_uid:
+                rows.sort(key=lambda r: str(r.get("upload_timestamp") or ""), reverse=True)
+            return rows, None
         except Exception as exc:
             return [], f"Failed to fetch Firestore records: {exc}"

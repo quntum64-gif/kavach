@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
@@ -46,8 +48,6 @@ def render(
         )
         return
 
-    import pandas as pd
-
     with st.container(border=True):
         c1, c2, c3, c4 = st.columns([1.8, 1.2, 1.1, 0.85], vertical_alignment="center")
         with c1:
@@ -69,22 +69,23 @@ def render(
                 label_visibility="collapsed",
             )
         with c4:
-            df_export = pd.DataFrame(
-                [
-                    {
-                        "Document ID": r.get("document_id"),
-                        "Filename": r.get("filename"),
-                        "Type": r.get("document_type"),
-                        "Risk Score": r.get("risk_score"),
-                        "Verdict": r.get("verdict") or r.get("risk_level"),
-                        "Timestamp": r.get("upload_timestamp"),
-                    }
-                    for r in records
-                ]
-            )
+            csv_buf = io.StringIO()
+            writer = csv.writer(csv_buf)
+            writer.writerow(["Document ID", "Filename", "Type", "Risk Score", "Verdict", "Timestamp"])
+            for r in records:
+                writer.writerow(
+                    [
+                        r.get("document_id"),
+                        r.get("filename"),
+                        r.get("document_type"),
+                        r.get("risk_score"),
+                        r.get("verdict") or r.get("risk_level"),
+                        r.get("upload_timestamp"),
+                    ]
+                )
             st.download_button(
                 "Export CSV",
-                data=df_export.to_csv(index=False).encode("utf-8"),
+                data=csv_buf.getvalue().encode("utf-8"),
                 file_name="docushield_verification_history.csv",
                 mime="text/csv",
                 use_container_width=True,
@@ -135,9 +136,8 @@ def render(
                 }
             )
 
-        df_view = pd.DataFrame(rows_data)
         sel_ev = st.dataframe(
-            df_view,
+            rows_data,
             use_container_width=True,
             hide_index=True,
             on_select="rerun",

@@ -135,10 +135,24 @@ def render_topbar(
                 st.session_state["nav_page"] = "Settings"
                 st.rerun()
             if st.button("Logout", key=f"tb_out_{active_key}", use_container_width=True):
-                st.session_state["user"] = None
-                st.session_state["last_activity_ts"] = None
-                st.session_state.pop("_login_feedback", None)
-                st.session_state.pop("_last_login_nonce", None)
+                for _k in (
+                    "user",
+                    "last_activity_ts",
+                    "_login_feedback",
+                    "_last_login_nonce",
+                    "_active_owner_uid",
+                    "session_results",
+                    "last_analysis",
+                    "last_input_payload",
+                    "selected_report_doc_id",
+                    "_fb_records_session",
+                    "_fb_records_session_owner",
+                    "_fb_records_session_gen",
+                    "_merged_records_cache",
+                    "_warm_loaded",
+                    "global_search",
+                ):
+                    st.session_state.pop(_k, None)
                 st.rerun()
 
     st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)

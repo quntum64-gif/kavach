@@ -108,6 +108,7 @@ def analyze_document(
     force_ocr: bool = False,
     analyst_id: Optional[str] = None,
     persist_async: bool = False,
+    owner_uid: Optional[str] = None,
 ) -> AnalysisOutput:
     """Validate, inspect, extract, route to pluggable detector, score, report, and optionally persist."""
     validation = validate_upload(filename, file_bytes)
@@ -165,7 +166,7 @@ def analyze_document(
         with ThreadPoolExecutor(max_workers=3) as pool:
             f_sha = pool.submit(find_duplicate_by_sha256, firebase_service, sha256_hash)
             f_inv = pool.submit(firebase_service.find_duplicate_invoices, fields.invoice_number) if fields.invoice_number else None
-            f_dh = pool.submit(find_similar_by_dhash, firebase_service, perceptual_dhash)
+            f_dh = pool.submit(find_similar_by_dhash, firebase_service, perceptual_dhash, 6, owner_uid or analyst_id)
             try:
                 sha_matches = f_sha.result(timeout=1.2)
                 if sha_matches:
@@ -298,6 +299,7 @@ def analyze_document(
         ]
         doc_record = {
             "document_id": document_id,
+            "owner_uid": owner_uid or analyst_id or "",
             "filename": validation.sanitized_filename,
             "document_type": resolved_type,
             "mime_type": validation.mime_type,
@@ -315,6 +317,7 @@ def analyze_document(
         }
         analysis_record = {
             "document_id": document_id,
+            "owner_uid": owner_uid or analyst_id or "",
             "document_type": resolved_type,
             "risk_score": risk.score,
             "risk_level": risk.level,
