@@ -16,7 +16,7 @@ from ui.components import (
     render_verdict_pill,
 )
 from ui.icons import doc_type_icon, lucide_svg
-from ui.theme import get_plotly_theme, render_html
+from ui.theme import STRETCH_KW, get_plotly_theme, render_html
 
 _st_fragment = getattr(st, "fragment", lambda fn: fn)
 
@@ -131,7 +131,7 @@ def _render_activity_and_donut(records: List[Dict[str, Any]], is_dark: bool) -> 
                     "legend": {"orientation": "h", "y": 1.12, "x": 0},
                 }
             )
-            st.plotly_chart(fig_area, use_container_width=True, config={"displayModeBar": False})
+            st.plotly_chart(fig_area, **STRETCH_KW, config={"displayModeBar": False})
 
     with col_donut:
         with st.container(border=True):
@@ -184,7 +184,7 @@ def _render_activity_and_donut(records: List[Dict[str, Any]], is_dark: bool) -> 
                             }
                         ],
                     )
-                    st.plotly_chart(fig_donut, use_container_width=True, config={"displayModeBar": False})
+                    st.plotly_chart(fig_donut, **STRETCH_KW, config={"displayModeBar": False})
 
                 with c_leg:
                     items = [
@@ -333,7 +333,7 @@ def _render_recent_and_indicators(records: List[Dict[str, Any]]) -> None:
                     ]
                     sel_event = st.dataframe(
                         table_rows,
-                        use_container_width=True,
+                        **STRETCH_KW,
                         hide_index=True,
                         on_select="rerun",
                         selection_mode="single-row",
@@ -451,7 +451,7 @@ def _render_type_risk_and_feed(records: List[Dict[str, Any]], is_dark: bool) -> 
                         "margin": {"l": 8, "r": 12, "t": 6, "b": 6},
                     }
                 )
-                st.plotly_chart(fig_bar, use_container_width=True, config={"displayModeBar": False})
+                st.plotly_chart(fig_bar, **STRETCH_KW, config={"displayModeBar": False})
 
     with col_feed:
         with st.container(border=True):
@@ -508,7 +508,7 @@ def render(
         st.button(
             "Scan Document",
             type="primary",
-            use_container_width=True,
+            **STRETCH_KW,
             key="ov_top_cta",
             on_click=_goto_verify_cb,
         )

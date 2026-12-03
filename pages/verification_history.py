@@ -10,7 +10,7 @@ from typing import Any, Dict, List
 import streamlit as st
 
 from ui.components import render_empty_state, render_topbar
-from ui.theme import render_html
+from ui.theme import STRETCH_KW, render_html
 
 
 def _parse_iso_dt(ts: Any) -> datetime:
@@ -88,7 +88,7 @@ def render(
                 data=csv_buf.getvalue().encode("utf-8"),
                 file_name="docushield_verification_history.csv",
                 mime="text/csv",
-                use_container_width=True,
+                **STRETCH_KW,
             )
 
         filtered = list(records)
@@ -138,7 +138,7 @@ def render(
 
         sel_ev = st.dataframe(
             rows_data,
-            use_container_width=True,
+            **STRETCH_KW,
             hide_index=True,
             on_select="rerun",
             selection_mode="single-row",

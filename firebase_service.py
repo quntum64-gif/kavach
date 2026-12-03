@@ -13,6 +13,15 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
+def _where_eq(col_ref: Any, field: str, value: Any) -> Any:
+    try:
+        from google.cloud.firestore_v1.base_query import FieldFilter
+
+        return col_ref.where(filter=FieldFilter(field, "==", value))
+    except Exception:
+        return col_ref.where(field, "==", value)
+
+
 @dataclass
 class FirebaseStatus:
     connected: bool
@@ -151,11 +160,7 @@ class FirebaseService:
         if not self.is_connected or not invoice_number:
             return []
         try:
-            query = (
-                self._db.collection("documents")
-                .where("extracted_info.invoice_number", "==", invoice_number)
-                .limit(5)
-            )
+            query = _where_eq(self._db.collection("documents"), "extracted_info.invoice_number", invoice_number).limit(5)
             return [doc.to_dict() for doc in query.stream()]
         except Exception:
             return []
@@ -250,7 +255,7 @@ class FirebaseService:
         try:
             col = self._db.collection("documents")
             if owner_uid:
-                query = col.where("owner_uid", "==", owner_uid).limit(limit)
+                query = _where_eq(col, "owner_uid", owner_uid).limit(limit)
             else:
                 query = col.order_by("upload_timestamp", direction="DESCENDING").limit(limit)
             try:

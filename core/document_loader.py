@@ -6,7 +6,10 @@ import io
 from dataclasses import dataclass, field
 from typing import Any, Dict, List
 
-import fitz  # PyMuPDF
+try:
+    import pymupdf as fitz  # PyMuPDF
+except ImportError:
+    import fitz  # PyMuPDF fallback
 import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
 

@@ -111,6 +111,15 @@ def fetch_paginated_analyses(
         return [], None, f"Failed to paginate Firestore records: {exc}"
 
 
+def _where_eq(col_ref: Any, field: str, value: Any) -> Any:
+    try:
+        from google.cloud.firestore_v1.base_query import FieldFilter
+
+        return col_ref.where(filter=FieldFilter(field, "==", value))
+    except Exception:
+        return col_ref.where(field, "==", value)
+
+
 def find_duplicate_by_sha256(
     service: Optional[FirebaseService], sha256_hash: str
 ) -> List[Dict[str, Any]]:
@@ -118,12 +127,7 @@ def find_duplicate_by_sha256(
     if not service or not service.is_connected or not sha256_hash:
         return []
     try:
-        docs = (
-            service._db.collection("documents")
-            .where("sha256_hash", "==", sha256_hash)
-            .limit(5)
-            .stream()
-        )
+        docs = _where_eq(service._db.collection("documents"), "sha256_hash", sha256_hash).limit(5).stream()
         return [d.to_dict() for d in docs]
     except Exception:
         return []
@@ -136,12 +140,7 @@ def find_duplicate_by_utr(
     if not service or not service.is_connected or not utr_number:
         return []
     try:
-        docs = (
-            service._db.collection("documents")
-            .where("utr_number", "==", utr_number)
-            .limit(5)
-            .stream()
-        )
+        docs = _where_eq(service._db.collection("documents"), "utr_number", utr_number).limit(5).stream()
         return [d.to_dict() for d in docs]
     except Exception:
         return []

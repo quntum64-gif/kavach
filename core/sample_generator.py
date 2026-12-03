@@ -5,7 +5,10 @@ from __future__ import annotations
 import io
 from typing import Tuple
 
-import fitz  # PyMuPDF
+try:
+    import pymupdf as fitz  # PyMuPDF
+except ImportError:
+    import fitz  # PyMuPDF fallback
 from PIL import Image, ImageDraw, ImageFont
 
 

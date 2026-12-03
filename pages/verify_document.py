@@ -15,7 +15,7 @@ from core.firebase_service import FirebaseService
 from pages.reports import render_report_body
 from ui.components import render_empty_state, render_topbar
 from ui.icons import lucide_svg
-from ui.theme import render_html
+from ui.theme import STRETCH_KW, render_html
 
 if TYPE_CHECKING:
     from core.pipeline import AnalysisOutput
@@ -90,7 +90,7 @@ def render(
                 "Selected" if is_sel else "Select",
                 key=f"dtype_btn_{dtype}",
                 type="primary" if is_sel else "secondary",
-                use_container_width=True,
+                **STRETCH_KW,
                 on_click=_pick_dtype_cb,
                 args=(dtype,),
             )
@@ -124,7 +124,7 @@ def render(
                 run_clicked = st.button(
                     "Scan Document",
                     type="primary",
-                    use_container_width=True,
+                    **STRETCH_KW,
                     disabled=uploaded is None and not st.session_state.get("pending_demo"),
                     key="vf_run_scan",
                 )
@@ -135,20 +135,20 @@ def render(
                 "<div class='ds-section-title'>Synthetic Test Samples</div>"
                 "<div style='font-size:12px; color:var(--muted); margin:2px 0 12px 0;'>Watermarked demo invoices to validate forensic rules safely.</div>"
             )
-            if st.button("Load Demo PDF", use_container_width=True, key="btn_demo_pdf"):
+            if st.button("Load Demo PDF", **STRETCH_KW, key="btn_demo_pdf"):
                 from core.sample_generator import generate_synthetic_tampered_pdf
 
                 fn, raw = generate_synthetic_tampered_pdf()
                 st.session_state["pending_demo"] = (fn, raw, "Business Invoice")
                 st.toast("Loaded synthetic demo PDF.", icon="📄")
             d1, d2 = st.columns(2, gap="small")
-            if d1.button("Clean PNG", use_container_width=True, key="btn_demo_clean"):
+            if d1.button("Clean PNG", **STRETCH_KW, key="btn_demo_clean"):
                 from core.sample_generator import generate_synthetic_invoice_png
 
                 fn, raw = generate_synthetic_invoice_png(tampered=False)
                 st.session_state["pending_demo"] = (fn, raw, "Business Invoice")
                 st.toast("Loaded clean sample PNG.", icon="✅")
-            if d2.button("Tampered PNG", use_container_width=True, key="btn_demo_tamp"):
+            if d2.button("Tampered PNG", **STRETCH_KW, key="btn_demo_tamp"):
                 from core.sample_generator import generate_synthetic_invoice_png
 
                 fn, raw = generate_synthetic_invoice_png(tampered=True)

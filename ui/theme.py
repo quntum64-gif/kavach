@@ -9,6 +9,17 @@ import streamlit as st
 _FONT_STACK = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Inter", Roboto, sans-serif'
 
 
+def _supports_width_stretch() -> bool:
+    try:
+        parts = tuple(int(p) for p in str(getattr(st, "__version__", "1.40")).split(".")[:2])
+        return parts >= (1, 50)
+    except Exception:
+        return False
+
+
+STRETCH_KW: Dict[str, Any] = {"width": "stretch"} if _supports_width_stretch() else {"use_container_width": True}
+
+
 def render_html(html: str) -> None:
     """Render HTML cleanly without Markdown 4-space code block interpretation."""
     cleaned = "\n".join(line.strip() for line in html.strip().splitlines() if line.strip())

@@ -10,7 +10,7 @@ import streamlit as st
 
 from core.config import SHORT_DISCLAIMER
 from ui.icons import doc_type_icon, lucide_svg, sparkline_svg
-from ui.theme import render_html
+from ui.theme import STRETCH_KW, render_html
 
 
 def esc(text: Any) -> str:
@@ -94,7 +94,7 @@ def render_topbar(
             theme_icon,
             key=f"tb_theme_{active_key}",
             help=help_lbl,
-            use_container_width=True,
+            **STRETCH_KW,
             on_click=_toggle_theme_cb,
             args=("light" if is_dark else "dark",),
         )
@@ -110,7 +110,7 @@ def render_topbar(
 
     with col_bell:
         bell_label = f"🔔 {len(flagged)}" if flagged else "🔔"
-        with st.popover(bell_label, use_container_width=True):
+        with st.popover(bell_label, **STRETCH_KW):
             st.markdown(f"**Risk Alerts ({len(flagged)} Suspicious, {review_cnt} Review)**")
             if not flagged:
                 st.caption("No high-risk alerts recorded.")
@@ -128,7 +128,7 @@ def render_topbar(
                     c_act.button(
                         "Inspect",
                         key=f"tb_al_{active_key}_{idx}_{did}",
-                        use_container_width=True,
+                        **STRETCH_KW,
                         on_click=_inspect_alert_cb,
                         args=(did,),
                     )
@@ -137,7 +137,7 @@ def render_topbar(
         user_obj = st.session_state.get("user") or {}
         disp = user_obj.get("display_name") or analyst_id.strip() or "Analyst"
         short_name = str(disp).split()[0][:12]
-        with st.popover(f"👤 {short_name}", use_container_width=True):
+        with st.popover(f"👤 {short_name}", **STRETCH_KW):
             st.markdown(f"**{disp}**")
             if user_obj.get("email"):
                 st.caption(str(user_obj["email"]))
@@ -152,10 +152,10 @@ def render_topbar(
             st.button(
                 "Workspace Settings",
                 key=f"tb_set_{active_key}",
-                use_container_width=True,
+                **STRETCH_KW,
                 on_click=_goto_settings_cb,
             )
-            if st.button("Logout", key=f"tb_out_{active_key}", use_container_width=True):
+            if st.button("Logout", key=f"tb_out_{active_key}", **STRETCH_KW):
                 for _k in (
                     "user",
                     "last_activity_ts",

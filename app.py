@@ -174,7 +174,7 @@ def main() -> None:
         get_firestore_service,
     )
     from ui.icons import lucide_svg
-    from ui.theme import inject_theme_css, render_html
+    from ui.theme import STRETCH_KW, inject_theme_css, render_html
 
     is_dark = st.session_state.get("ui_theme", "dark") == "dark"
     inject_theme_css(is_dark)
@@ -272,7 +272,7 @@ def main() -> None:
                     icon=mat_icon,
                     key=f"sb_nav_{slug}",
                     type="primary" if is_act else "secondary",
-                    use_container_width=True,
+                    **STRETCH_KW,
                     on_click=_set_nav,
                     args=(label,),
                 )
@@ -281,7 +281,7 @@ def main() -> None:
                     label,
                     key=f"sb_nav_{slug}",
                     type="primary" if is_act else "secondary",
-                    use_container_width=True,
+                    **STRETCH_KW,
                     on_click=_set_nav,
                     args=(label,),
                 )
@@ -310,7 +310,7 @@ def main() -> None:
                     f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--warning);'>{lucide_svg('database', 13, 'currentColor')} Local Session</span>"
                     f"<span style='font-size:11px; color:var(--muted);'>Offline</span></div>"
                 )
-                if st.button("Reconnect Firestore", key="sb_reconnect", use_container_width=True):
+                if st.button("Reconnect Firestore", key="sb_reconnect", **STRETCH_KW):
                     st.cache_resource.clear()
                     clear_firestore_cache()
                     st.rerun()
@@ -340,9 +340,9 @@ def main() -> None:
             f"<div style='font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;'>{html.escape(str(role_lbl))}</div></div></div>"
         )
         try:
-            logout_clicked = st.button("Logout", icon=":material/logout:", key="sb_logout_btn", use_container_width=True)
+            logout_clicked = st.button("Logout", icon=":material/logout:", key="sb_logout_btn", **STRETCH_KW)
         except TypeError:
-            logout_clicked = st.button("Logout", key="sb_logout_btn", use_container_width=True)
+            logout_clicked = st.button("Logout", key="sb_logout_btn", **STRETCH_KW)
         if logout_clicked:
             for _k in (
                 "user",

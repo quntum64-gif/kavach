@@ -14,7 +14,7 @@ from core.config import (
 )
 from core.firebase_service import FirebaseService
 from ui.components import render_topbar
-from ui.theme import render_html
+from ui.theme import STRETCH_KW, render_html
 
 
 def render(
@@ -53,12 +53,12 @@ def render(
     with st.container(border=True):
         render_html("<div class='ds-section-title' style='margin-bottom:8px;'>Cache &amp; Session Controls</div>")
         b1, b2 = st.columns(2)
-        if b1.button("Clear Session Scans", use_container_width=True, key="st_clr_sess"):
+        if b1.button("Clear Session Scans", **STRETCH_KW, key="st_clr_sess"):
             st.session_state["session_results"] = []
             st.session_state["last_analysis"] = None
             st.toast("Cleared in-memory session scans.", icon="🧹")
             st.rerun()
-        if b2.button("Refresh Firestore Cache", use_container_width=True, key="st_ref_fb"):
+        if b2.button("Refresh Firestore Cache", **STRETCH_KW, key="st_ref_fb"):
             from services.firestore import clear_firestore_cache
 
             clear_firestore_cache()

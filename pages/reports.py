@@ -18,7 +18,7 @@ from ui.components import (
     render_verdict_card,
 )
 from ui.icons import lucide_svg
-from ui.theme import render_html
+from ui.theme import STRETCH_KW, render_html
 
 
 def render_report_body(
@@ -92,7 +92,7 @@ def render_report_body(
         key=f"{key_prefix}_ov_sel_{out.document_id}",
         label_visibility="collapsed",
     )
-    if c_cls_r.button("Override", key=f"{key_prefix}_ov_btn_{out.document_id}", use_container_width=True):
+    if c_cls_r.button("Override", key=f"{key_prefix}_ov_btn_{out.document_id}", **STRETCH_KW):
         st.session_state["selected_doc_type"] = picked_ov
         st.session_state["trigger_rescan_type"] = picked_ov
         st.session_state["trigger_rescan"] = True
@@ -104,7 +104,7 @@ def render_report_body(
         c_warn.warning(
             f"Classification confidence is moderate ({conf_pct}%). Suggested match: **{out.suggested_type}**."
         )
-        if c_fix.button(f"Use {out.suggested_type}", key=f"{key_prefix}_switch_type_{out.document_id}", use_container_width=True):
+        if c_fix.button(f"Use {out.suggested_type}", key=f"{key_prefix}_switch_type_{out.document_id}", **STRETCH_KW):
             st.session_state["selected_doc_type"] = out.suggested_type
             st.session_state["trigger_rescan_type"] = out.suggested_type
             st.session_state["trigger_rescan"] = True
@@ -128,7 +128,7 @@ def render_report_body(
             if show_ela and sel_pg in out.tampering.ela_previews_rgb:
                 st.image(
                     out.tampering.ela_previews_rgb[sel_pg],
-                    use_container_width=True,
+                    **STRETCH_KW,
                     caption=f"Page {sel_pg} — Error Level Analysis (ELA) Overlay",
                 )
             elif sel_pg in out.annotated_pages_rgb:
@@ -140,7 +140,7 @@ def render_report_body(
                 )
                 st.image(
                     out.annotated_pages_rgb[sel_pg],
-                    use_container_width=True,
+                    **STRETCH_KW,
                     caption=cap,
                 )
             if marked_inds or failed_checks:
@@ -213,7 +213,7 @@ def render_report_body(
                 file_name=f"{out.document_id}_report.pdf",
                 mime="application/pdf",
                 type="primary",
-                use_container_width=True,
+                **STRETCH_KW,
                 key=f"{key_prefix}_dl_pdf_{out.document_id}",
             )
         with b2:
@@ -234,11 +234,11 @@ def render_report_body(
                 data=json_payload,
                 file_name=f"{out.document_id}_report.json",
                 mime="application/json",
-                use_container_width=True,
+                **STRETCH_KW,
                 key=f"{key_prefix}_dl_json_{out.document_id}",
             )
         with b3:
-            if st.button("Re-scan", use_container_width=True, key=f"{key_prefix}_rescan_{out.document_id}"):
+            if st.button("Re-scan", **STRETCH_KW, key=f"{key_prefix}_rescan_{out.document_id}"):
                 st.session_state["last_analysis"] = None
                 st.session_state["trigger_rescan"] = True
                 st.session_state["nav_page"] = "Verify Document"
@@ -353,7 +353,7 @@ def render(
             data=json_bytes,
             file_name=f"{chosen_id}_summary.json",
             mime="application/json",
-            use_container_width=True,
+            **STRETCH_KW,
             key=f"rp_hist_json_{chosen_id}",
         )
 
