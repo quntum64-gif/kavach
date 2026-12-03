@@ -22,7 +22,17 @@ from services.auth import (
 )
 from ui.theme import render_html
 
-_FRONTEND_DIR = str(Path(__file__).resolve().parent.parent / "frontend" / "login")
+_HERE = Path(__file__).resolve().parent
+_FRONTEND_DIR = str(
+    next(
+        (
+            cand
+            for cand in (_HERE.parent / "frontend" / "login", _HERE / "frontend" / "login", _HERE, _HERE.parent)
+            if (cand / "index.html").is_file()
+        ),
+        _HERE.parent / "frontend" / "login",
+    )
+)
 _login_component = components.declare_component("docushield_3d_login", path=_FRONTEND_DIR)
 _WARMUP_LOCK = threading.Lock()
 _WARMUP_STARTED = False
