@@ -242,8 +242,6 @@ def _collect_top_indicators(records: List[Dict[str, Any]]) -> List[Tuple[str, in
 
 @_st_fragment
 def _render_recent_and_indicators(records: List[Dict[str, Any]]) -> None:
-    import pandas as pd
-
     col_tbl, col_ind = st.columns([2, 1], gap="medium")
 
     with col_tbl:
@@ -329,9 +327,12 @@ def _render_recent_and_indicators(records: List[Dict[str, Any]]) -> None:
                                 "ID": doc_id,
                             }
                         )
-                    df = pd.DataFrame(df_rows)
+                    table_rows = [
+                        {k: v for k, v in row.items() if k != "ID"}
+                        for row in df_rows
+                    ]
                     sel_event = st.dataframe(
-                        df[["Document", "Type", "Risk Score", "Verdict", "Time"]],
+                        table_rows,
                         use_container_width=True,
                         hide_index=True,
                         on_select="rerun",
