@@ -6,8 +6,9 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-_MEM_RECENT_CACHE: Dict[int, Tuple[float, List[Dict[str, Any]], Optional[str]]] = {}
+_MEM_RECENT_CACHE: Dict[Tuple[int, str], Tuple[float, List[Dict[str, Any]], Optional[str]]] = {}
 _MEM_CACHE_TTL_SEC = 300.0
+_CACHE_GENERATION = 0
 
 from core.firebase_service import FirebaseService
 from utils.hashing import hamming_distance
@@ -41,8 +42,14 @@ def get_firestore_service() -> FirebaseService:
     return FirebaseService()
 
 
+def get_firestore_cache_generation() -> int:
+    return _CACHE_GENERATION
+
+
 def clear_firestore_cache() -> None:
     """Clear memory and Streamlit data caches after new document persistence."""
+    global _CACHE_GENERATION
+    _CACHE_GENERATION += 1
     _MEM_RECENT_CACHE.clear()
     try:
         import streamlit as st
@@ -52,25 +59,29 @@ def clear_firestore_cache() -> None:
         pass
 
 
-def prewarm_recent_analyses(limit: int = 50) -> None:
-    """Warm up Firebase client & summary records in background thread during login."""
+def prewarm_recent_analyses(limit: int = 50, owner_uid: Optional[str] = None) -> None:
+    """Warm up Firebase client & scoped summary records."""
     svc = get_firestore_service()
     if svc.is_connected:
-        rows, err = svc.fetch_recent_analyses(limit=limit)
+        key = (limit, owner_uid or "")
+        rows, err = svc.fetch_recent_analyses(limit=limit, owner_uid=owner_uid)
         if not err:
-            _MEM_RECENT_CACHE[limit] = (time.monotonic(), rows, err)
+            _MEM_RECENT_CACHE[key] = (time.monotonic(), rows, err)
 
 
 @_st_cache_data(ttl=300)
-def fetch_recent_analyses_cached(limit: int = 100) -> Tuple[List[Dict[str, Any]], Optional[str]]:
-    """Fetch recent Firestore documents cached for 5 minutes (with login prewarm hit)."""
-    cached = _MEM_RECENT_CACHE.get(limit)
+def fetch_recent_analyses_cached(
+    limit: int = 50, owner_uid: Optional[str] = None
+) -> Tuple[List[Dict[str, Any]], Optional[str]]:
+    """Fetch recent Firestore documents scoped per user and cached for 5 minutes."""
+    key = (limit, owner_uid or "")
+    cached = _MEM_RECENT_CACHE.get(key)
     if cached and (time.monotonic() - cached[0]) < _MEM_CACHE_TTL_SEC:
         return cached[1], cached[2]
     svc = get_firestore_service()
-    rows, err = svc.fetch_recent_analyses(limit=limit)
+    rows, err = svc.fetch_recent_analyses(limit=limit, owner_uid=owner_uid)
     if not err:
-        _MEM_RECENT_CACHE[limit] = (time.monotonic(), rows, err)
+        _MEM_RECENT_CACHE[key] = (time.monotonic(), rows, err)
     return rows, err
 
 
@@ -137,13 +148,13 @@ def find_duplicate_by_utr(
 
 
 def find_similar_by_dhash(
-    service: Optional[FirebaseService], dhash: str, max_distance: int = 6
+    service: Optional[FirebaseService], dhash: str, max_distance: int = 6, owner_uid: Optional[str] = None
 ) -> List[Dict[str, Any]]:
-    """Check recent analyses for near-identical perceptual hashes (cropped/recompressed copies)."""
+    """Check recent analyses for near-identical perceptual hashes scoped to user."""
     if not service or not service.is_connected or not dhash:
         return []
     try:
-        recent, err = fetch_recent_analyses_cached(limit=50)
+        recent, err = fetch_recent_analyses_cached(limit=50, owner_uid=owner_uid)
         if err or not recent:
             return []
         matches: List[Dict[str, Any]] = []

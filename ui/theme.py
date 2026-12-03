@@ -756,7 +756,8 @@ def inject_theme_css(is_dark: bool) -> None:
 
     [data-testid="stSidebar"] [data-testid="stTooltipHoverTarget"],
     [data-testid="stSidebar"] [data-testid="stTooltipIcon"],
-    [data-testid="stSidebar"] button[data-testid="stWidgetLabelHelp"] {{
+    [data-testid="stSidebar"] button[data-testid="stWidgetLabelHelp"],
+    [data-testid="stStatusWidget"] {{
         display: none !important;
     }}
     @media (max-width: 1024px) {{

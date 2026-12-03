@@ -40,24 +40,6 @@ def _np_to_data_uri(img_rgb) -> str:
     return f"data:image/png;base64,{b64}"
 
 
-def _prewarm_ocr_once() -> None:
-    """Quietly warm EasyOCR reader when user lands on Verify Document so Scan clicks are instant."""
-    if st.session_state.get("_ocr_prewarm_started"):
-        return
-    st.session_state["_ocr_prewarm_started"] = True
-    import threading
-
-    def _job() -> None:
-        try:
-            from core.ocr_extractor import _get_easyocr_reader
-
-            _get_easyocr_reader()
-        except Exception:
-            pass
-
-    threading.Timer(0.6, _job).start()
-
-
 def render(
     records: List[Dict[str, Any]],
     fb_service: FirebaseService,
@@ -67,7 +49,6 @@ def render(
     admin_configured: bool = False,
 ) -> None:
     """Render Verify Document interactive scanning workflow."""
-    _prewarm_ocr_once()
     render_topbar("Verify Document", fb_service.is_connected, analyst_id, records, "vf", admin_configured)
 
     render_html(
@@ -190,6 +171,8 @@ def render(
         from core.document_loader import DocumentLoadError
         from core.pipeline import analyze_document
 
+        user_obj = st.session_state.get("user") or {}
+        owner_uid = str(user_obj.get("uid") or user_obj.get("email") or analyst_id).strip()
         try:
             with st.spinner(f"Analyzing {fname}..."):
                 output = analyze_document(
@@ -202,6 +185,7 @@ def render(
                     force_ocr=force_ocr,
                     analyst_id=analyst_id,
                     persist_async=not bool(upload_storage),
+                    owner_uid=owner_uid,
                 )
             st.session_state["last_analysis"] = output
             history_list = st.session_state.setdefault("session_results", [])
