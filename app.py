@@ -28,13 +28,11 @@ if "core.detectors" not in sys.modules:
     try:
         __import__("core.detectors")
     except (ModuleNotFoundError, ImportError):
-        _det_pkg = types.ModuleType("core.detectors")
-        _det_pkg.__path__ = [
-            os.path.join(_APP_ROOT, "core", "detectors"),
-            os.path.join(_APP_ROOT, "detectors"),
-            _APP_ROOT,
-        ]
-        sys.modules["core.detectors"] = _det_pkg
+        _det_dir = os.path.join(_APP_ROOT, "core", "detectors")
+        if os.path.isfile(os.path.join(_det_dir, "__init__.py")):
+            _det_pkg = types.ModuleType("core.detectors")
+            _det_pkg.__path__ = [_det_dir]
+            sys.modules["core.detectors"] = _det_pkg
 
 import streamlit as st
 import streamlit.runtime

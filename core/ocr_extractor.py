@@ -121,12 +121,14 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
             reader = _get_easyocr_reader()
             engines.append("EasyOCR")
             for p in doc.pages:
-                # Downscale to max 680px + greedy decoder for fast 2-4s CPU OCR
+                # Downscale to 560px (or 768px on force_ocr) + greedy decoder for fast 2-4s CPU OCR
                 img = p.image_rgb
                 h, w = img.shape[:2]
+                max_dim = 768 if force_ocr else 560
+                c_size = 768 if force_ocr else 512
                 scale = 1.0
-                if max(h, w) > 680:
-                    scale = 680.0 / float(max(h, w))
+                if max(h, w) > max_dim:
+                    scale = float(max_dim) / float(max(h, w))
                     img_in = cv2.resize(img, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
                 else:
                     img_in = img
@@ -138,11 +140,11 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
                         detail=1,
                         paragraph=False,
                         batch_size=16,
-                        canvas_size=640,
+                        canvas_size=c_size,
                         mag_ratio=1.0,
                         decoder="greedy",
                         slope_ths=0.25,
-                        text_threshold=0.72,
+                        text_threshold=0.75,
                         low_text=0.45,
                         link_threshold=0.4,
                     )
@@ -152,7 +154,7 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
                         detail=1,
                         paragraph=False,
                         batch_size=16,
-                        canvas_size=640,
+                        canvas_size=c_size,
                         mag_ratio=1.0,
                     )
                 page_lines: List[str] = []

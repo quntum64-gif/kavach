@@ -166,12 +166,21 @@ def analyze_document(
             f_sha = pool.submit(find_duplicate_by_sha256, firebase_service, sha256_hash)
             f_inv = pool.submit(firebase_service.find_duplicate_invoices, fields.invoice_number) if fields.invoice_number else None
             f_dh = pool.submit(find_similar_by_dhash, firebase_service, perceptual_dhash)
-            sha_matches = f_sha.result()
-            if sha_matches:
-                cached_match = sha_matches[0]
+            try:
+                sha_matches = f_sha.result(timeout=1.2)
+                if sha_matches:
+                    cached_match = sha_matches[0]
+            except Exception:
+                pass
             if f_inv is not None:
-                dup_invoices = f_inv.result()
-            similar_hashes = f_dh.result()
+                try:
+                    dup_invoices = f_inv.result(timeout=1.2)
+                except Exception:
+                    pass
+            try:
+                similar_hashes = f_dh.result(timeout=1.0)
+            except Exception:
+                pass
 
     # Deterministic pre-extraction document-type classification + SHA-256 type cache
     clf = detector_registry.classify(fields.raw_text, loaded_doc)
