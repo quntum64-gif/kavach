@@ -67,6 +67,9 @@ def render(
         selected_type = DOCUMENT_TYPES[0]
         st.session_state["selected_doc_type"] = selected_type
 
+    def _pick_dtype_cb(chosen: str) -> None:
+        st.session_state["selected_doc_type"] = chosen
+
     row1 = st.columns(4, gap="small")
     row2 = st.columns(4, gap="small")
     slots = row1 + row2
@@ -83,14 +86,14 @@ def render(
                 f"<div style='font-size:11px; color:var(--muted); margin-top:4px; line-height:1.35;'>{html.escape(desc)}</div>"
                 "</div>"
             )
-            if st.button(
+            st.button(
                 "Selected" if is_sel else "Select",
                 key=f"dtype_btn_{dtype}",
                 type="primary" if is_sel else "secondary",
                 use_container_width=True,
-            ):
-                st.session_state["selected_doc_type"] = dtype
-                st.rerun()
+                on_click=_pick_dtype_cb,
+                args=(dtype,),
+            )
 
     st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
 
@@ -116,7 +119,7 @@ def render(
             )
             c_opt1, c_opt2 = st.columns([1.2, 1.0], vertical_alignment="center")
             with c_opt1:
-                force_ocr = st.checkbox("Force Deep EasyOCR on PDFs", value=False, key="ds_force_ocr")
+                force_ocr = st.checkbox("Force Deep OCR on PDFs", value=False, key="ds_force_ocr")
             with c_opt2:
                 run_clicked = st.button(
                     "Scan Document",

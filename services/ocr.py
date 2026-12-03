@@ -19,8 +19,21 @@ def _st_cache_resource(func):
 
 
 @_st_cache_resource
+def get_cached_rapidocr_engine():
+    """Load and cache lightweight ONNX RapidOCR engine once per server process."""
+    try:
+        from rapidocr_onnxruntime import RapidOCR
+
+        return RapidOCR()
+    except ImportError:
+        from rapidocr import RapidOCR
+
+        return RapidOCR()
+
+
+@_st_cache_resource
 def get_cached_easyocr_reader():
-    """Load and cache quantized EasyOCR reader once per Streamlit server process."""
+    """Fallback cached EasyOCR reader (used only when RapidOCR/Tesseract are absent)."""
     import easyocr
 
     try:
@@ -32,13 +45,16 @@ def get_cached_easyocr_reader():
 def run_ocr_extraction(
     doc: LoadedDocument, force_ocr: bool = False, use_cache: bool = True
 ) -> ExtractedFields:
-    """Run field and token extraction with optional Streamlit cached reader injection."""
+    """Run field and token extraction with cached lightweight RapidOCR preference."""
     if use_cache:
         try:
             import core.ocr_extractor as ocr_mod
 
-            if ocr_mod._EASYOCR_READER is None:
-                ocr_mod._EASYOCR_READER = get_cached_easyocr_reader()
+            if ocr_mod._RAPID_OCR_ENGINE is None:
+                try:
+                    ocr_mod._RAPID_OCR_ENGINE = get_cached_rapidocr_engine()
+                except Exception:
+                    pass
         except Exception:
             pass
     return extract_document_fields(doc, force_ocr=force_ocr)

@@ -502,9 +502,16 @@ def render(
             "<p class='ds-subtitle'>Real-time verification throughput, risk distribution, and forensic signals.</p>"
         )
     with r1_r:
-        if st.button("Scan Document", type="primary", use_container_width=True, key="ov_top_cta"):
+        def _goto_verify_cb() -> None:
             st.session_state["nav_page"] = "Verify Document"
-            st.rerun()
+
+        st.button(
+            "Scan Document",
+            type="primary",
+            use_container_width=True,
+            key="ov_top_cta",
+            on_click=_goto_verify_cb,
+        )
 
     st.markdown("<div style='height:16px;'></div>", unsafe_allow_html=True)
 

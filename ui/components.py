@@ -85,11 +85,19 @@ def render_topbar(
     with col_theme:
         theme_icon = "☀️" if is_dark else "🌙"
         help_lbl = "Switch to Light Mode" if is_dark else "Switch to Dark Mode"
-        if st.button(theme_icon, key=f"tb_theme_{active_key}", help=help_lbl, use_container_width=True):
-            next_theme = "light" if is_dark else "dark"
-            st.session_state["ui_theme"] = next_theme
-            st.session_state["_sync_theme_ls"] = next_theme
-            st.rerun()
+
+        def _toggle_theme_cb(next_val: str) -> None:
+            st.session_state["ui_theme"] = next_val
+            st.session_state["_sync_theme_ls"] = next_val
+
+        st.button(
+            theme_icon,
+            key=f"tb_theme_{active_key}",
+            help=help_lbl,
+            use_container_width=True,
+            on_click=_toggle_theme_cb,
+            args=("light" if is_dark else "dark",),
+        )
 
     sync_theme = st.session_state.pop("_sync_theme_ls", None)
     if sync_theme in ("light", "dark"):
@@ -113,10 +121,17 @@ def render_topbar(
                     sc = int(item.get("risk_score", 0) or 0)
                     c_txt, c_act = st.columns([2.2, 1.0], vertical_alignment="center")
                     c_txt.markdown(f"**{fname[:22]}**  \n`{did}` · `{sc}/100`")
-                    if c_act.button("Inspect", key=f"tb_al_{active_key}_{idx}_{did}", use_container_width=True):
-                        st.session_state["selected_report_doc_id"] = did
+                    def _inspect_alert_cb(doc_id_val: str) -> None:
+                        st.session_state["selected_report_doc_id"] = doc_id_val
                         st.session_state["nav_page"] = "Reports"
-                        st.rerun()
+
+                    c_act.button(
+                        "Inspect",
+                        key=f"tb_al_{active_key}_{idx}_{did}",
+                        use_container_width=True,
+                        on_click=_inspect_alert_cb,
+                        args=(did,),
+                    )
 
     with col_avatar:
         user_obj = st.session_state.get("user") or {}
@@ -131,9 +146,15 @@ def render_topbar(
             else:
                 st.caption("Firestore: Connected" if fb_connected else "Firestore: Local Session")
             st.divider()
-            if st.button("Workspace Settings", key=f"tb_set_{active_key}", use_container_width=True):
+            def _goto_settings_cb() -> None:
                 st.session_state["nav_page"] = "Settings"
-                st.rerun()
+
+            st.button(
+                "Workspace Settings",
+                key=f"tb_set_{active_key}",
+                use_container_width=True,
+                on_click=_goto_settings_cb,
+            )
             if st.button("Logout", key=f"tb_out_{active_key}", use_container_width=True):
                 for _k in (
                     "user",

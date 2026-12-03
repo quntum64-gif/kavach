@@ -68,8 +68,9 @@ def get_plotly_theme(is_dark: bool) -> Dict[str, Any]:
     }
 
 
-def inject_theme_css(is_dark: bool) -> None:
-    """Inject complete CSS variable system and stable Streamlit selectors once at startup."""
+@st.cache_data(show_spinner=False)
+def _build_theme_css(is_dark: bool) -> str:
+    """Build minified CSS block once per theme mode."""
     mode_class = "ds-dark" if is_dark else "ds-light"
     dark_override = (
         """
@@ -779,4 +780,9 @@ def inject_theme_css(is_dark: bool) -> None:
     </style>
     """
     _ = mode_class
-    st.markdown("\n".join(line.strip() for line in css.strip().splitlines() if line.strip()), unsafe_allow_html=True)
+    return "\n".join(line.strip() for line in css.strip().splitlines() if line.strip())
+
+
+def inject_theme_css(is_dark: bool) -> None:
+    """Inject cached enterprise design system CSS for the active theme."""
+    st.markdown(_build_theme_css(is_dark), unsafe_allow_html=True)

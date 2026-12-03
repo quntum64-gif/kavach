@@ -259,28 +259,32 @@ def main() -> None:
             ("Reports", ":material/description:"),
             ("Settings", ":material/settings:"),
         ]
+        def _set_nav(target_page: str) -> None:
+            st.session_state["nav_page"] = target_page
+
         active_nav = st.session_state.get("nav_page", "Overview")
         for label, mat_icon in nav_specs:
             is_act = active_nav == label
             slug = label.lower().replace(" ", "_")
             try:
-                clicked = st.button(
+                st.button(
                     label,
                     icon=mat_icon,
                     key=f"sb_nav_{slug}",
                     type="primary" if is_act else "secondary",
                     use_container_width=True,
+                    on_click=_set_nav,
+                    args=(label,),
                 )
             except TypeError:
-                clicked = st.button(
+                st.button(
                     label,
                     key=f"sb_nav_{slug}",
                     type="primary" if is_act else "secondary",
                     use_container_width=True,
+                    on_click=_set_nav,
+                    args=(label,),
                 )
-            if clicked and not is_act:
-                st.session_state["nav_page"] = label
-                st.rerun()
 
         st.divider()
 

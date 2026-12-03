@@ -12,6 +12,43 @@ from core.document_loader import LoadedDocument
 from core.security import mask_account_number, redact_sensitive_text
 
 _EASYOCR_READER = None
+_RAPID_OCR_ENGINE = None
+
+
+def _get_rapidocr_engine():
+    """Lazy-load lightweight ONNX RapidOCR (~15MB models, <100MB RAM) once per process."""
+    global _RAPID_OCR_ENGINE
+    if _RAPID_OCR_ENGINE is None:
+        try:
+            from rapidocr_onnxruntime import RapidOCR
+
+            _RAPID_OCR_ENGINE = RapidOCR()
+        except ImportError:
+            from rapidocr import RapidOCR
+
+            _RAPID_OCR_ENGINE = RapidOCR()
+    return _RAPID_OCR_ENGINE
+
+
+def _run_rapidocr_items(engine, img_in: np.ndarray) -> List[Tuple[Any, str, float]]:
+    """Normalize outputs across rapidocr-onnxruntime and rapidocr v2+."""
+    out = engine(img_in)
+    items: List[Tuple[Any, str, float]] = []
+    if out is None:
+        return items
+    if hasattr(out, "txts") and getattr(out, "txts", None):
+        boxes = getattr(out, "boxes", None) or []
+        txts = getattr(out, "txts", None) or []
+        scores = getattr(out, "scores", None) or [0.9] * len(txts)
+        for bx, tx, sc in zip(boxes, txts, scores):
+            items.append((bx, str(tx or ""), float(sc or 0.9)))
+        return items
+    raw = out[0] if isinstance(out, tuple) else out
+    if raw:
+        for entry in raw:
+            if isinstance(entry, (list, tuple)) and len(entry) >= 3:
+                items.append((entry[0], str(entry[1] or ""), float(entry[2] or 0.9)))
+    return items
 
 
 def _get_easyocr_reader():
@@ -116,13 +153,57 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
                 )
 
     if (not has_digital_text) or force_ocr:
+        rapid_ok = False
+        try:
+            import cv2
+
+            engine = _get_rapidocr_engine()
+            engines.append("RapidOCR (ONNX)")
+            for p in doc.pages:
+                img = p.image_rgb
+                h, w = img.shape[:2]
+                max_dim = 960 if force_ocr else 760
+                scale = 1.0
+                if max(h, w) > max_dim:
+                    scale = float(max_dim) / float(max(h, w))
+                    img_in = cv2.resize(img, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
+                else:
+                    img_in = img
+                bgr_in = cv2.cvtColor(img_in, cv2.COLOR_RGB2BGR)
+                items = _run_rapidocr_items(engine, bgr_in)
+                page_lines: List[str] = []
+                for box, txt, conf in items:
+                    clean_t = (txt or "").strip()
+                    if not clean_t:
+                        continue
+                    xs = [int(pt[0] / scale) for pt in box]
+                    ys = [int(pt[1] / scale) for pt in box]
+                    bbox = (min(xs), min(ys), max(xs), max(ys))
+                    if not has_digital_text:
+                        tokens.append(
+                            OCRToken(
+                                page=p.page_number,
+                                text=clean_t,
+                                confidence=float(conf),
+                                bbox=bbox,
+                            )
+                        )
+                    page_lines.append(clean_t)
+                if not has_digital_text and page_lines:
+                    text_chunks.append("\n".join(page_lines))
+            rapid_ok = True
+        except ImportError:
+            rapid_ok = False
+        except Exception as exc:
+            warnings.append(f"RapidOCR warning: {exc}")
+
         tess_bin = None
-        if not force_ocr:
+        if not rapid_ok and not force_ocr:
             import shutil
 
             tess_bin = shutil.which("tesseract")
 
-        if tess_bin and not force_ocr:
+        if (not rapid_ok) and tess_bin and not force_ocr:
             try:
                 import subprocess
                 import tempfile
@@ -158,72 +239,73 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
             except Exception:
                 pass
 
-        try:
-            import gc
-            import cv2
+        if not rapid_ok:
+            try:
+                import gc
+                import cv2
 
-            reader = _get_easyocr_reader()
-            engines.append("EasyOCR")
-            for p in doc.pages:
-                # Downscale to 480px (or 768px on force_ocr) + greedy decoder for low-RAM fast CPU OCR
-                img = p.image_rgb
-                h, w = img.shape[:2]
-                max_dim = 768 if force_ocr else 480
-                c_size = 768 if force_ocr else 480
-                scale = 1.0
-                if max(h, w) > max_dim:
-                    scale = float(max_dim) / float(max(h, w))
-                    img_in = cv2.resize(img, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
-                else:
-                    img_in = img
+                reader = _get_easyocr_reader()
+                engines.append("EasyOCR")
+                for p in doc.pages:
+                    # Downscale to 480px (or 768px on force_ocr) + greedy decoder for low-RAM fast CPU OCR
+                    img = p.image_rgb
+                    h, w = img.shape[:2]
+                    max_dim = 768 if force_ocr else 480
+                    c_size = 768 if force_ocr else 480
+                    scale = 1.0
+                    if max(h, w) > max_dim:
+                        scale = float(max_dim) / float(max(h, w))
+                        img_in = cv2.resize(img, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
+                    else:
+                        img_in = img
 
-                gray_in = cv2.cvtColor(img_in, cv2.COLOR_RGB2GRAY)
-                try:
-                    results = reader.readtext(
-                        gray_in,
-                        detail=1,
-                        paragraph=False,
-                        batch_size=8,
-                        canvas_size=c_size,
-                        mag_ratio=1.0,
-                        decoder="greedy",
-                        slope_ths=0.25,
-                        text_threshold=0.75,
-                        low_text=0.45,
-                        link_threshold=0.4,
-                    )
-                except TypeError:
-                    results = reader.readtext(
-                        gray_in,
-                        detail=1,
-                        paragraph=False,
-                        batch_size=8,
-                        canvas_size=c_size,
-                        mag_ratio=1.0,
-                    )
-                page_lines: List[str] = []
-                for box, txt, conf in results:
-                    clean_t = (txt or "").strip()
-                    if not clean_t:
-                        continue
-                    xs = [int(pt[0] / scale) for pt in box]
-                    ys = [int(pt[1] / scale) for pt in box]
-                    bbox = (min(xs), min(ys), max(xs), max(ys))
-                    if not has_digital_text:
-                        tokens.append(
-                            OCRToken(
-                                page=p.page_number,
-                                text=clean_t,
-                                confidence=float(conf),
-                                bbox=bbox,
-                            )
+                    gray_in = cv2.cvtColor(img_in, cv2.COLOR_RGB2GRAY)
+                    try:
+                        results = reader.readtext(
+                            gray_in,
+                            detail=1,
+                            paragraph=False,
+                            batch_size=8,
+                            canvas_size=c_size,
+                            mag_ratio=1.0,
+                            decoder="greedy",
+                            slope_ths=0.25,
+                            text_threshold=0.75,
+                            low_text=0.45,
+                            link_threshold=0.4,
                         )
-                    page_lines.append(clean_t)
-                if not has_digital_text:
-                    text_chunks.append("\n".join(page_lines))
-            gc.collect()
-        except Exception as exc:
-            warnings.append(f"EasyOCR fallback warning: {exc}")
+                    except TypeError:
+                        results = reader.readtext(
+                            gray_in,
+                            detail=1,
+                            paragraph=False,
+                            batch_size=8,
+                            canvas_size=c_size,
+                            mag_ratio=1.0,
+                        )
+                    page_lines: List[str] = []
+                    for box, txt, conf in results:
+                        clean_t = (txt or "").strip()
+                        if not clean_t:
+                            continue
+                        xs = [int(pt[0] / scale) for pt in box]
+                        ys = [int(pt[1] / scale) for pt in box]
+                        bbox = (min(xs), min(ys), max(xs), max(ys))
+                        if not has_digital_text:
+                            tokens.append(
+                                OCRToken(
+                                    page=p.page_number,
+                                    text=clean_t,
+                                    confidence=float(conf),
+                                    bbox=bbox,
+                                )
+                            )
+                        page_lines.append(clean_t)
+                    if not has_digital_text:
+                        text_chunks.append("\n".join(page_lines))
+                gc.collect()
+            except Exception as exc:
+                warnings.append(f"OCR fallback warning: {exc}")
 
     full_text = "\n".join(text_chunks).strip()
     parsed = _parse_business_fields(full_text)
