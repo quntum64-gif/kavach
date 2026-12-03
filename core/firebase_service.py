@@ -239,6 +239,7 @@ class FirebaseService:
             "verdict",
             "risk_level",
             "upload_timestamp",
+            "perceptual_dhash",
             "triggered_indicators",
             "extracted_info",
         ]

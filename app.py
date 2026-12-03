@@ -24,6 +24,18 @@ for _pkg_name in ("core", "services", "pages", "ui", "utils"):
             _mod_pkg.__path__ = [_APP_ROOT]
             sys.modules[_pkg_name] = _mod_pkg
 
+if "core.detectors" not in sys.modules:
+    try:
+        __import__("core.detectors")
+    except (ModuleNotFoundError, ImportError):
+        _det_pkg = types.ModuleType("core.detectors")
+        _det_pkg.__path__ = [
+            os.path.join(_APP_ROOT, "core", "detectors"),
+            os.path.join(_APP_ROOT, "detectors"),
+            _APP_ROOT,
+        ]
+        sys.modules["core.detectors"] = _det_pkg
+
 import streamlit as st
 import streamlit.runtime
 
@@ -170,20 +182,28 @@ def main() -> None:
     analyst_id = str(user.get("display_name") or st.session_state.get("analyst_id") or "Analyst")
     st.session_state["analyst_id"] = analyst_id
 
-    # Backend warm-up + graceful >3s cold-start message
-    warmup_slot = st.empty()
-    t0 = time.monotonic()
-    fb_service = get_firestore_service()
-    if time.monotonic() - t0 > 3.0:
-        warmup_slot.info("Waking up server & establishing Firestore connection...")
+    # Backend warm-up without allocating empty placeholder on warm navigation runs
+    if not st.session_state.get("_warm_loaded"):
+        t0 = time.monotonic()
+        fb_service = get_firestore_service()
+        if time.monotonic() - t0 > 3.0:
+            st.info("Waking up server & establishing Firestore connection...")
+    else:
+        fb_service = get_firestore_service()
 
     fb_records: List[Dict[str, Any]] = []
     if fb_service.is_connected and not is_demo:
         fb_records, _err = fetch_recent_analyses_cached(limit=50)
         st.session_state["_warm_loaded"] = True
-    warmup_slot.empty()
 
-    all_records = _merge_records(fb_records, is_demo=is_demo)
+    session_res = st.session_state.get("session_results", [])
+    cache_sig = (id(fb_records), len(fb_records), len(session_res), is_demo)
+    merged_cached = st.session_state.get("_merged_records_cache")
+    if merged_cached and merged_cached[0] == cache_sig:
+        all_records = merged_cached[1]
+    else:
+        all_records = _merge_records(fb_records, is_demo=is_demo)
+        st.session_state["_merged_records_cache"] = (cache_sig, all_records)
 
     with st.sidebar:
         shield_svg = lucide_svg("shield-check", size=18, color="#FFFFFF")
