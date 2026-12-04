@@ -31,8 +31,11 @@ def _get_rapidocr_engine():
 
 
 def _run_rapidocr_items(engine, img_in: np.ndarray) -> List[Tuple[Any, str, float]]:
-    """Normalize outputs across rapidocr-onnxruntime and rapidocr v2+."""
-    out = engine(img_in)
+    """Normalize outputs across rapidocr-onnxruntime and rapidocr v2+ with cls skipped for speed."""
+    try:
+        out = engine(img_in, use_det=True, use_cls=False, use_rec=True)
+    except TypeError:
+        out = engine(img_in)
     items: List[Tuple[Any, str, float]] = []
     if out is None:
         return items
@@ -162,7 +165,7 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
             for p in doc.pages:
                 img = p.image_rgb
                 h, w = img.shape[:2]
-                max_dim = 960 if force_ocr else 760
+                max_dim = 720 if force_ocr else 600
                 scale = 1.0
                 if max(h, w) > max_dim:
                     scale = float(max_dim) / float(max(h, w))

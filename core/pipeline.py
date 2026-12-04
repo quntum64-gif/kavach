@@ -134,54 +134,67 @@ def analyze_document(
             q_rep = assess_image_quality(loaded_doc.pages[0].image_rgb)
             quality_warnings.extend(q_rep.warnings)
 
-        # True parallel execution: OCR extraction runs simultaneously with ELA/noise/ORB forensics
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            fut_ocr = pool.submit(run_ocr_extraction, loaded_doc, force_ocr)
-            fut_vis = pool.submit(detect_visual_tampering, loaded_doc)
-            fields = fut_ocr.result()
-            tampering = fut_vis.result()
+        # True parallel execution with non-blocking shutdown on OCR deadline guard
+        pool = ThreadPoolExecutor(max_workers=2)
+        fut_ocr = pool.submit(run_ocr_extraction, loaded_doc, force_ocr)
+        fut_vis = pool.submit(detect_visual_tampering, loaded_doc)
+        tampering = fut_vis.result()
+        ocr_timeout = 8.0 if force_ocr else 5.2
+        ocr_complete = True
+        try:
+            fields = fut_ocr.result(timeout=ocr_timeout)
+        except Exception:
+            ocr_complete = False
+            fields = ExtractedFields(
+                ocr_engine_used="Visual Fast Mode (OCR timeout)",
+                ocr_warnings=["OCR exceeded time budget; visual & structural tampering checks completed cleanly."],
+            )
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
 
         append_ocr_alignment_indicators(loaded_doc, tampering, fields.ocr_tokens)
-        if len(_EXTRACTION_CACHE) >= 12:
-            _EXTRACTION_CACHE.pop(next(iter(_EXTRACTION_CACHE)))
-        _EXTRACTION_CACHE[cache_key] = (
-            loaded_doc,
-            fields,
-            TamperingReport(
-                indicators=list(tampering.indicators),
-                ela_previews_rgb=tampering.ela_previews_rgb,
-                metadata_summary=dict(tampering.metadata_summary),
-            ),
-            list(quality_warnings),
-            perceptual_dhash,
-        )
+        if ocr_complete:
+            if len(_EXTRACTION_CACHE) >= 12:
+                _EXTRACTION_CACHE.pop(next(iter(_EXTRACTION_CACHE)))
+            _EXTRACTION_CACHE[cache_key] = (
+                loaded_doc,
+                fields,
+                TamperingReport(
+                    indicators=list(tampering.indicators),
+                    ela_previews_rgb=tampering.ela_previews_rgb,
+                    metadata_summary=dict(tampering.metadata_summary),
+                ),
+                list(quality_warnings),
+                perceptual_dhash,
+            )
 
-    # Query Firestore duplicates concurrently instead of sequentially
+    # Query Firestore duplicates concurrently without blocking beyond 0.8s
     cached_match: Optional[Dict[str, Any]] = None
     dup_invoices: List[Dict[str, Any]] = []
     utr_dups: List[Dict[str, Any]] = []
     similar_hashes: List[Dict[str, Any]] = []
 
     if firebase_service and firebase_service.is_connected:
-        with ThreadPoolExecutor(max_workers=3) as pool:
-            f_sha = pool.submit(find_duplicate_by_sha256, firebase_service, sha256_hash)
-            f_inv = pool.submit(firebase_service.find_duplicate_invoices, fields.invoice_number) if fields.invoice_number else None
-            f_dh = pool.submit(find_similar_by_dhash, firebase_service, perceptual_dhash, 6, owner_uid or analyst_id)
+        dup_pool = ThreadPoolExecutor(max_workers=3)
+        f_sha = dup_pool.submit(find_duplicate_by_sha256, firebase_service, sha256_hash)
+        f_inv = dup_pool.submit(firebase_service.find_duplicate_invoices, fields.invoice_number) if fields.invoice_number else None
+        f_dh = dup_pool.submit(find_similar_by_dhash, firebase_service, perceptual_dhash, 6, owner_uid or analyst_id)
+        try:
+            sha_matches = f_sha.result(timeout=0.8)
+            if sha_matches:
+                cached_match = sha_matches[0]
+        except Exception:
+            pass
+        if f_inv is not None:
             try:
-                sha_matches = f_sha.result(timeout=1.2)
-                if sha_matches:
-                    cached_match = sha_matches[0]
+                dup_invoices = f_inv.result(timeout=0.8)
             except Exception:
                 pass
-            if f_inv is not None:
-                try:
-                    dup_invoices = f_inv.result(timeout=1.2)
-                except Exception:
-                    pass
-            try:
-                similar_hashes = f_dh.result(timeout=1.0)
-            except Exception:
-                pass
+        try:
+            similar_hashes = f_dh.result(timeout=0.6)
+        except Exception:
+            pass
+        dup_pool.shutdown(wait=False, cancel_futures=True)
 
     # Deterministic pre-extraction document-type classification + SHA-256 type cache
     clf = detector_registry.classify(fields.raw_text, loaded_doc)

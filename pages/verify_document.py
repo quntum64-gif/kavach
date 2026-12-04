@@ -119,7 +119,12 @@ def render(
             )
             c_opt1, c_opt2 = st.columns([1.2, 1.0], vertical_alignment="center")
             with c_opt1:
-                force_ocr = st.checkbox("Force Deep OCR on PDFs", value=False, key="ds_force_ocr")
+                force_ocr = st.checkbox(
+                    "Deep OCR (slower on PDFs)",
+                    value=False,
+                    key="ds_force_ocr",
+                    help="Runs full neural OCR even on digital PDFs. Leave unchecked for 2–5s scans.",
+                )
             with c_opt2:
                 run_clicked = st.button(
                     "Scan Document",
