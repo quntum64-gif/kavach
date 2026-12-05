@@ -165,7 +165,7 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
             for p in doc.pages:
                 img = p.image_rgb
                 h, w = img.shape[:2]
-                max_dim = 720 if force_ocr else 600
+                max_dim = 680 if force_ocr else 540
                 scale = 1.0
                 if max(h, w) > max_dim:
                     scale = float(max_dim) / float(max(h, w))

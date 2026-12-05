@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 import uuid
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait as wait_futures
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
@@ -178,6 +178,7 @@ def analyze_document(
     analyst_id: Optional[str] = None,
     persist_async: bool = False,
     owner_uid: Optional[str] = None,
+    skip_pdf: bool = False,
 ) -> AnalysisOutput:
     """Validate, inspect, extract, route to pluggable detector, score, report, and optionally persist."""
     validation = validate_upload(filename, file_bytes)
@@ -208,7 +209,7 @@ def analyze_document(
         fut_ocr = pool.submit(run_ocr_extraction, loaded_doc, force_ocr)
         fut_vis = pool.submit(detect_visual_tampering, loaded_doc)
         tampering = fut_vis.result()
-        ocr_timeout = 6.5 if force_ocr else 4.5
+        ocr_timeout = 5.5 if force_ocr else 3.5
         ocr_complete = True
         try:
             fields = fut_ocr.result(timeout=ocr_timeout)
@@ -237,7 +238,7 @@ def analyze_document(
                 perceptual_dhash,
             )
 
-    # Query Firestore duplicates concurrently without blocking beyond 0.8s
+    # Query Firestore duplicates concurrently in one 0.75s barrier (instead of 3 sequential waits)
     cached_match: Optional[Dict[str, Any]] = None
     dup_invoices: List[Dict[str, Any]] = []
     utr_dups: List[Dict[str, Any]] = []
@@ -248,21 +249,25 @@ def analyze_document(
         f_sha = dup_pool.submit(find_duplicate_by_sha256, firebase_service, sha256_hash)
         f_inv = dup_pool.submit(firebase_service.find_duplicate_invoices, fields.invoice_number) if fields.invoice_number else None
         f_dh = dup_pool.submit(find_similar_by_dhash, firebase_service, perceptual_dhash, 6, owner_uid or analyst_id)
-        try:
-            sha_matches = f_sha.result(timeout=0.8)
-            if sha_matches:
-                cached_match = sha_matches[0]
-        except Exception:
-            pass
-        if f_inv is not None:
+        futs = [f for f in (f_sha, f_inv, f_dh) if f is not None]
+        wait_futures(futs, timeout=0.75)
+        if f_sha.done() and not f_sha.cancelled():
             try:
-                dup_invoices = f_inv.result(timeout=0.8)
+                sha_matches = f_sha.result()
+                if sha_matches:
+                    cached_match = sha_matches[0]
             except Exception:
                 pass
-        try:
-            similar_hashes = f_dh.result(timeout=0.6)
-        except Exception:
-            pass
+        if f_inv is not None and f_inv.done() and not f_inv.cancelled():
+            try:
+                dup_invoices = f_inv.result()
+            except Exception:
+                pass
+        if f_dh.done() and not f_dh.cancelled():
+            try:
+                similar_hashes = f_dh.result()
+            except Exception:
+                pass
         dup_pool.shutdown(wait=False, cancel_futures=True)
 
     # Deterministic pre-extraction document-type classification + SHA-256 type cache
@@ -356,15 +361,19 @@ def analyze_document(
 
     document_id = f"KVC-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:8].upper()}"
 
-    pdf_bytes = generate_pdf_report(
-        document_id=document_id,
-        filename=validation.sanitized_filename,
-        document_type=resolved_type,
-        fields=fields,
-        checks=checks,
-        indicators=tampering.indicators,
-        risk=risk,
-        annotated_pages_rgb=annotated_pages,
+    pdf_bytes = (
+        b""
+        if skip_pdf
+        else generate_pdf_report(
+            document_id=document_id,
+            filename=validation.sanitized_filename,
+            document_type=resolved_type,
+            fields=fields,
+            checks=checks,
+            indicators=tampering.indicators,
+            risk=risk,
+            annotated_pages_rgb=annotated_pages,
+        )
     )
 
     fb_saved = False

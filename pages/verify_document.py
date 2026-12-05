@@ -134,31 +134,34 @@ def render(
                     key="vf_run_scan",
                 )
 
+    def _queue_demo_pdf() -> None:
+        from core.sample_generator import generate_synthetic_tampered_pdf
+
+        fn, raw = generate_synthetic_tampered_pdf()
+        st.session_state["pending_demo"] = (fn, raw, "Business Invoice")
+
+    def _queue_demo_clean() -> None:
+        from core.sample_generator import generate_synthetic_invoice_png
+
+        fn, raw = generate_synthetic_invoice_png(tampered=False)
+        st.session_state["pending_demo"] = (fn, raw, "Business Invoice")
+
+    def _queue_demo_tampered() -> None:
+        from core.sample_generator import generate_synthetic_invoice_png
+
+        fn, raw = generate_synthetic_invoice_png(tampered=True)
+        st.session_state["pending_demo"] = (fn, raw, "Business Invoice")
+
     with col_demo:
         with st.container(border=True):
             render_html(
                 "<div class='ds-section-title'>Synthetic Test Samples</div>"
                 "<div style='font-size:12px; color:var(--muted); margin:2px 0 12px 0;'>Watermarked demo invoices to validate forensic rules safely.</div>"
             )
-            if st.button("Load Demo PDF", **STRETCH_KW, key="btn_demo_pdf"):
-                from core.sample_generator import generate_synthetic_tampered_pdf
-
-                fn, raw = generate_synthetic_tampered_pdf()
-                st.session_state["pending_demo"] = (fn, raw, "Business Invoice")
-                st.toast("Loaded synthetic demo PDF.", icon="📄")
+            st.button("Load Demo PDF", **STRETCH_KW, key="btn_demo_pdf", on_click=_queue_demo_pdf)
             d1, d2 = st.columns(2, gap="small")
-            if d1.button("Clean PNG", **STRETCH_KW, key="btn_demo_clean"):
-                from core.sample_generator import generate_synthetic_invoice_png
-
-                fn, raw = generate_synthetic_invoice_png(tampered=False)
-                st.session_state["pending_demo"] = (fn, raw, "Business Invoice")
-                st.toast("Loaded clean sample PNG.", icon="✅")
-            if d2.button("Tampered PNG", **STRETCH_KW, key="btn_demo_tamp"):
-                from core.sample_generator import generate_synthetic_invoice_png
-
-                fn, raw = generate_synthetic_invoice_png(tampered=True)
-                st.session_state["pending_demo"] = (fn, raw, "Business Invoice")
-                st.toast("Loaded tampered sample PNG.", icon="⚠️")
+            d1.button("Clean PNG", **STRETCH_KW, key="btn_demo_clean", on_click=_queue_demo_clean)
+            d2.button("Tampered PNG", **STRETCH_KW, key="btn_demo_tamp", on_click=_queue_demo_tampered)
 
     # Resolve scan target
     target_payload: Optional[tuple] = None
@@ -209,7 +212,6 @@ def render(
                     "output": output,
                 },
             )
-            st.toast(f"{output.verdict} ({output.risk.score}/100)", icon="🛡️")
         except (DocumentLoadError, ValueError) as exc:
             st.error(f"Could not process document: {exc}")
             return

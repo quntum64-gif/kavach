@@ -55,63 +55,16 @@ def render_report_body(
             else "All pixel, metadata, and rule checks passed."
         )
         render_html(
-            f"<div style='padding:14px 18px; border-radius:14px; background:{status_bg}; color:{status_fg}; border:1.5px solid {status_bd}; margin-bottom:12px;'>"
+            f"<div style='padding:12px 16px; border-radius:12px; background:{status_bg}; color:{status_fg}; border:1.5px solid {status_bd}; margin-bottom:10px;'>"
             f"<div style='display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;'>"
             f"<div style='display:flex; align-items:center; gap:9px; font-size:15px; font-weight:700; color:{status_fg};'>"
             f"{lucide_svg(status_ico, 18, status_fg)} <span style='color:{status_fg} !important;'>{status_head}</span></div>"
             f"<span class='ds-pill' style='background:var(--surface-solid); color:{status_fg} !important;'>"
             f"{len(marked_inds)} Marked Region(s) &bull; {len(out.tampering.indicators) + len(failed_checks)} Flag(s)</span></div>"
-            f"<div style='font-size:12.5px; margin-top:6px; color:{status_fg}; opacity:0.95;'>{marks_line}</div></div>"
-        )
-        render_verdict_card(
-            doc_id=out.document_id,
-            doc_type=out.document_type,
-            filename=out.validation.sanitized_filename,
-            score=out.risk.score,
-            summary=out.risk.summary,
-            duplicate_hit=bool(out.cached_match),
+            f"<div style='font-size:12px; margin-top:4px; color:{status_fg}; opacity:0.95;'>{marks_line}</div></div>"
         )
 
-    # Detected classification badge + 1-click Override bar
-    from core.config import DOCUMENT_TYPES
-
-    conf_pct = int(round(out.classification_confidence * 100))
-    c_cls_l, c_cls_m, c_cls_r = st.columns([2.2, 1.3, 0.8], vertical_alignment="center")
-    c_cls_l.markdown(
-        f"<div style='font-size:13px; color:var(--muted);'>"
-        f"Classified as <strong style='color:var(--text);'>{html.escape(out.document_type)}</strong> "
-        f"<span class='ds-pill primary' style='margin-left:6px;'>{conf_pct}% confidence</span></div>",
-        unsafe_allow_html=True,
-    )
-    override_opts = [t for t in DOCUMENT_TYPES if t != "Auto-detect"]
-    default_ov = override_opts.index(out.document_type) if out.document_type in override_opts else 0
-    picked_ov = c_cls_m.selectbox(
-        "Override Type",
-        override_opts,
-        index=default_ov,
-        key=f"{key_prefix}_ov_sel_{out.document_id}",
-        label_visibility="collapsed",
-    )
-    if c_cls_r.button("Override", key=f"{key_prefix}_ov_btn_{out.document_id}", **STRETCH_KW):
-        st.session_state["selected_doc_type"] = picked_ov
-        st.session_state["trigger_rescan_type"] = picked_ov
-        st.session_state["trigger_rescan"] = True
-        st.session_state["nav_page"] = "Verify Document"
-        st.rerun()
-
-    if out.classification_unsure and out.suggested_type:
-        c_warn, c_fix = st.columns([2.6, 1.0], vertical_alignment="center")
-        c_warn.warning(
-            f"Classification confidence is moderate ({conf_pct}%). Suggested match: **{out.suggested_type}**."
-        )
-        if c_fix.button(f"Use {out.suggested_type}", key=f"{key_prefix}_switch_type_{out.document_id}", **STRETCH_KW):
-            st.session_state["selected_doc_type"] = out.suggested_type
-            st.session_state["trigger_rescan_type"] = out.suggested_type
-            st.session_state["trigger_rescan"] = True
-            st.session_state["nav_page"] = "Verify Document"
-            st.rerun()
-
-    col_prev, col_det = st.columns([1.0, 1.35], gap="large")
+    col_prev, col_det = st.columns([1.05, 1.3], gap="large")
 
     # LEFT: Preview + Tamper Heatmap Overlay Toggle
     with col_prev:
@@ -158,17 +111,55 @@ def render_report_body(
                         f"<div style='display:flex; flex-wrap:wrap; gap:6px;'>{loc_lines}</div>"
                     )
 
-    # RIGHT: Verdict Card -> Why this score -> Clean Extracted Details -> Export Actions
+    # RIGHT: Verdict Card -> Classification Bar -> Why this score -> Clean Extracted Details -> Export Actions
     with col_det:
-        if not show_header_banner:
-            render_verdict_card(
-                doc_id=out.document_id,
-                doc_type=out.document_type,
-                filename=out.validation.sanitized_filename,
-                score=out.risk.score,
-                summary=out.risk.summary,
-                duplicate_hit=bool(out.cached_match),
+        render_verdict_card(
+            doc_id=out.document_id,
+            doc_type=out.document_type,
+            filename=out.validation.sanitized_filename,
+            score=out.risk.score,
+            summary=out.risk.summary,
+            duplicate_hit=bool(out.cached_match),
+        )
+
+        # Detected classification badge + 1-click Override bar (kept in right column so preview image stays top-left)
+        from core.config import DOCUMENT_TYPES
+
+        conf_pct = int(round(out.classification_confidence * 100))
+        c_cls_l, c_cls_m, c_cls_r = st.columns([1.8, 1.2, 0.75], vertical_alignment="center")
+        c_cls_l.markdown(
+            f"<div style='font-size:12.5px; color:var(--muted);'>"
+            f"Type: <strong style='color:var(--text);'>{html.escape(out.document_type)}</strong> "
+            f"<span class='ds-pill primary' style='margin-left:4px;'>{conf_pct}%</span></div>",
+            unsafe_allow_html=True,
+        )
+        override_opts = [t for t in DOCUMENT_TYPES if t != "Auto-detect"]
+        default_ov = override_opts.index(out.document_type) if out.document_type in override_opts else 0
+        picked_ov = c_cls_m.selectbox(
+            "Override Type",
+            override_opts,
+            index=default_ov,
+            key=f"{key_prefix}_ov_sel_{out.document_id}",
+            label_visibility="collapsed",
+        )
+        if c_cls_r.button("Override", key=f"{key_prefix}_ov_btn_{out.document_id}", **STRETCH_KW):
+            st.session_state["selected_doc_type"] = picked_ov
+            st.session_state["trigger_rescan_type"] = picked_ov
+            st.session_state["trigger_rescan"] = True
+            st.session_state["nav_page"] = "Verify Document"
+            st.rerun()
+
+        if out.classification_unsure and out.suggested_type:
+            c_warn, c_fix = st.columns([2.2, 1.0], vertical_alignment="center")
+            c_warn.warning(
+                f"Moderate match ({conf_pct}%). Suggested: **{out.suggested_type}**."
             )
+            if c_fix.button(f"Use {out.suggested_type}", key=f"{key_prefix}_switch_type_{out.document_id}", **STRETCH_KW):
+                st.session_state["selected_doc_type"] = out.suggested_type
+                st.session_state["trigger_rescan_type"] = out.suggested_type
+                st.session_state["trigger_rescan"] = True
+                st.session_state["nav_page"] = "Verify Document"
+                st.rerun()
 
         with st.container(border=True):
             render_html(
