@@ -11,9 +11,9 @@ from core.document_loader import LoadedDocument
 from core.tampering_detector import TamperingIndicator
 
 SEVERITY_COLORS_RGB = {
-    "High": (220, 38, 38),     # Red
-    "Medium": (217, 119, 6),   # Amber
-    "Low": (37, 99, 235),      # Blue
+    "High": (239, 68, 68),     # Red
+    "Medium": (234, 179, 8),   # Yellow
+    "Low": (34, 197, 94),      # Green
 }
 
 
@@ -40,7 +40,7 @@ def render_annotated_pages(
             # Semi-transparent fill
             cv2.rectangle(overlay, (x1, y1), (x2, y2), color, thickness=-1)
 
-        cv2.addWeighted(overlay, 0.16, canvas, 0.84, 0, canvas)
+        cv2.addWeighted(overlay, 0.22, canvas, 0.78, 0, canvas)
 
         for ind in page_inds:
             x1, y1, x2, y2 = ind.bbox
@@ -49,8 +49,7 @@ def render_annotated_pages(
             x2 = max(x1 + 1, min(page.width, x2))
             y2 = max(y1 + 1, min(page.height, y2))
 
-            color = SEVERITY_COLORS_RGB.get(ind.severity, (217, 119, 6))
-            # Outer high-visibility box + corner ticks around marked tampered region
+            color = SEVERITY_COLORS_RGB.get(ind.severity, (234, 179, 8))
             cv2.rectangle(canvas, (x1, y1), (x2, y2), color, thickness=4)
             corner = max(12, min(28, (x2 - x1) // 4, (y2 - y1) // 4))
             for cx, cy, dx, dy in (
@@ -62,8 +61,8 @@ def render_annotated_pages(
                 cv2.line(canvas, (cx, cy), (cx + dx, cy), color, thickness=6)
                 cv2.line(canvas, (cx, cy), (cx, cy + dy), color, thickness=6)
 
-            tag_prefix = "TAMPERED" if ind.severity == "High" else "FLAGGED"
-            label = f"{tag_prefix}: {ind.id} ({ind.severity})"
+            tag_prefix = "EDITED/HIGH" if ind.severity == "High" else ("EDITED/MID" if ind.severity == "Medium" else "FLAG")
+            label = f"{tag_prefix}: {ind.id}"
             font = cv2.FONT_HERSHEY_SIMPLEX
             font_scale = 0.56
             thickness = 2

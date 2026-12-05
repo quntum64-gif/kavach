@@ -70,9 +70,10 @@ def detect_visual_tampering(doc: LoadedDocument) -> TamperingReport:
         counter += len(exif_inds)
 
     for page in doc.pages:
+        is_vector_pdf = bool(doc.is_pdf and len(page.text_spans) >= 15)
         with ThreadPoolExecutor(max_workers=3) as pool:
-            fut_ela = pool.submit(_analyze_ela, page, doc.is_pdf, counter)
-            fut_noise = pool.submit(_analyze_local_noise, page, doc.is_pdf, counter + 10)
+            fut_ela = pool.submit(_analyze_ela, page, is_vector_pdf, counter)
+            fut_noise = pool.submit(_analyze_local_noise, page, is_vector_pdf, counter + 10)
             fut_cm = pool.submit(_analyze_copy_move_orb, page, counter + 20)
             ela_heatmap, ela_inds = fut_ela.result()
             noise_inds = fut_noise.result()
@@ -301,9 +302,9 @@ def _analyze_ela(page: LoadedPage, is_pdf: bool, start_idx: int) -> Tuple[np.nda
     if std_val < 0.5:
         return heatmap_rgb, inds
 
-    thresh_val = max(mean_val + 4.5 * std_val, 18.0)
+    thresh_val = max(mean_val + 3.0 * std_val, 14.0)
     _, mask = cv2.threshold(gray_diff, thresh_val, 255, cv2.THRESH_BINARY)
-    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (15, 15))
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (13, 13))
     closed = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)
 
     contours, _ = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -311,29 +312,29 @@ def _analyze_ela(page: LoadedPage, is_pdf: bool, start_idx: int) -> Tuple[np.nda
     page_area = float(h * w)
     idx = start_idx
 
-    # Sort contours by area descending and keep top 3 significant isolated anomalies
+    # Sort contours by outlier intensity and keep up to 5 edited regions
     valid_contours = []
     for cnt in contours:
         x, y, cw, ch = cv2.boundingRect(cnt)
         area = cw * ch
-        if 350 <= area <= page_area * 0.25 and cw >= 18 and ch >= 12:
+        if 220 <= area <= page_area * 0.25 and cw >= 16 and ch >= 10:
             roi_mean = float(np.mean(gray_diff[y : y + ch, x : x + cw]))
             valid_contours.append((roi_mean, (x, y, x + cw, y + ch)))
 
     valid_contours.sort(key=lambda item: item[0], reverse=True)
-    for roi_mean, bbox in valid_contours[:3]:
+    for roi_mean, bbox in valid_contours[:5]:
         z_score = (roi_mean - mean_val) / (std_val + 1e-6)
-        if z_score >= 3.2:
-            strength = min(0.92, round(0.45 + z_score * 0.08, 2))
-            sev = "High" if z_score >= 5.5 else "Medium"
+        if z_score >= 2.5:
+            strength = min(0.94, round(0.45 + z_score * 0.09, 2))
+            sev = "High" if z_score >= 4.5 else "Medium"
             pts = 18 if sev == "High" else 12
             inds.append(
                 TamperingIndicator(
                     id=f"IND-{idx:02d}",
                     page=page.page_number,
                     category="Compression Anomaly (ELA)",
-                    title="Localized JPEG Re-compression Residual Outlier",
-                    description=f"Region exhibits elevated ELA residual ({roi_mean:.1f} vs page mean {mean_val:.1f}), suggesting localized paste/edit.",
+                    title="Edited / Re-compressed Region (ELA)",
+                    description=f"Localized edit signature detected (ELA residual {roi_mean:.1f} vs page mean {mean_val:.1f}).",
                     severity=sev,
                     evidence_strength=strength,
                     points=pts,
@@ -412,13 +413,13 @@ def _analyze_copy_move_orb(page: LoadedPage, start_idx: int) -> List[TamperingIn
     gray = cv2.cvtColor(page.image_rgb, cv2.COLOR_RGB2GRAY)
     h, w = gray.shape
     scale = 1.0
-    if max(h, w) > 768:
-        scale = 768.0 / float(max(h, w))
+    if max(h, w) > 560:
+        scale = 560.0 / float(max(h, w))
         gray_in = cv2.resize(gray, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
     else:
         gray_in = gray
 
-    orb = cv2.ORB_create(nfeatures=450)
+    orb = cv2.ORB_create(nfeatures=300)
     kps, des = orb.detectAndCompute(gray_in, None)
     if des is None or len(kps) < 20:
         return []
@@ -564,23 +565,23 @@ def _analyze_ocr_alignment(page: LoadedPage, tokens: List[OCRToken], start_idx: 
             if not any(ch.isdigit() for ch in tok.text):
                 continue
             th = tok.bbox[3] - tok.bbox[1]
-            if abs(th - med_h) / med_h >= 0.42:
+            if abs(th - med_h) / med_h >= 0.35:
                 inds.append(
                     TamperingIndicator(
                         id=f"IND-{idx:02d}",
                         page=page.page_number,
                         category="Typography / Alignment",
-                        title="Numeric Token Scale/Baseline Outlier",
-                        description=f"Token '{tok.text}' height ({th}px) deviates significantly from row median ({med_h:.0f}px).",
-                        severity="Low",
-                        evidence_strength=0.62,
+                        title="Edited Number / Font Size Mismatch",
+                        description=f"Text '{tok.text}' height ({th}px) diverges from row median ({med_h:.0f}px), indicating possible edit.",
+                        severity="Medium",
+                        evidence_strength=0.68,
                         points=9,
                         bbox=tok.bbox,
                     )
                 )
                 idx += 1
                 break
-        if idx - start_idx >= 2:
+        if idx - start_idx >= 4:
             break
 
     return inds

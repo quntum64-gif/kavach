@@ -38,12 +38,12 @@ def format_relative_time(ts: Any) -> str:
 
 
 def render_verdict_pill(score: int) -> str:
-    """Return subtle tinted pill HTML (soft background + WCAG AA text color) for 3 calibrated tiers."""
+    """Return subtle tinted pill HTML (Green=Low Risk, Yellow=Mid Risk, Red=High Risk)."""
     if score <= 30:
-        return f'<span class="ds-pill success">{lucide_svg("check-circle-2", 12, "currentColor")} Authentic</span>'
+        return f'<span class="ds-pill success">{lucide_svg("check-circle-2", 12, "currentColor")} Low Risk</span>'
     if score <= 65:
-        return f'<span class="ds-pill warning">{lucide_svg("alert-triangle", 12, "currentColor")} Needs Review</span>'
-    return f'<span class="ds-pill danger">{lucide_svg("shield-alert", 12, "currentColor")} Suspicious</span>'
+        return f'<span class="ds-pill warning">{lucide_svg("alert-triangle", 12, "currentColor")} Mid Risk</span>'
+    return f'<span class="ds-pill danger">{lucide_svg("shield-alert", 12, "currentColor")} High Risk</span>'
 
 
 def render_topbar(
@@ -219,11 +219,11 @@ def render_verdict_card(
 ) -> None:
     """Render designed verdict card inside st.container(border=True) with 0-100 risk ring & pill."""
     if score <= 30:
-        verdict_label, tone, ring_col = "Likely Authentic", "success", "var(--success)"
+        verdict_label, tone, ring_col = "Low Risk · Authentic", "success", "var(--success)"
     elif score <= 65:
-        verdict_label, tone, ring_col = "Needs Review", "warning", "var(--warning)"
+        verdict_label, tone, ring_col = "Mid Risk · Needs Review", "warning", "var(--warning)"
     else:
-        verdict_label, tone, ring_col = "Likely Suspicious", "danger", "var(--danger)"
+        verdict_label, tone, ring_col = "High Risk · Tampered / Edited", "danger", "var(--danger)"
 
     circumference = 251.2
     dash_offset = round(circumference * (1.0 - (max(0, min(100, score)) / 100.0)), 2)

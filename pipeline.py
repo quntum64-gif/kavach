@@ -98,6 +98,75 @@ class AnalysisOutput:
     cached_match: Optional[Dict[str, Any]] = None
 
 
+def _attach_rule_tamper_bboxes(
+    checks: List[ConsistencyCheckResult],
+    ocr_tokens: List[Any],
+    indicators: List[Any],
+) -> None:
+    """Attach visual bounding boxes onto failed/suspicious rule fields across all document types."""
+    if not ocr_tokens:
+        return
+    import re
+    from core.tampering_detector import TamperingIndicator
+
+    existing_boxes = {tuple(ind.bbox) for ind in indicators if getattr(ind, "bbox", None)}
+    idx = len(indicators) + 1
+    kw_map = {
+        "total": ("total", "grand", "amount", "net pay", "gross"),
+        "tax": ("gst", "cgst", "sgst", "igst", "tax"),
+        "balance": ("balance", "closing", "opening", "debit", "credit"),
+        "utr": ("utr", "rrn", "ref", "upi", "transaction"),
+        "gstin": ("gstin", "gst"),
+        "aadhaar": ("aadhaar", "uid", "vid"),
+        "pan": ("pan", "income tax", "permanent"),
+        "mark": ("marks", "cgpa", "sgpa", "grade", "percentage", "total"),
+        "salary": ("net", "gross", "deduction", "basic", "salary"),
+        "date": ("date", "dob", "issued"),
+    }
+
+    added = 0
+    for chk in checks:
+        if chk.status not in ("fail", "warning"):
+            continue
+        blob = f"{chk.check_name} {chk.details}".lower()
+        nums = set(re.findall(r"\b[0-9]{3,}(?:\.[0-9]+)?\b", chk.details or ""))
+        quoted = {m.strip().lower() for m in re.findall(r"'([^']{2,})'", chk.details or "")}
+        hints = list(quoted)
+        for k, words in kw_map.items():
+            if k in blob:
+                hints.extend(words)
+
+        for tok in ocr_tokens:
+            t_low = (tok.text or "").strip().lower()
+            if not t_low or not getattr(tok, "bbox", None):
+                continue
+            hit = (t_low in nums) or any(h in t_low for h in hints if len(h) >= 3)
+            if not hit:
+                continue
+            box = tuple(tok.bbox)
+            if box in existing_boxes:
+                continue
+            existing_boxes.add(box)
+            indicators.append(
+                TamperingIndicator(
+                    id=f"EDT-{idx:02d}",
+                    page=int(getattr(tok, "page", 1) or 1),
+                    category="Field / Rule Anomaly",
+                    title=chk.check_name[:48],
+                    description=chk.details,
+                    severity="High" if chk.status == "fail" or chk.severity == "High" else "Medium",
+                    evidence_strength=0.80 if chk.status == "fail" else 0.65,
+                    points=0,  # Visual marker only; rule points already counted in risk score
+                    bbox=box,
+                )
+            )
+            idx += 1
+            added += 1
+            break
+        if added >= 6:
+            break
+
+
 def analyze_document(
     filename: str,
     file_bytes: bytes,
@@ -139,7 +208,7 @@ def analyze_document(
         fut_ocr = pool.submit(run_ocr_extraction, loaded_doc, force_ocr)
         fut_vis = pool.submit(detect_visual_tampering, loaded_doc)
         tampering = fut_vis.result()
-        ocr_timeout = 8.0 if force_ocr else 5.2
+        ocr_timeout = 6.5 if force_ocr else 4.5
         ocr_complete = True
         try:
             fields = fut_ocr.result(timeout=ocr_timeout)
@@ -282,6 +351,7 @@ def analyze_document(
         )
 
     risk = compute_risk_score(tampering.indicators, checks)
+    _attach_rule_tamper_bboxes(checks, fields.ocr_tokens, tampering.indicators)
     annotated_pages = render_annotated_pages(loaded_doc, tampering.indicators)
 
     document_id = f"KVC-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:8].upper()}"

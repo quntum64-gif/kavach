@@ -36,15 +36,15 @@ def render_report_body(
     if show_header_banner:
         if out.risk.score > 65:
             status_bg, status_fg, status_bd = "var(--pill-danger-bg)", "var(--pill-danger-fg)", "var(--danger)"
-            status_head = f"TAMPERED OR FAKED SIGNALS DETECTED ({out.risk.score}/100)"
+            status_head = f"HIGH RISK — TAMPERED OR EDITED DETECTED ({out.risk.score}/100)"
             status_ico = "shield-alert"
         elif out.risk.score > 30:
             status_bg, status_fg, status_bd = "var(--pill-warning-bg)", "var(--pill-warning-fg)", "var(--warning)"
-            status_head = f"SUSPICIOUS / NEEDS REVIEW ({out.risk.score}/100)"
+            status_head = f"MID RISK — POSSIBLE EDITS / REVIEW NEEDED ({out.risk.score}/100)"
             status_ico = "alert-triangle"
         else:
             status_bg, status_fg, status_bd = "var(--pill-success-bg)", "var(--pill-success-fg)", "var(--success)"
-            status_head = f"LIKELY AUTHENTIC — NO TAMPERING FLAGGED ({out.risk.score}/100)"
+            status_head = f"LOW RISK — AUTHENTIC DOCUMENT ({out.risk.score}/100)"
             status_ico = "check-circle-2"
 
         mark_bits = [f"{ind.id}: {ind.title} (Page {ind.page})" for ind in out.tampering.indicators[:4]]
@@ -144,13 +144,19 @@ def render_report_body(
                     caption=cap,
                 )
             if marked_inds or failed_checks:
-                pills = "".join(
+                loc_lines = "".join(
                     f"<span class='ds-pill {'danger' if ind.severity == 'High' else 'warning'}'>"
-                    f"{html.escape(ind.id)} · P{ind.page} · {html.escape(ind.title[:36])}</span>"
-                    for ind in out.tampering.indicators[:6]
+                    f"{html.escape(ind.id)} · Page {ind.page} · ({ind.bbox[0]},{ind.bbox[1]}→{ind.bbox[2]},{ind.bbox[3]}) · {html.escape(ind.title[:34])}</span>"
+                    if ind.bbox is not None
+                    else f"<span class='ds-pill {'danger' if ind.severity == 'High' else 'warning'}'>"
+                    f"{html.escape(ind.id)} · Page {ind.page} · {html.escape(ind.title[:36])}</span>"
+                    for ind in out.tampering.indicators[:8]
                 )
-                if pills:
-                    render_html(f"<div style='display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;'>{pills}</div>")
+                if loc_lines:
+                    render_html(
+                        "<div style='font-size:11.5px; font-weight:600; color:var(--muted); margin:8px 0 4px 0;'>Marked Edited / Tampered Areas:</div>"
+                        f"<div style='display:flex; flex-wrap:wrap; gap:6px;'>{loc_lines}</div>"
+                    )
 
     # RIGHT: Verdict Card -> Why this score -> Clean Extracted Details -> Export Actions
     with col_det:

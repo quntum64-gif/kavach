@@ -72,9 +72,9 @@ def get_plotly_theme(is_dark: bool) -> Dict[str, Any]:
         "grid": grid,
         "primary": colors[0],
         "accent": colors[1],
-        "warning": colors[2],
-        "danger": colors[3],
-        "success": "#34D399" if is_dark else "#059669",
+        "warning": "#FACC15" if is_dark else "#EAB308",
+        "danger": "#EF4444" if is_dark else "#DC2626",
+        "success": "#22C55E" if is_dark else "#16A34A",
         "layout": layout,
     }
 
@@ -102,16 +102,16 @@ def _build_theme_css(is_dark: bool) -> str:
         --primary-soft: rgba(14, 165, 233, 0.16);
         --accent: #22D3EE;
         --btn-grad: linear-gradient(135deg, #0EA5E9 0%, #22D3EE 100%);
-        --success: #34D399;
-        --warning: #F5B94C;
-        --danger: #FB7185;
+        --success: #22C55E;
+        --warning: #FACC15;
+        --danger: #EF4444;
         --info: #22D3EE;
-        --pill-success-bg: rgba(52, 211, 153, 0.16);
-        --pill-success-fg: #6EE7B7;
-        --pill-warning-bg: rgba(245, 185, 76, 0.16);
-        --pill-warning-fg: #FCD34D;
-        --pill-danger-bg: rgba(251, 113, 133, 0.18);
-        --pill-danger-fg: #FDA4AF;
+        --pill-success-bg: rgba(34, 197, 94, 0.18);
+        --pill-success-fg: #4ADE80;
+        --pill-warning-bg: rgba(250, 204, 21, 0.18);
+        --pill-warning-fg: #FDE047;
+        --pill-danger-bg: rgba(239, 68, 68, 0.20);
+        --pill-danger-fg: #FCA5A5;
         --pill-info-bg: rgba(34, 211, 238, 0.16);
         --pill-info-fg: #67E8F9;
         --shadow-card: 0 8px 28px rgba(0, 8, 24, 0.45);
@@ -148,14 +148,14 @@ def _build_theme_css(is_dark: bool) -> str:
         --primary-soft: rgba(2, 132, 199, 0.12);
         --accent: #0D9488;
         --btn-grad: linear-gradient(135deg, #0369A1 0%, #0F766E 100%);
-        --success: #059669;
-        --warning: #B45309;
+        --success: #16A34A;
+        --warning: #EAB308;
         --danger: #DC2626;
         --info: #075985;
-        --pill-success-bg: #D1FAE5;
-        --pill-success-fg: #065F46;
-        --pill-warning-bg: #FEF3C7;
-        --pill-warning-fg: #92400E;
+        --pill-success-bg: #DCFCE7;
+        --pill-success-fg: #166534;
+        --pill-warning-bg: #FEF9C3;
+        --pill-warning-fg: #854D0E;
         --pill-danger-bg: #FEE2E2;
         --pill-danger-fg: #991B1B;
         --pill-info-bg: #E0F2FE;

@@ -141,11 +141,19 @@ def check_localized_ela_around_tokens(
         from PIL import Image
 
         pil = Image.fromarray(img)
+        h_orig, w_orig = img.shape[:2]
+        sc = 1.0
+        if max(h_orig, w_orig) > 640:
+            sc = 640.0 / float(max(h_orig, w_orig))
+            pil_small = pil.resize((max(1, int(w_orig * sc)), max(1, int(h_orig * sc))), Image.Resampling.BILINEAR)
+        else:
+            pil_small = pil
         buf = io.BytesIO()
-        pil.save(buf, format="JPEG", quality=90)
+        pil_small.save(buf, format="JPEG", quality=90)
         buf.seek(0)
+        base_arr = np.asarray(pil_small, dtype=np.float32)
         comp = np.asarray(Image.open(buf).convert("RGB"), dtype=np.float32)
-        diff = np.mean(np.abs(img.astype(np.float32) - comp), axis=2)
+        diff = np.mean(np.abs(base_arr - comp), axis=2)
         global_mean = float(np.mean(diff))
         global_std = float(np.std(diff)) + 1e-5
 
@@ -156,10 +164,10 @@ def check_localized_ela_around_tokens(
             if not any(sub.lower() in tok.text.lower() for sub in substrings if sub and len(sub) >= 3):
                 continue
             x1, y1, x2, y2 = tok.bbox
-            x1 = max(0, min(w_img - 1, int(x1)))
-            x2 = max(x1 + 1, min(w_img, int(x2)))
-            y1 = max(0, min(h_img - 1, int(y1)))
-            y2 = max(y1 + 1, min(h_img, int(y2)))
+            x1 = max(0, min(w_img - 1, int(x1 * sc)))
+            x2 = max(x1 + 1, min(w_img, int(x2 * sc)))
+            y1 = max(0, min(h_img - 1, int(y1 * sc)))
+            y2 = max(y1 + 1, min(h_img, int(y2 * sc)))
             patch = diff[y1:y2, x1:x2]
             if patch.size == 0:
                 continue

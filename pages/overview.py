@@ -41,10 +41,10 @@ def _plotly_layout_base(is_dark: bool) -> Dict[str, Any]:
 
 def _verdict_text(score: int) -> str:
     if score <= 30:
-        return "Authentic"
+        return "Low Risk"
     if score <= 65:
-        return "Needs Review"
-    return "Suspicious"
+        return "Mid Risk"
+    return "High Risk"
 
 
 @st.cache_data(ttl=120, show_spinner=False)
@@ -152,7 +152,7 @@ def _render_activity_and_donut(records: List[Dict[str, Any]], is_dark: bool) -> 
                     fig_donut = go.Figure(
                         data=[
                             go.Pie(
-                                labels=["Authentic", "Needs Review", "Suspicious"],
+                                labels=["Low Risk", "Mid Risk", "High Risk"],
                                 values=[auth_c, rev_c, susp_c],
                                 hole=0.70,
                                 sort=False,
@@ -188,9 +188,9 @@ def _render_activity_and_donut(records: List[Dict[str, Any]], is_dark: bool) -> 
 
                 with c_leg:
                     items = [
-                        ("Authentic", auth_c, pt["success"]),
-                        ("Needs Review", rev_c, pt["warning"]),
-                        ("Suspicious", susp_c, pt["danger"]),
+                        ("Low Risk", auth_c, pt["success"]),
+                        ("Mid Risk", rev_c, pt["warning"]),
+                        ("High Risk", susp_c, pt["danger"]),
                     ]
                     leg_html = "<div style='display:flex; flex-direction:column; gap:12px;'>"
                     for lbl, cnt, col in items:
@@ -263,7 +263,7 @@ def _render_recent_and_indicators(records: List[Dict[str, Any]]) -> None:
             else:
                 verdict_filter = _segmented_control(
                     "Filter verdict",
-                    ["All", "Authentic", "Needs Review", "Suspicious"],
+                    ["All", "Low Risk", "Mid Risk", "High Risk"],
                     "All",
                     "ov_verdict_seg",
                 )
@@ -291,11 +291,11 @@ def _render_recent_and_indicators(records: List[Dict[str, Any]]) -> None:
                         or ql in str(r.get("filename", "")).lower()
                         or ql in str(r.get("document_type", "")).lower()
                     ]
-                if verdict_filter == "Authentic":
+                if verdict_filter == "Low Risk":
                     filtered = [r for r in filtered if int(r.get("risk_score", 0) or 0) <= 30]
-                elif verdict_filter == "Needs Review":
+                elif verdict_filter == "Mid Risk":
                     filtered = [r for r in filtered if 30 < int(r.get("risk_score", 0) or 0) <= 65]
-                elif verdict_filter == "Suspicious":
+                elif verdict_filter == "High Risk":
                     filtered = [r for r in filtered if int(r.get("risk_score", 0) or 0) > 65]
 
                 if sort_by == "Highest Risk":
@@ -535,32 +535,32 @@ def render(
         )
     with k2:
         render_kpi_card(
-            "Likely Authentic",
+            "Low Risk",
             str(auth_cnt),
-            f"{round((auth_cnt / total) * 100)}% of scans" if total else "Score 0–30",
+            f"{round((auth_cnt / total) * 100)}% · 0–30" if total else "Score 0–30",
             "success",
             "check-circle-2",
-            "#34D399",
+            "#22C55E",
             [1, 2, 1, 3, max(0, auth_cnt)],
         )
     with k3:
         render_kpi_card(
-            "Needs Review",
+            "Mid Risk",
             str(rev_cnt),
-            f"{round((rev_cnt / total) * 100)}% of scans" if total else "Score 31–65",
+            f"{round((rev_cnt / total) * 100)}% · 31–65" if total else "Score 31–65",
             "warning",
             "alert-triangle",
-            "#F5B94C",
+            "#EAB308",
             [0, 1, 2, 1, max(0, rev_cnt)],
         )
     with k4:
         render_kpi_card(
-            "Suspicious",
+            "High Risk",
             str(susp_cnt),
-            f"{round((susp_cnt / total) * 100)}% of scans" if total else "Score 66–100",
+            f"{round((susp_cnt / total) * 100)}% · 66–100" if total else "Score 66–100",
             "danger",
             "shield-alert",
-            "#FB7185",
+            "#EF4444",
             [0, 0, 1, 0, max(0, susp_cnt)],
         )
     with k5:

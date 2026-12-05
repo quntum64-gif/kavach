@@ -11,9 +11,9 @@ from core.document_loader import LoadedDocument
 from core.tampering_detector import TamperingIndicator
 
 SEVERITY_COLORS_RGB = {
-    "High": (220, 38, 38),     # Red
-    "Medium": (217, 119, 6),   # Amber
-    "Low": (37, 99, 235),      # Blue
+    "High": (239, 68, 68),     # Red
+    "Medium": (234, 179, 8),   # Yellow
+    "Low": (34, 197, 94),      # Green
 }
 
 
@@ -40,7 +40,7 @@ def render_annotated_pages(
             # Semi-transparent fill
             cv2.rectangle(overlay, (x1, y1), (x2, y2), color, thickness=-1)
 
-        cv2.addWeighted(overlay, 0.16, canvas, 0.84, 0, canvas)
+        cv2.addWeighted(overlay, 0.22, canvas, 0.78, 0, canvas)
 
         for ind in page_inds:
             x1, y1, x2, y2 = ind.bbox
@@ -49,23 +49,33 @@ def render_annotated_pages(
             x2 = max(x1 + 1, min(page.width, x2))
             y2 = max(y1 + 1, min(page.height, y2))
 
-            color = SEVERITY_COLORS_RGB.get(ind.severity, (217, 119, 6))
-            cv2.rectangle(canvas, (x1, y1), (x2, y2), color, thickness=3)
+            color = SEVERITY_COLORS_RGB.get(ind.severity, (234, 179, 8))
+            cv2.rectangle(canvas, (x1, y1), (x2, y2), color, thickness=4)
+            corner = max(12, min(28, (x2 - x1) // 4, (y2 - y1) // 4))
+            for cx, cy, dx, dy in (
+                (x1, y1, corner, corner),
+                (x2, y1, -corner, corner),
+                (x1, y2, corner, -corner),
+                (x2, y2, -corner, -corner),
+            ):
+                cv2.line(canvas, (cx, cy), (cx + dx, cy), color, thickness=6)
+                cv2.line(canvas, (cx, cy), (cx, cy + dy), color, thickness=6)
 
-            label = f"{ind.id} ({ind.severity})"
+            tag_prefix = "EDITED/HIGH" if ind.severity == "High" else ("EDITED/MID" if ind.severity == "Medium" else "FLAG")
+            label = f"{tag_prefix}: {ind.id}"
             font = cv2.FONT_HERSHEY_SIMPLEX
-            font_scale = 0.55
+            font_scale = 0.56
             thickness = 2
             (tw, th), _ = cv2.getTextSize(label, font, font_scale, thickness)
-            badge_y1 = max(0, y1 - th - 10)
-            badge_y2 = badge_y1 + th + 10
-            badge_x2 = min(page.width, x1 + tw + 12)
+            badge_y1 = max(0, y1 - th - 12)
+            badge_y2 = badge_y1 + th + 12
+            badge_x2 = min(page.width, x1 + tw + 14)
 
             cv2.rectangle(canvas, (x1, badge_y1), (badge_x2, badge_y2), color, thickness=-1)
             cv2.putText(
                 canvas,
                 label,
-                (x1 + 6, badge_y2 - 4),
+                (x1 + 7, badge_y2 - 5),
                 font,
                 font_scale,
                 (255, 255, 255),
