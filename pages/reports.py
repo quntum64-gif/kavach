@@ -52,7 +52,10 @@ def render_report_body(
 ) -> None:
     """Shared designed 2-column forensic report view (reused by both Reports and Verify Document)."""
     marked_inds = [ind for ind in out.tampering.indicators if ind.bbox is not None]
-    failed_checks = [chk for chk in out.consistency_checks if chk.status in ("fail", "warning")]
+    failed_checks = [
+        chk for chk in out.consistency_checks
+        if (chk.status or "").strip().lower() in ("fail", "warning", "warn")
+    ]
     if show_header_banner:
         if out.risk.score > 65:
             status_bg, status_fg, status_bd = "var(--pill-danger-bg)", "var(--pill-danger-fg)", "var(--danger)"
@@ -194,9 +197,15 @@ def render_report_body(
                 "<div class='ds-section-title' style='margin-bottom:10px;'>Why this score</div>"
             )
             for chk in out.consistency_checks:
-                ic_k = "check-circle-2" if chk.status == "pass" else ("alert-triangle" if chk.status == "warning" else "x-circle")
-                tone = "success" if chk.status == "pass" else ("warning" if chk.status == "warning" else "danger")
-                col_h = "#34D399" if chk.status == "pass" else ("#F5B94C" if chk.status == "warning" else "#FB7185")
+                st_low = (chk.status or "").strip().lower()
+                if st_low == "pass":
+                    ic_k, tone, col_h = "check-circle-2", "success", "#34D399"
+                elif st_low in ("skipped", "info"):
+                    ic_k, tone, col_h = "minus-circle", "info", "#60A5FA"
+                elif st_low in ("warning", "warn"):
+                    ic_k, tone, col_h = "alert-triangle", "warning", "#F5B94C"
+                else:
+                    ic_k, tone, col_h = "x-circle", "danger", "#FB7185"
                 ic = lucide_svg(ic_k, 15, col_h)
                 render_html(
                     f"<div style='display:flex; gap:10px; align-items:flex-start; padding:10px 12px; margin-bottom:8px; border-radius:10px; background:var(--surface-2); border:1px solid var(--border);'>"
@@ -250,7 +259,7 @@ def render_report_body(
                     "verdict": out.verdict,
                     "extracted_fields": out.detector_fields,
                     "missing_fields": out.missing_fields,
-                    "checks": [c.to_dict() for c in out.consistency_checks],
+                    "checks": [c.to_dict() if hasattr(c, "to_dict") else vars(c) for c in out.consistency_checks],
                 },
                 indent=2,
             ).encode("utf-8")

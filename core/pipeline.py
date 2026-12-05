@@ -345,6 +345,31 @@ def analyze_document(
         }
         missing_fields = []
 
+    # Universal Specimen / Invalid Watermark Keyword Check (catches 'SAMPLE - NOT VALID', 'SPECIMEN', 'VOID', etc.)
+    raw_up = (fields.raw_text or "").strip()
+    if raw_up:
+        wm_m = re.search(
+            r"\b(sample\s*[-–—]?\s*not\s*valid|not\s*valid|specimen|void|dummy|test\s*copy|"
+            r"for\s*demo\s*only|unofficial|invalid\s*(?:document|copy|marksheet|certificate)|"
+            r"cancelled|canceled|sample\s*(?:copy|only|card))\b",
+            raw_up,
+            re.IGNORECASE,
+        )
+        if not wm_m and not re.search(r"\b(?:blood|urine|stool|test)\s+sample\b", raw_up, re.IGNORECASE):
+            wm_m = re.search(r"\bsample\b", raw_up, re.IGNORECASE)
+        if wm_m:
+            matched_phrase = wm_m.group(0).strip()
+            checks.append(
+                ConsistencyCheckResult(
+                    check_name="Specimen / Invalid Watermark Detected",
+                    status="fail",
+                    scope="Document Validity",
+                    severity="High",
+                    details=f"Document text contains invalid/specimen marking ('{matched_phrase}').",
+                    points=65,
+                )
+            )
+
     if quality_warnings:
         checks.append(
             ConsistencyCheckResult(

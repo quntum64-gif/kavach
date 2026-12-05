@@ -71,16 +71,18 @@ def detect_visual_tampering(doc: LoadedDocument) -> TamperingReport:
 
     for page in doc.pages:
         is_vector_pdf = bool(doc.is_pdf and len(page.text_spans) >= 15)
-        with ThreadPoolExecutor(max_workers=3) as pool:
+        with ThreadPoolExecutor(max_workers=4) as pool:
             fut_ela = pool.submit(_analyze_ela, page, is_vector_pdf, counter)
             fut_noise = pool.submit(_analyze_local_noise, page, is_vector_pdf, counter + 10)
             fut_cm = pool.submit(_analyze_copy_move_orb, page, counter + 20)
+            fut_wm = pool.submit(_analyze_diagonal_watermark, page, counter + 30)
             ela_heatmap, ela_inds = fut_ela.result()
             noise_inds = fut_noise.result()
             cm_inds = fut_cm.result()
+            wm_inds = fut_wm.result()
 
         ela_previews[page.page_number] = ela_heatmap
-        for group in (ela_inds, noise_inds, cm_inds):
+        for group in (ela_inds, noise_inds, cm_inds, wm_inds):
             for ind in group:
                 ind.id = f"IND-{counter:02d}"
                 indicators.append(ind)
@@ -243,34 +245,64 @@ def _analyze_pdf_structure(doc: LoadedDocument, start_idx: int) -> List[Tamperin
             )
             idx += 1
 
-        # Opaque white rectangles overlapping existing text spans
+        # Opaque whiteout patches covering existing text (skip bordered HTML/CSS table cells)
+        white_hits: List[Tuple[Tuple[int, int, int, int], bool]] = []
         for d in page.drawings:
             fill = d.get("fill")
+            stroke = d.get("color")
+            # Table/form cells drawn by browsers/HTML-to-PDF have dark/colored border strokes
+            has_dark_border = bool(stroke and len(stroke) >= 3 and any(c < 0.90 for c in stroke[:3]))
+            if has_dark_border:
+                continue
             if fill and len(fill) >= 3 and all(c > 0.96 for c in fill[:3]):
                 rx1, ry1, rx2, ry2 = d["rect"]
                 rw, rh = rx2 - rx1, ry2 - ry1
                 if 15 <= rw <= page.width * 0.6 and 10 <= rh <= page.height * 0.2:
-                    overlaps_text = any(
-                        not (sp["bbox"][2] < rx1 or sp["bbox"][0] > rx2 or sp["bbox"][3] < ry1 or sp["bbox"][1] > ry2)
+                    inside_spans = [
+                        sp
                         for sp in page.text_spans
-                    )
-                    if overlaps_text:
-                        inds.append(
-                            TamperingIndicator(
-                                id=f"IND-{idx:02d}",
-                                page=page.page_number,
-                                category="PDF Whiteout Overlay",
-                                title="Opaque White Rectangle Over Text",
-                                description="White-filled vector rectangle overlaps text coordinates (potential cover-up patch).",
-                                severity="High",
-                                evidence_strength=0.84,
-                                points=22,
-                                bbox=(rx1, ry1, rx2, ry2),
-                            )
-                        )
-                        idx += 1
-                        if idx - start_idx > 8:
+                        if not (sp["bbox"][2] < rx1 or sp["bbox"][0] > rx2 or sp["bbox"][3] < ry1 or sp["bbox"][1] > ry2)
+                    ]
+                    if not inside_spans:
+                        continue
+                    # True cover-up whiteout often has 2+ colliding/stacked text spans inside the same patch
+                    has_stacked_text = False
+                    for i_a in range(len(inside_spans)):
+                        a = inside_spans[i_a]["bbox"]
+                        for i_b in range(i_a + 1, len(inside_spans)):
+                            b = inside_spans[i_b]["bbox"]
+                            if not (a[2] <= b[0] or a[0] >= b[2] or a[3] <= b[1] or a[1] >= b[3]):
+                                has_stacked_text = True
+                                break
+                        if has_stacked_text:
                             break
+                    white_hits.append(((rx1, ry1, rx2, ry2), has_stacked_text))
+
+        # Flag stacked-text patches always; only flag unstacked patches when isolated (<=2, not a whole table grid!)
+        is_table_grid = len(white_hits) >= 3 and not any(st for _, st in white_hits)
+        if not is_table_grid:
+            for box, has_stacked in white_hits:
+                if has_stacked or len(white_hits) <= 2:
+                    inds.append(
+                        TamperingIndicator(
+                            id=f"IND-{idx:02d}",
+                            page=page.page_number,
+                            category="PDF Whiteout Overlay",
+                            title="Opaque White Rectangle Over Text",
+                            description=(
+                                "Whiteout rectangle overlaps stacked/replaced text coordinates (cover-up patch)."
+                                if has_stacked
+                                else "Isolated unbordered white rectangle overlaps text coordinates (potential cover-up patch)."
+                            ),
+                            severity="High",
+                            evidence_strength=0.88 if has_stacked else 0.78,
+                            points=22,
+                            bbox=box,
+                        )
+                    )
+                    idx += 1
+                    if idx - start_idx > 8:
+                        break
 
     return inds
 
@@ -344,6 +376,75 @@ def _analyze_ela(page: LoadedPage, is_pdf: bool, start_idx: int) -> Tuple[np.nda
             idx += 1
 
     return heatmap_rgb, inds
+
+
+def _analyze_diagonal_watermark(page: LoadedPage, start_idx: int) -> List[TamperingIndicator]:
+    """Detect prominent red diagonal specimen/invalid watermarks (e.g. 'SAMPLE - NOT VALID') across page body."""
+    rgb = page.image_rgb
+    h, w = rgb.shape[:2]
+    if h < 80 or w < 80:
+        return []
+
+    y1_roi, y2_roi = int(h * 0.14), int(h * 0.82)
+    x1_roi, x2_roi = int(w * 0.06), int(w * 0.94)
+    roi = rgb[y1_roi:y2_roi, x1_roi:x2_roi]
+    r = roi[:, :, 0].astype(np.int16)
+    g = roi[:, :, 1].astype(np.int16)
+    b = roi[:, :, 2].astype(np.int16)
+    red_mask = (r > 125) & ((r - np.maximum(g, b)) > 50)
+
+    red_px = int(np.sum(red_mask))
+    roi_area = float(roi.shape[0] * roi.shape[1])
+    if red_px < max(120, int(roi_area * 0.0028)):
+        return []
+
+    ys, xs = np.where(red_mask)
+    bx1, bx2 = int(xs.min()) + x1_roi, int(xs.max()) + x1_roi
+    by1, by2 = int(ys.min()) + y1_roi, int(ys.max()) + y1_roi
+    bw, bh = max(1, bx2 - bx1), max(1, by2 - by1)
+    fill_density = red_px / float(bw * bh)
+
+    # Diagonal stamp/watermark text spans >=35% of page width and >=12% of page height with sparse letter fill
+    if bw >= int(w * 0.35) and bh >= int(h * 0.12) and fill_density <= 0.42:
+        matched_words: List[str] = []
+        try:
+            from core.ocr_extractor import _get_rapidocr_engine, _run_rapidocr_items
+
+            crop_mask = (~red_mask[int(ys.min()) : int(ys.max()) + 1, int(xs.min()) : int(xs.max()) + 1]).astype(np.uint8) * 255
+            engine = _get_rapidocr_engine()
+            for ang in (-22, 22, -32, 32):
+                ch, cw = crop_mask.shape[:2]
+                M = cv2.getRotationMatrix2D((cw / 2.0, ch / 2.0), ang, 1.0)
+                rot = cv2.warpAffine(crop_mask, M, (cw, ch), borderValue=255)
+                bgr = cv2.cvtColor(rot, cv2.COLOR_GRAY2BGR)
+                items = _run_rapidocr_items(engine, bgr)
+                txt = " ".join(t for _, t, _ in items).upper()
+                for kw in ("SAMPLE", "NOT VALID", "SPECIMEN", "VOID", "INVALID", "CANCEL"):
+                    if kw in txt and kw not in matched_words:
+                        matched_words.append(kw)
+                if matched_words:
+                    break
+        except Exception:
+            pass
+
+        extra_txt = f" ({', '.join(matched_words)})" if matched_words else ""
+        return [
+            TamperingIndicator(
+                id=f"IND-{start_idx:02d}",
+                page=page.page_number,
+                category="Specimen / Invalid Watermark",
+                title=f"Diagonal Red Watermark Overlay Detected{extra_txt}",
+                description=(
+                    f"Detected prominent red diagonal overlay{extra_txt} spanning the central document body, "
+                    "indicative of a 'SAMPLE / NOT VALID / SPECIMEN' stamp."
+                ),
+                severity="High",
+                evidence_strength=0.94 if matched_words else 0.86,
+                points=68 if matched_words else 54,
+                bbox=(bx1, by1, bx2, by2),
+            )
+        ]
+    return []
 
 
 def _analyze_local_noise(page: LoadedPage, is_pdf: bool, start_idx: int) -> List[TamperingIndicator]:

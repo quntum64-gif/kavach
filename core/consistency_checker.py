@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from core.config import VALID_GST_RATES, VALID_GST_STATE_CODES
 from core.ocr_extractor import ExtractedFields
@@ -20,6 +20,17 @@ class ConsistencyCheckResult:
     severity: str  # "None", "Low", "Medium", "High"
     details: str
     points: int = 0
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Serialize consistency check result to a JSON-safe dictionary."""
+        return {
+            "check_name": self.check_name,
+            "status": self.status,
+            "scope": self.scope,
+            "severity": self.severity,
+            "details": self.details,
+            "points": self.points,
+        }
 
 
 def validate_gstin_checksum(gstin: str) -> tuple[bool, str]:
