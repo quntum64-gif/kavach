@@ -58,9 +58,9 @@ def render(
     )
     st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
 
-    # 1. Compact Document Type Picker (Auto-detect + 6 document types) so result preview sits immediately below
+    # 1. Document Type Picker as Icon Cards (Auto-detect + 6 document types)
     render_html(
-        "<div style='font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:0.04em; color:var(--muted); margin-bottom:6px;'>"
+        "<div style='font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:0.04em; color:var(--muted); margin-bottom:8px;'>"
         "1. Document Type</div>"
     )
     selected_type = st.session_state.get("selected_doc_type", DOCUMENT_TYPES[0])
@@ -75,21 +75,28 @@ def render(
     row2 = st.columns(4, gap="small")
     slots = row1 + row2
     for idx, dtype in enumerate(DOCUMENT_TYPES):
-        _icon_name, desc = _DOC_TYPE_META.get(dtype, ("file-text", "Standard document checks"))
+        icon_name, desc = _DOC_TYPE_META.get(dtype, ("file-text", "Standard document checks"))
         is_sel = dtype == selected_type
-        short_lbl = dtype.split(" (")[0]
+        border_col = "var(--primary)" if is_sel else "var(--border)"
+        bg_col = "var(--primary-soft)" if is_sel else "var(--surface)"
         with slots[idx]:
+            render_html(
+                f"<div style='padding:12px 14px; border-radius:12px; border:1px solid {border_col}; background:{bg_col}; margin-bottom:6px; min-height:76px;'>"
+                f"<div style='display:flex; align-items:center; gap:7px; font-size:13px; font-weight:600; color:var(--text);'>"
+                f"{lucide_svg(icon_name, 14, '#0EA5E9' if is_sel else '#8FA3BF')} {html.escape(dtype)}</div>"
+                f"<div style='font-size:11px; color:var(--muted); margin-top:4px; line-height:1.35;'>{html.escape(desc)}</div>"
+                "</div>"
+            )
             st.button(
-                f"✓ {short_lbl}" if is_sel else short_lbl,
+                "Selected" if is_sel else "Select",
                 key=f"dtype_btn_{dtype}",
                 type="primary" if is_sel else "secondary",
-                help=desc,
                 **STRETCH_KW,
                 on_click=_pick_dtype_cb,
                 args=(dtype,),
             )
 
-    st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
 
     # 2. Large Drag-and-Drop Card + Safe Synthetic Demo Suite
     col_up, col_demo = st.columns([1.7, 1.0], gap="medium")
