@@ -57,11 +57,11 @@ from core.tampering_detector import (
 from core.visualizer import render_annotated_pages
 from services.firestore import (
     build_masked_audit_metadata,
-    clear_firestore_cache,
     find_duplicate_by_sha256,
     find_duplicate_by_utr,
     find_similar_by_dhash,
     log_audit_event,
+    upsert_cached_record,
 )
 from services.ocr import run_ocr_extraction
 from utils.hashing import compute_perceptual_dhash, compute_sha256
@@ -452,7 +452,7 @@ def analyze_document(
                 pdf_report_bytes=pdf_bytes if upload_to_storage else None,
             )
             if ok_p:
-                clear_firestore_cache()
+                upsert_cached_record(owner_uid or analyst_id, doc_record)
                 log_audit_event(
                     firebase_service,
                     document_id=document_id,

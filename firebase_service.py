@@ -268,3 +268,63 @@ class FirebaseService:
             return rows, None
         except Exception as exc:
             return [], f"Failed to fetch Firestore records: {exc}"
+
+    def delete_documents(
+        self, document_ids: List[str], owner_uid: Optional[str] = None
+    ) -> Tuple[int, Optional[str]]:
+        """Delete specified document & analysis records from Firestore (and Storage artifacts)."""
+        if not self.is_connected:
+            return 0, "Firebase is not connected."
+        clean_ids = [str(did).strip() for did in document_ids if str(did or "").strip()]
+        if not clean_ids:
+            return 0, None
+
+        deleted = 0
+        try:
+            docs_col = self._db.collection("documents")
+            res_col = self._db.collection("analysis_results")
+            for i in range(0, len(clean_ids), 100):
+                chunk = clean_ids[i : i + 100]
+                batch = self._db.batch()
+                batch_ops = 0
+                for did in chunk:
+                    d_ref = docs_col.document(did)
+                    if owner_uid:
+                        try:
+                            snap = d_ref.get()
+                            if snap.exists:
+                                data = snap.to_dict() or {}
+                                rec_owner = str(data.get("owner_uid") or "").strip()
+                                if rec_owner and rec_owner != owner_uid:
+                                    continue
+                                if self._bucket is not None:
+                                    arts = data.get("storage_artifacts") or {}
+                                    for path_key in ("uploaded_document_path", "forensic_report_path"):
+                                        b_path = arts.get(path_key)
+                                        if b_path:
+                                            try:
+                                                self._bucket.blob(b_path).delete()
+                                            except Exception:
+                                                pass
+                        except Exception:
+                            pass
+                    batch.delete(d_ref)
+                    batch.delete(res_col.document(did))
+                    batch_ops += 1
+                    deleted += 1
+                if batch_ops:
+                    batch.commit()
+            return deleted, None
+        except Exception as exc:
+            return deleted, f"Failed to delete Firestore records: {exc}"
+
+    def delete_all_for_owner(self, owner_uid: str) -> Tuple[int, Optional[str]]:
+        """Delete all persisted documents scoped to owner_uid."""
+        if not self.is_connected or not owner_uid:
+            return 0, "Firebase is not connected or missing owner."
+        try:
+            docs = _where_eq(self._db.collection("documents"), "owner_uid", owner_uid).limit(500).stream()
+            ids = [d.id for d in docs]
+            return self.delete_documents(ids, owner_uid=owner_uid)
+        except Exception as exc:
+            return 0, f"Failed to delete owner records: {exc}"

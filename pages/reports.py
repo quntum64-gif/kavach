@@ -201,8 +201,8 @@ def render_report_body(
             )
             render_extracted_details_grid(out.detector_fields, out.missing_fields)
 
-        # Action Bar: Download PDF | Export JSON | Re-scan
-        b1, b2, b3 = st.columns(3, gap="small")
+        # Action Bar: Download PDF | Export JSON | Re-scan | Delete
+        b1, b2, b3, b4 = st.columns(4, gap="small")
         with b1:
             st.download_button(
                 "Download PDF",
@@ -239,6 +239,18 @@ def render_report_body(
                 st.session_state["last_analysis"] = None
                 st.session_state["trigger_rescan"] = True
                 st.session_state["nav_page"] = "Verify Document"
+                st.rerun()
+        with b4:
+            if st.button("Delete", **STRETCH_KW, key=f"{key_prefix}_del_{out.document_id}"):
+                from services.firestore import delete_user_records
+
+                user_obj = st.session_state.get("user") or {}
+                owner_uid = str(user_obj.get("uid") or user_obj.get("email") or analyst_id).strip()
+                delete_user_records(
+                    [out.document_id],
+                    fb_service=fb_service if (sync_fb and fb_service.is_connected) else None,
+                    owner_uid=owner_uid,
+                )
                 st.rerun()
 
     # Raw Technical Details strictly inside collapsed expander
@@ -345,7 +357,8 @@ def render(
             },
             indent=2,
         ).encode("utf-8")
-        st.download_button(
+        ab1, ab2 = st.columns(2, gap="small")
+        ab1.download_button(
             "Export JSON",
             data=json_bytes,
             file_name=f"{chosen_id}_summary.json",
@@ -353,6 +366,17 @@ def render(
             **STRETCH_KW,
             key=f"rp_hist_json_{chosen_id}",
         )
+        if ab2.button("Delete Record", **STRETCH_KW, key=f"rp_hist_del_{chosen_id}"):
+            from services.firestore import delete_user_records
+
+            user_obj = st.session_state.get("user") or {}
+            owner_uid = str(user_obj.get("uid") or user_obj.get("email") or analyst_id).strip()
+            delete_user_records(
+                [chosen_id],
+                fb_service=fb_service if (sync_fb and fb_service.is_connected) else None,
+                owner_uid=owner_uid,
+            )
+            st.rerun()
 
     with st.expander("Technical details", expanded=False):
         st.json(rec)

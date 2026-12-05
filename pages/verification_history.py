@@ -49,6 +49,37 @@ def render(
         return
 
     with st.container(border=True):
+        session_ids = {
+            str(item.get("document_id"))
+            for item in st.session_state.get("session_results", [])
+            if item.get("document_id")
+        }
+        s_col, _ = st.columns([1.4, 2.6], vertical_alignment="center")
+        with s_col:
+            scope_opts = [f"All Saved ({len(records)})", f"This Session ({len(session_ids)})"]
+            seg_fn = getattr(st, "segmented_control", None)
+            if callable(seg_fn):
+                picked_scope = seg_fn(
+                    "Scope",
+                    options=scope_opts,
+                    default=scope_opts[0],
+                    key="vh_scope_seg",
+                    label_visibility="collapsed",
+                ) or scope_opts[0]
+            else:
+                picked_scope = st.radio(
+                    "Scope",
+                    scope_opts,
+                    horizontal=True,
+                    key="vh_scope_radio",
+                    label_visibility="collapsed",
+                )
+        scoped_records = (
+            [r for r in records if str(r.get("document_id") or "") in session_ids]
+            if picked_scope.startswith("This Session")
+            else list(records)
+        )
+
         c1, c2, c3, c4 = st.columns([1.8, 1.2, 1.1, 0.85], vertical_alignment="center")
         with c1:
             search_q = st.text_input(
@@ -59,7 +90,7 @@ def render(
                 label_visibility="collapsed",
             )
         with c2:
-            doc_types = sorted({str(r.get("document_type") or "Document") for r in records})
+            doc_types = sorted({str(r.get("document_type") or "Document") for r in scoped_records})
             sel_type = st.selectbox("Document Type", ["All Types"] + doc_types, key="vh_type", label_visibility="collapsed")
         with c3:
             sel_risk = st.selectbox(
@@ -72,7 +103,7 @@ def render(
             csv_buf = io.StringIO()
             writer = csv.writer(csv_buf)
             writer.writerow(["Document ID", "Filename", "Type", "Risk Score", "Verdict", "Timestamp"])
-            for r in records:
+            for r in scoped_records:
                 writer.writerow(
                     [
                         r.get("document_id"),
@@ -91,7 +122,7 @@ def render(
                 **STRETCH_KW,
             )
 
-        filtered = list(records)
+        filtered = list(scoped_records)
         if search_q.strip():
             ql = search_q.strip().lower()
             filtered = [
@@ -110,7 +141,7 @@ def render(
             filtered = [r for r in filtered if int(r.get("risk_score", 0) or 0) > 65]
 
         if not filtered:
-            render_empty_state("search", "No matching audit records", "Adjust your search query or filters.", bordered=False)
+            render_empty_state("search", "No matching audit records", "Scan a document or switch to All Saved to inspect previous records.", bordered=False)
             return
 
         page_size = 15
@@ -123,7 +154,7 @@ def render(
         for rec in slice_rows:
             doc_id = str(rec.get("document_id") or "")
             sc = int(rec.get("risk_score", 0) or 0)
-            verdict_str = "Authentic" if sc <= 30 else ("Needs Review" if sc <= 65 else "Suspicious")
+            verdict_str = "Low Risk" if sc <= 30 else ("Mid Risk" if sc <= 65 else "High Risk")
             row_ids.append(doc_id)
             rows_data.append(
                 {
@@ -141,7 +172,7 @@ def render(
             **STRETCH_KW,
             hide_index=True,
             on_select="rerun",
-            selection_mode="single-row",
+            selection_mode="multi-row",
             column_config={
                 "Document ID": st.column_config.TextColumn("Document ID", width="small"),
                 "Filename": st.column_config.TextColumn("Document", width="medium"),
@@ -156,20 +187,69 @@ def render(
             picked = list(sel_ev.selection.rows)
         except Exception:
             picked = []
-        if picked and 0 <= picked[0] < len(row_ids) and row_ids[picked[0]]:
-            st.session_state["selected_report_doc_id"] = row_ids[picked[0]]
+        picked_ids = [row_ids[idx] for idx in picked if 0 <= idx < len(row_ids) and row_ids[idx]]
+
+        user_obj = st.session_state.get("user") or {}
+        owner_uid = str(user_obj.get("uid") or user_obj.get("email") or analyst_id).strip()
+
+        def _open_selected_report_cb(doc_id_val: str) -> None:
+            st.session_state["selected_report_doc_id"] = doc_id_val
             st.session_state["nav_page"] = "Reports"
+
+        a_open, a_del, a_clr = st.columns([1.2, 1.4, 1.2], vertical_alignment="center")
+        a_open.button(
+            "Open Selected Report",
+            type="primary" if len(picked_ids) == 1 else "secondary",
+            disabled=len(picked_ids) != 1,
+            **STRETCH_KW,
+            key="vh_open_sel_btn",
+            on_click=_open_selected_report_cb,
+            args=(picked_ids[0] if len(picked_ids) == 1 else "",),
+        )
+        if a_del.button(
+            f"Delete Selected ({len(picked_ids)})" if picked_ids else "Delete Selected",
+            disabled=not picked_ids,
+            **STRETCH_KW,
+            key="vh_del_sel_btn",
+        ):
+            from services.firestore import delete_user_records, get_firestore_service
+
+            svc = get_firestore_service() if fb_connected else None
+            delete_user_records(picked_ids, fb_service=svc, owner_uid=owner_uid)
+            st.session_state["vh_confirm_del_all"] = False
             st.rerun()
 
-        if total_pages > 1:
-            p1, p2, p3 = st.columns([1, 2, 1])
-            if p1.button("← Prev", disabled=cur_pg <= 1, key="vh_prev"):
-                st.session_state["vh_page"] = cur_pg - 1
+        if st.session_state.get("vh_confirm_del_all"):
+            c_yes, c_no = a_clr.columns(2, gap="small")
+            if c_yes.button("Confirm Delete All", type="primary", **STRETCH_KW, key="vh_del_all_yes"):
+                from services.firestore import delete_user_records, get_firestore_service
+
+                all_ids = [str(r.get("document_id")) for r in scoped_records if r.get("document_id")]
+                svc = get_firestore_service() if fb_connected else None
+                delete_user_records(all_ids, fb_service=svc, owner_uid=owner_uid)
+                st.session_state["vh_confirm_del_all"] = False
                 st.rerun()
+            if c_no.button("Cancel", **STRETCH_KW, key="vh_del_all_no"):
+                st.session_state["vh_confirm_del_all"] = False
+                st.rerun()
+        else:
+            if a_clr.button(
+                f"Delete All ({len(scoped_records)})",
+                disabled=not scoped_records,
+                **STRETCH_KW,
+                key="vh_del_all_btn",
+            ):
+                st.session_state["vh_confirm_del_all"] = True
+                st.rerun()
+
+        if total_pages > 1:
+            def _vh_set_page(pg_num: int) -> None:
+                st.session_state["vh_page"] = pg_num
+
+            p1, p2, p3 = st.columns([1, 2, 1])
+            p1.button("← Prev", disabled=cur_pg <= 1, key="vh_prev", on_click=_vh_set_page, args=(cur_pg - 1,))
             p2.markdown(
                 f"<div style='text-align:center; font-size:12px; color:var(--muted); padding-top:6px;'>Page {cur_pg} / {total_pages}</div>",
                 unsafe_allow_html=True,
             )
-            if p3.button("Next →", disabled=cur_pg >= total_pages, key="vh_next"):
-                st.session_state["vh_page"] = cur_pg + 1
-                st.rerun()
+            p3.button("Next →", disabled=cur_pg >= total_pages, key="vh_next", on_click=_vh_set_page, args=(cur_pg + 1,))

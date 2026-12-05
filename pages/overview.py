@@ -68,6 +68,120 @@ def _cached_activity_series(
     )
 
 
+@st.cache_data(ttl=120, show_spinner=False)
+def _cached_activity_fig(compact_rows: Tuple[Tuple[str, int], ...], days: int, is_dark: bool):
+    import plotly.graph_objects as go
+
+    pt = get_plotly_theme(is_dark)
+    base_layout = _plotly_layout_base(is_dark)
+    fill_area = "rgba(14,165,233,0.14)" if is_dark else "rgba(2,132,199,0.12)"
+    x_labels, y_totals, y_susp = _cached_activity_series(compact_rows, days)
+    fig_area = go.Figure()
+    fig_area.add_trace(
+        go.Scatter(
+            x=x_labels,
+            y=y_totals,
+            name="Total Scans",
+            mode="lines+markers",
+            line={"color": pt["primary"], "width": 2.2},
+            fill="tozeroy",
+            fillcolor=fill_area,
+            marker={"size": 4},
+        )
+    )
+    fig_area.add_trace(
+        go.Scatter(
+            x=x_labels,
+            y=y_susp,
+            name="Suspicious (>65)",
+            mode="lines",
+            line={"color": pt["danger"], "width": 1.8, "dash": "dot"},
+        )
+    )
+    fig_area.update_layout(
+        {
+            **base_layout,
+            "height": 248,
+            "margin": {"l": 8, "r": 8, "t": 12, "b": 4},
+            "legend": {"orientation": "h", "y": 1.12, "x": 0},
+        }
+    )
+    return fig_area
+
+
+@st.cache_data(ttl=120, show_spinner=False)
+def _cached_donut_fig(auth_c: int, rev_c: int, susp_c: int, total_cnt: int, is_dark: bool):
+    import plotly.graph_objects as go
+
+    pt = get_plotly_theme(is_dark)
+    base_layout = _plotly_layout_base(is_dark)
+    fig_donut = go.Figure(
+        data=[
+            go.Pie(
+                labels=["Low Risk", "Mid Risk", "High Risk"],
+                values=[auth_c, rev_c, susp_c],
+                hole=0.70,
+                sort=False,
+                marker={
+                    "colors": [pt["success"], pt["warning"], pt["danger"]],
+                    "line": {"color": "#0D192B" if is_dark else "#FFFFFF", "width": 2},
+                },
+                textinfo="none",
+                hovertemplate="<b>%{label}</b><br>%{value} scans (%{percent})<extra></extra>",
+            )
+        ]
+    )
+    fig_donut.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)",
+        font=base_layout["font"],
+        height=210,
+        margin={"l": 4, "r": 4, "t": 4, "b": 4},
+        showlegend=False,
+        annotations=[
+            {
+                "text": (
+                    f"<span style='font-size:22px; font-weight:700;'>{total_cnt}</span><br>"
+                    "<span style='font-size:11px; opacity:0.7;'>Total</span>"
+                ),
+                "x": 0.5,
+                "y": 0.5,
+                "showarrow": False,
+                "font": {"color": pt["text"]},
+            }
+        ],
+    )
+    return fig_donut
+
+
+@st.cache_data(ttl=120, show_spinner=False)
+def _cached_type_bar_fig(paired: Tuple[Tuple[str, float], ...], is_dark: bool):
+    import plotly.graph_objects as go
+
+    pt = get_plotly_theme(is_dark)
+    base_layout = _plotly_layout_base(is_dark)
+    y_types = [p[0] for p in paired]
+    x_scores = [p[1] for p in paired]
+    colors = [pt["success"] if s <= 30 else (pt["warning"] if s <= 65 else pt["danger"]) for s in x_scores]
+    fig_bar = go.Figure(
+        go.Bar(
+            x=x_scores,
+            y=y_types,
+            orientation="h",
+            marker_color=colors,
+            text=x_scores,
+            textposition="auto",
+        )
+    )
+    fig_bar.update_layout(
+        {
+            **base_layout,
+            "height": 220,
+            "margin": {"l": 8, "r": 12, "t": 6, "b": 6},
+        }
+    )
+    return fig_bar
+
+
 def _segmented_control(label: str, options: List[str], default: str, key: str) -> str:
     seg_fn = getattr(st, "segmented_control", None)
     if callable(seg_fn):
@@ -77,12 +191,8 @@ def _segmented_control(label: str, options: List[str], default: str, key: str) -
 
 @_st_fragment
 def _render_activity_and_donut(records: List[Dict[str, Any]], is_dark: bool) -> None:
-    import plotly.graph_objects as go
-
     col_area, col_donut = st.columns([2, 1], gap="medium")
     pt = get_plotly_theme(is_dark)
-    base_layout = _plotly_layout_base(is_dark)
-    fill_area = "rgba(14,165,233,0.14)" if is_dark else "rgba(2,132,199,0.12)"
 
     with col_area:
         with st.container(border=True):
@@ -100,38 +210,7 @@ def _render_activity_and_donut(records: List[Dict[str, Any]], is_dark: bool) -> 
                 (str(rec.get("upload_timestamp") or ""), int(rec.get("risk_score", 0) or 0))
                 for rec in records
             )
-            x_labels, y_totals, y_susp = _cached_activity_series(compact_rows, days)
-            fig_area = go.Figure()
-            fig_area.add_trace(
-                go.Scatter(
-                    x=x_labels,
-                    y=y_totals,
-                    name="Total Scans",
-                    mode="lines+markers",
-                    line={"color": pt["primary"], "width": 2.2},
-                    fill="tozeroy",
-                    fillcolor=fill_area,
-                    marker={"size": 4},
-                )
-            )
-            fig_area.add_trace(
-                go.Scatter(
-                    x=x_labels,
-                    y=y_susp,
-                    name="Suspicious (>65)",
-                    mode="lines",
-                    line={"color": pt["danger"], "width": 1.8, "dash": "dot"},
-                )
-            )
-            fig_area.update_layout(
-                {
-                    **base_layout,
-                    "height": 248,
-                    "margin": {"l": 8, "r": 8, "t": 12, "b": 4},
-                    "legend": {"orientation": "h", "y": 1.12, "x": 0},
-                }
-            )
-            st.plotly_chart(fig_area, **STRETCH_KW, config={"displayModeBar": False})
+            st.plotly_chart(_cached_activity_fig(compact_rows, days, is_dark), **STRETCH_KW, config={"displayModeBar": False})
 
     with col_donut:
         with st.container(border=True):
@@ -149,42 +228,11 @@ def _render_activity_and_donut(records: List[Dict[str, Any]], is_dark: bool) -> 
 
                 c_chart, c_leg = st.columns([1.05, 1.0], vertical_alignment="center")
                 with c_chart:
-                    fig_donut = go.Figure(
-                        data=[
-                            go.Pie(
-                                labels=["Low Risk", "Mid Risk", "High Risk"],
-                                values=[auth_c, rev_c, susp_c],
-                                hole=0.70,
-                                sort=False,
-                                marker={
-                                    "colors": [pt["success"], pt["warning"], pt["danger"]],
-                                    "line": {"color": "#0D192B" if is_dark else "#FFFFFF", "width": 2},
-                                },
-                                textinfo="none",
-                                hovertemplate="<b>%{label}</b><br>%{value} scans (%{percent})<extra></extra>",
-                            )
-                        ]
+                    st.plotly_chart(
+                        _cached_donut_fig(auth_c, rev_c, susp_c, len(records), is_dark),
+                        **STRETCH_KW,
+                        config={"displayModeBar": False},
                     )
-                    fig_donut.update_layout(
-                        paper_bgcolor="rgba(0,0,0,0)",
-                        font=base_layout["font"],
-                        height=210,
-                        margin={"l": 4, "r": 4, "t": 4, "b": 4},
-                        showlegend=False,
-                        annotations=[
-                            {
-                                "text": (
-                                    f"<span style='font-size:22px; font-weight:700;'>{len(records)}</span><br>"
-                                    "<span style='font-size:11px; opacity:0.7;'>Total</span>"
-                                ),
-                                "x": 0.5,
-                                "y": 0.5,
-                                "showarrow": False,
-                                "font": {"color": pt["text"]},
-                            }
-                        ],
-                    )
-                    st.plotly_chart(fig_donut, **STRETCH_KW, config={"displayModeBar": False})
 
                 with c_leg:
                     items = [
@@ -257,9 +305,10 @@ def _render_recent_and_indicators(records: List[Dict[str, Any]]) -> None:
                     "Upload an invoice, bank statement, UPI screenshot, marksheet, salary slip, or ID to begin.",
                     bordered=False,
                 )
-                if st.button("Scan First Document", type="primary", key="ov_empty_scan"):
+                def _ov_empty_scan_cb() -> None:
                     st.session_state["nav_page"] = "Verify Document"
-                    st.rerun()
+
+                st.button("Scan First Document", type="primary", key="ov_empty_scan", on_click=_ov_empty_scan_cb)
             else:
                 verdict_filter = _segmented_control(
                     "Filter verdict",
@@ -365,17 +414,16 @@ def _render_recent_and_indicators(records: List[Dict[str, Any]]) -> None:
                             st.rerun()
 
                 if total_pages > 1:
+                    def _ov_set_page(pg_val: int) -> None:
+                        st.session_state["ov_tbl_page"] = pg_val
+
                     p1, p2, p3 = st.columns([1, 2, 1])
-                    if p1.button("← Prev", disabled=cur_page <= 1, key="ov_prev_pg"):
-                        st.session_state["ov_tbl_page"] = cur_page - 1
-                        st.rerun()
+                    p1.button("← Prev", disabled=cur_page <= 1, key="ov_prev_pg", on_click=_ov_set_page, args=(cur_page - 1,))
                     p2.markdown(
                         f"<div style='text-align:center; font-size:12px; color:var(--muted); padding-top:6px;'>Page {cur_page} / {total_pages}</div>",
                         unsafe_allow_html=True,
                     )
-                    if p3.button("Next →", disabled=cur_page >= total_pages, key="ov_next_pg"):
-                        st.session_state["ov_tbl_page"] = cur_page + 1
-                        st.rerun()
+                    p3.button("Next →", disabled=cur_page >= total_pages, key="ov_next_pg", on_click=_ov_set_page, args=(cur_page + 1,))
 
     with col_ind:
         with st.container(border=True):
@@ -409,11 +457,8 @@ def _render_recent_and_indicators(records: List[Dict[str, Any]]) -> None:
 @_st_fragment
 def _render_type_risk_and_feed(records: List[Dict[str, Any]], is_dark: bool) -> None:
     from collections import defaultdict
-    import plotly.graph_objects as go
 
     col_bar, col_feed = st.columns([1.15, 1.0], gap="medium")
-    pt = get_plotly_theme(is_dark)
-    base_layout = _plotly_layout_base(is_dark)
 
     with col_bar:
         with st.container(border=True):
@@ -430,28 +475,8 @@ def _render_type_risk_and_feed(records: List[Dict[str, Any]], is_dark: bool) -> 
                     t_name = str(r.get("document_type") or "Document")
                     sums[t_name] += float(r.get("risk_score", 0) or 0)
                     cnts[t_name] += 1
-                paired = sorted(((t, round(sums[t] / cnts[t], 1)) for t in sums), key=lambda x: x[1])
-                y_types = [p[0] for p in paired]
-                x_scores = [p[1] for p in paired]
-                colors = [pt["success"] if s <= 30 else (pt["warning"] if s <= 65 else pt["danger"]) for s in x_scores]
-                fig_bar = go.Figure(
-                    go.Bar(
-                        x=x_scores,
-                        y=y_types,
-                        orientation="h",
-                        marker_color=colors,
-                        text=x_scores,
-                        textposition="auto",
-                    )
-                )
-                fig_bar.update_layout(
-                    {
-                        **base_layout,
-                        "height": 220,
-                        "margin": {"l": 8, "r": 12, "t": 6, "b": 6},
-                    }
-                )
-                st.plotly_chart(fig_bar, **STRETCH_KW, config={"displayModeBar": False})
+                paired = tuple(sorted(((t, round(sums[t] / cnts[t], 1)) for t in sums), key=lambda x: x[1]))
+                st.plotly_chart(_cached_type_bar_fig(paired, is_dark), **STRETCH_KW, config={"displayModeBar": False})
 
     with col_feed:
         with st.container(border=True):

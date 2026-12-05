@@ -47,7 +47,7 @@ def get_firestore_cache_generation() -> int:
 
 
 def clear_firestore_cache() -> None:
-    """Clear memory and Streamlit data caches after new document persistence."""
+    """Clear memory and Streamlit data caches after explicit cache refresh."""
     global _CACHE_GENERATION
     _CACHE_GENERATION += 1
     _MEM_RECENT_CACHE.clear()
@@ -57,6 +57,79 @@ def clear_firestore_cache() -> None:
         fetch_recent_analyses_cached.clear()
     except Exception:
         pass
+
+
+def upsert_cached_record(owner_uid: Optional[str], record: Dict[str, Any]) -> None:
+    """Insert or update a newly scanned record in memory cache without forcing a Firestore reload."""
+    if not record or not record.get("document_id"):
+        return
+    did = str(record["document_id"])
+    now_m = time.monotonic()
+    for (lim, uid), (ts, rows, err) in list(_MEM_RECENT_CACHE.items()):
+        if owner_uid and uid and uid != owner_uid:
+            continue
+        filtered = [r for r in rows if str(r.get("document_id") or "") != did]
+        filtered.insert(0, dict(record))
+        _MEM_RECENT_CACHE[(lim, uid)] = (now_m, filtered[:lim], err)
+
+
+def remove_cached_records(owner_uid: Optional[str], document_ids: List[str]) -> None:
+    """Evict deleted document IDs from cached record lists cleanly."""
+    target = {str(d).strip() for d in document_ids if d}
+    if not target:
+        return
+    now_m = time.monotonic()
+    for (lim, uid), (_ts, rows, err) in list(_MEM_RECENT_CACHE.items()):
+        if owner_uid and uid and uid != owner_uid:
+            continue
+        _MEM_RECENT_CACHE[(lim, uid)] = (
+            now_m,
+            [r for r in rows if str(r.get("document_id") or "") not in target],
+            err,
+        )
+    try:
+        import streamlit as st
+
+        fetch_recent_analyses_cached.clear()
+    except Exception:
+        pass
+
+
+def delete_user_records(
+    document_ids: List[str],
+    fb_service: Optional[FirebaseService] = None,
+    owner_uid: Optional[str] = None,
+) -> Tuple[int, Optional[str]]:
+    """Delete documents from active Streamlit session, memory caches, and Cloud Firestore."""
+    target = {str(d).strip() for d in document_ids if str(d or "").strip()}
+    if not target:
+        return 0, None
+
+    try:
+        import streamlit as st
+
+        sess = st.session_state.get("session_results", [])
+        st.session_state["session_results"] = [
+            item for item in sess if str(item.get("document_id") or "") not in target
+        ]
+        last_out = st.session_state.get("last_analysis")
+        if last_out is not None and str(getattr(last_out, "document_id", "")) in target:
+            st.session_state["last_analysis"] = None
+        if str(st.session_state.get("selected_report_doc_id") or "") in target:
+            st.session_state["selected_report_doc_id"] = None
+        fb_sess = st.session_state.get("_fb_records_session")
+        if isinstance(fb_sess, list):
+            st.session_state["_fb_records_session"] = [
+                r for r in fb_sess if str(r.get("document_id") or "") not in target
+            ]
+        st.session_state.pop("_merged_records_cache", None)
+    except Exception:
+        pass
+
+    remove_cached_records(owner_uid, list(target))
+    if fb_service and fb_service.is_connected:
+        return fb_service.delete_documents(list(target), owner_uid=owner_uid)
+    return len(target), None
 
 
 def prewarm_recent_analyses(limit: int = 50, owner_uid: Optional[str] = None) -> None:

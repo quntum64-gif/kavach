@@ -8,7 +8,6 @@ import io
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 import streamlit as st
-from PIL import Image
 
 from core.config import ALLOWED_EXTENSIONS, DOCUMENT_TYPES, MAX_FILE_SIZE_MB
 from core.firebase_service import FirebaseService
@@ -32,6 +31,8 @@ _DOC_TYPE_META = {
 
 
 def _np_to_data_uri(img_rgb) -> str:
+    from PIL import Image
+
     pil = Image.fromarray(img_rgb)
     pil.thumbnail((720, 720))
     buf = io.BytesIO()
@@ -200,6 +201,15 @@ def render(
                 )
             st.session_state["last_analysis"] = output
             history_list = st.session_state.setdefault("session_results", [])
+            # Replace prior session entry for the exact same file hash + type so re-scans never pile up duplicates
+            history_list[:] = [
+                item
+                for item in history_list
+                if not (
+                    getattr(item.get("output"), "sha256_hash", None) == output.sha256_hash
+                    and item.get("document_type") == output.document_type
+                )
+            ]
             history_list.insert(
                 0,
                 {
