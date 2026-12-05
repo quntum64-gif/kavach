@@ -131,6 +131,7 @@ def _build_theme_css(is_dark: bool) -> str:
     <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
     <style>
     :root {{
+        color-scheme: {"dark" if is_dark else "light"};
         --bg-0: #EAF3FF;
         --bg-1: #F5F9FF;
         --bg: #EAF3FF;
@@ -186,14 +187,40 @@ def _build_theme_css(is_dark: bool) -> str:
     [data-testid="stMarkdownContainer"] h1,
     [data-testid="stMarkdownContainer"] h2,
     [data-testid="stMarkdownContainer"] h3,
+    [data-testid="stText"],
     [data-testid="stWidgetLabel"] p,
+    [data-testid="stWidgetLabel"] span,
+    [data-testid="stWidgetLabel"] label,
+    [data-testid="stSpinner"] *,
     [data-testid="stCaptionContainer"] {{
         color: var(--text) !important;
         font-family: {_FONT_STACK} !important;
     }}
+    code,
+    [data-testid="stMarkdownContainer"] code,
+    [data-testid="stCaptionContainer"] code {{
+        background: var(--code-bg) !important;
+        background-color: var(--code-bg) !important;
+        color: var(--primary-text) !important;
+        border: 1px solid var(--border) !important;
+        border-radius: 6px !important;
+        padding: 1px 6px !important;
+        font-size: 0.88em !important;
+    }}
     [data-testid="stCaptionContainer"],
-    [data-testid="stCaptionContainer"] * {{
+    [data-testid="stCaptionContainer"] *:not(code) {{
         color: var(--muted) !important;
+    }}
+    [data-testid="collapsedControl"] button,
+    [data-testid="stSidebarCollapseButton"] button {{
+        color: var(--text) !important;
+        background: var(--surface-solid) !important;
+        border: 1px solid var(--border) !important;
+    }}
+    [data-testid="collapsedControl"] svg,
+    [data-testid="stSidebarCollapseButton"] svg {{
+        fill: var(--text) !important;
+        color: var(--text) !important;
     }}
 
     #MainMenu, footer, [data-testid="stDeployButton"], [data-testid="stToolbarActions"] {{
@@ -475,19 +502,35 @@ def _build_theme_css(is_dark: bool) -> str:
     }}
 
     /* Inputs, Selectbox, Popovers & Dropdown Menus */
-    [data-testid="stTextInput"] input,
-    [data-testid="stTextArea"] textarea,
-    [data-testid="stNumberInput"] input {{
-        background-color: var(--surface-2) !important;
+    .stApp [data-testid="stTextInput"] input,
+    .stApp [data-testid="stTextArea"] textarea,
+    .stApp [data-testid="stNumberInput"] input,
+    .stApp [data-baseweb="base-input"],
+    .stApp [data-baseweb="input"] {{
+        background: var(--surface-solid) !important;
+        background-color: var(--surface-solid) !important;
         color: var(--text) !important;
+        -webkit-text-fill-color: var(--text) !important;
         border: 1px solid var(--border-strong) !important;
         border-radius: 10px !important;
-        padding: 8px 12px !important;
         font-size: 13px !important;
+    }}
+    .stApp [data-testid="stTextInput"] input,
+    .stApp [data-testid="stTextArea"] textarea,
+    .stApp [data-testid="stNumberInput"] input {{
+        padding: 8px 12px !important;
+    }}
+    .stApp [data-baseweb="base-input"] > input,
+    .stApp [data-baseweb="input"] > input {{
+        background: transparent !important;
+        border: none !important;
+        color: var(--text) !important;
+        -webkit-text-fill-color: var(--text) !important;
     }}
     [data-testid="stTextInput"] input::placeholder,
     [data-testid="stTextArea"] textarea::placeholder {{
         color: var(--muted) !important;
+        -webkit-text-fill-color: var(--muted) !important;
         opacity: 1 !important;
     }}
     [data-testid="stTextInput"] input:focus,
@@ -496,28 +539,34 @@ def _build_theme_css(is_dark: bool) -> str:
         box-shadow: 0 0 0 3px var(--primary-soft) !important;
     }}
 
-    [data-testid="stSelectbox"] [data-baseweb="select"] > div,
-    [data-baseweb="select"] > div {{
-        background-color: var(--surface-2) !important;
+    .stApp [data-testid="stSelectbox"] [data-baseweb="select"],
+    .stApp [data-testid="stSelectbox"] [data-baseweb="select"] > div,
+    .stApp [data-testid="stMultiSelect"] [data-baseweb="select"] > div,
+    .stApp [data-baseweb="select"] > div {{
+        background: var(--surface-solid) !important;
+        background-color: var(--surface-solid) !important;
         border: 1px solid var(--border-strong) !important;
         border-radius: 10px !important;
         min-height: 40px !important;
-        height: 40px !important;
         color: var(--text) !important;
         box-shadow: none !important;
     }}
-    [data-testid="stSelectbox"] [data-baseweb="select"] > div:hover,
-    [data-baseweb="select"] > div:hover {{
+    .stApp [data-testid="stSelectbox"] [data-baseweb="select"] > div:hover,
+    .stApp [data-baseweb="select"] > div:hover {{
+        background: var(--surface-2) !important;
         background-color: var(--surface-2) !important;
         border-color: var(--primary) !important;
     }}
-    [data-baseweb="select"] > div > div,
-    [data-baseweb="select"] span,
-    [data-baseweb="select"] input,
-    [data-baseweb="select"] svg {{
+    .stApp [data-baseweb="select"] > div > div,
+    .stApp [data-baseweb="select"] [role="combobox"],
+    .stApp [data-baseweb="select"] span,
+    .stApp [data-baseweb="select"] input,
+    .stApp [data-baseweb="select"] svg {{
+        background: transparent !important;
         background-color: transparent !important;
         border: none !important;
         color: var(--text) !important;
+        -webkit-text-fill-color: var(--text) !important;
         fill: var(--muted) !important;
     }}
     [data-baseweb="popover"],
@@ -526,12 +575,15 @@ def _build_theme_css(is_dark: bool) -> str:
     [data-testid="stSelectboxVirtualDropdown"],
     [data-baseweb="menu"],
     ul[role="listbox"] {{
+        background: var(--surface-solid) !important;
         background-color: var(--surface-solid) !important;
         color: var(--text) !important;
         border: 1px solid var(--border-strong) !important;
         border-radius: 12px !important;
     }}
-    [data-testid="stPopoverBody"] * {{
+    [data-testid="stPopoverBody"] *,
+    [data-baseweb="popover"] *,
+    ul[role="listbox"] * {{
         color: var(--text) !important;
     }}
     li[data-baseweb="menu-item"],
@@ -654,10 +706,19 @@ def _build_theme_css(is_dark: bool) -> str:
         border-radius: 12px !important;
         color: var(--text) !important;
     }}
-    [data-testid="stFileUploaderDropzone"] * {{
+    [data-testid="stFileUploaderDropzone"] *,
+    [data-testid="stFileUploaderFile"],
+    [data-testid="stFileUploaderFile"] * {{
         color: var(--text) !important;
     }}
-    [data-testid="stFileUploaderDropzone"] small {{
+    [data-testid="stFileUploaderFile"] {{
+        background: var(--surface-solid) !important;
+        border: 1px solid var(--border) !important;
+        border-radius: 10px !important;
+        padding: 6px 10px !important;
+    }}
+    [data-testid="stFileUploaderDropzone"] small,
+    [data-testid="stFileUploaderFile"] small {{
         color: var(--muted) !important;
     }}
     [data-testid="stFileUploaderDropzone"] button {{
@@ -676,9 +737,19 @@ def _build_theme_css(is_dark: bool) -> str:
     }}
     [data-testid="stCheckbox"] label,
     [data-testid="stCheckbox"] label *,
+    [data-testid="stToggle"] label,
+    [data-testid="stToggle"] label *,
     [data-testid="stRadio"] label,
     [data-testid="stRadio"] label * {{
         color: var(--text) !important;
+    }}
+    [data-testid="stMain"] [data-testid="stButton"] button:disabled,
+    [data-testid="stMain"] [data-testid="stButton"] button:disabled * {{
+        background: var(--surface-2) !important;
+        color: var(--muted) !important;
+        border-color: var(--border) !important;
+        opacity: 0.68 !important;
+        box-shadow: none !important;
     }}
     [data-testid="stExpander"] summary:hover {{
         background: var(--surface-2) !important;
@@ -699,20 +770,41 @@ def _build_theme_css(is_dark: bool) -> str:
         --gdg-border-color: var(--border) !important;
     }}
     {"[data-testid='stDataFrame'] canvas { filter: invert(0.94) hue-rotate(180deg) saturate(1.1); }" if not is_dark else ""}
-    [data-testid="stExpander"] {{
+    [data-testid="stElementToolbar"],
+    [data-testid="stElementToolbar"] button {{
+        background: var(--surface-solid) !important;
+        color: var(--text) !important;
+        border-color: var(--border) !important;
+    }}
+    [data-testid="stExpander"],
+    [data-testid="stExpanderDetails"] {{
         background: var(--surface-solid) !important;
         border: 1px solid var(--border) !important;
         border-radius: 12px !important;
+        color: var(--text) !important;
     }}
     [data-testid="stExpander"] summary,
     [data-testid="stExpander"] summary * {{
         color: var(--text) !important;
     }}
-    [data-testid="stAlert"] {{
-        background: var(--surface-solid) !important;
-        border: 1px solid var(--border) !important;
+    [data-testid="stAlert"],
+    [data-testid="stAlertContainer"],
+    [data-testid="stAlert"] > div,
+    [data-testid="stAlertContainer"] > div,
+    [data-baseweb="notification"],
+    [role="alert"] {{
+        background: var(--surface-2) !important;
+        background-color: var(--surface-2) !important;
+        border: 1px solid var(--border-strong) !important;
+        border-left: 4px solid var(--primary) !important;
         color: var(--text) !important;
         border-radius: 12px !important;
+    }}
+    [data-testid="stAlert"] *,
+    [data-testid="stAlertContainer"] *,
+    [data-baseweb="notification"] *,
+    [role="alert"] * {{
+        color: var(--text) !important;
     }}
     [data-testid="stToast"] {{
         background: var(--surface-solid) !important;
@@ -734,6 +826,9 @@ def _build_theme_css(is_dark: bool) -> str:
         color: var(--text) !important;
         border: 1px solid var(--border) !important;
         border-radius: 10px !important;
+    }}
+    [data-testid="stJson"] * {{
+        color: var(--text) !important;
     }}
     [data-testid="stProgress"] > div > div > div {{
         background: linear-gradient(90deg, var(--primary), var(--accent)) !important;
