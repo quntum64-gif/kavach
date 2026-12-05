@@ -269,6 +269,16 @@ class FirebaseService:
         except Exception as exc:
             return [], f"Failed to fetch Firestore records: {exc}"
 
+    def fetch_analysis_detail(self, document_id: str) -> Optional[Dict[str, Any]]:
+        """Fetch full archived analysis payload (including lightweight marked preview) by ID."""
+        if not self.is_connected or not document_id:
+            return None
+        try:
+            snap = self._db.collection("analysis_results").document(str(document_id).strip()).get()
+            return snap.to_dict() if snap.exists else None
+        except Exception:
+            return None
+
     def delete_documents(
         self, document_ids: List[str], owner_uid: Optional[str] = None
     ) -> Tuple[int, Optional[str]]:

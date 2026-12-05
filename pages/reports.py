@@ -341,6 +341,15 @@ def render(
 
     # Designed view for historical Firestore record (never raw top-level st.json!)
     rec = next((r for r in records if str(r.get("document_id")) == chosen_id), {})
+    detail_cache = st.session_state.setdefault("_archived_detail_cache", {})
+    if chosen_id not in detail_cache:
+        detail_cache[chosen_id] = (
+            fb_service.fetch_analysis_detail(chosen_id)
+            if fb_service and fb_service.is_connected
+            else None
+        )
+    detail: Dict[str, Any] = detail_cache.get(chosen_id) or {}
+
     score = int(rec.get("risk_score", 0) or 0)
     dtype = str(rec.get("document_type") or "Document")
     fname = str(rec.get("filename") or "archived_document")
@@ -354,13 +363,31 @@ def render(
     col_left, col_right = st.columns([1.0, 1.35], gap="large")
     with col_left:
         with st.container(border=True):
-            render_html("<div class='ds-section-title' style='margin-bottom:8px;'>Document Snapshot</div>")
-            render_empty_state(
-                "database",
-                "Archived Cloud Firestore Record",
-                "Visual ELA bitmaps are only kept in-session unless Cloud Storage artifact archiving was enabled at scan time.",
-                bordered=False,
-            )
+            render_html("<div class='ds-section-title' style='margin-bottom:8px;'>Document Preview</div>")
+            preview_b64 = str(detail.get("preview_jpeg_b64") or "").strip()
+            if preview_b64:
+                try:
+                    import base64
+
+                    st.image(
+                        base64.b64decode(preview_b64),
+                        **STRETCH_KW,
+                        caption=f"{fname} — Marked Visual Evidence",
+                    )
+                except Exception:
+                    preview_b64 = ""
+            if not preview_b64:
+                trig = rec.get("triggered_indicators") or []
+                flag_txt = f"{len(trig)} flagged check(s)" if trig else "No anomalies flagged"
+                render_html(
+                    f"<div style='padding:16px; border-radius:10px; background:var(--surface-2); border:1px solid var(--border);'>"
+                    f"<div style='font-size:14px; font-weight:600; color:var(--text); margin-bottom:6px;'>{html.escape(fname)}</div>"
+                    f"<div style='font-size:12.5px; color:var(--muted); line-height:1.5;'>"
+                    f"Type: <strong style='color:var(--text);'>{html.escape(dtype)}</strong><br>"
+                    f"Status: <strong style='color:var(--text);'>{html.escape(flag_txt)}</strong><br>"
+                    f"Legacy record scanned before preview snapshots were enabled; re-scan to inspect marked regions."
+                    f"</div></div>"
+                )
             st.caption(f"Timestamp: `{str(rec.get('upload_timestamp') or '')[:19].replace('T', ' ')}`")
 
     with col_right:
@@ -369,8 +396,17 @@ def render(
             doc_type=dtype,
             filename=fname,
             score=score,
-            summary=str(rec.get("risk_level") or "Archived verification verdict stored in Cloud Firestore."),
+            summary=str(detail.get("risk_summary") or rec.get("risk_level") or "Archived verification verdict stored in Cloud Firestore."),
         )
+        arch_inds = detail.get("tampering_indicators") or []
+        arch_chks = [c for c in (detail.get("consistency_checks") or []) if c.get("status") in ("fail", "warning")]
+        if arch_inds or arch_chks:
+            with st.container(border=True):
+                render_html("<div class='ds-section-title' style='margin-bottom:8px;'>Why this score</div>")
+                for c in arch_chks[:4]:
+                    st.markdown(f"- **{c.get('check_name')}**: {c.get('details')}")
+                for ind in arch_inds[:4]:
+                    st.markdown(f"- **[Page {ind.get('page', 1)}] {ind.get('title')}**: {ind.get('description')}")
         with st.container(border=True):
             render_html("<div class='ds-section-title' style='margin-bottom:10px;'>Extracted details</div>")
             render_extracted_details_grid(clean_info)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import io
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor, wait as wait_futures
@@ -407,6 +409,21 @@ def analyze_document(
             "verdict": risk.verdict,
             "analysis_status": "completed",
         }
+        preview_b64 = ""
+        if annotated_pages:
+            try:
+                from PIL import Image
+
+                first_pg = annotated_pages[sorted(annotated_pages.keys())[0]]
+                pil_pv = Image.fromarray(first_pg)
+                if max(pil_pv.size) > 560:
+                    pil_pv.thumbnail((560, 560), Image.Resampling.BILINEAR)
+                pbuf = io.BytesIO()
+                pil_pv.save(pbuf, format="JPEG", quality=65)
+                preview_b64 = base64.b64encode(pbuf.getvalue()).decode("ascii")
+            except Exception:
+                preview_b64 = ""
+
         analysis_record = {
             "document_id": document_id,
             "owner_uid": owner_uid or analyst_id or "",
@@ -415,6 +432,7 @@ def analyze_document(
             "risk_level": risk.level,
             "verdict": risk.verdict,
             "risk_summary": risk.summary,
+            "preview_jpeg_b64": preview_b64,
             "risk_factors": [f.to_dict() for f in risk.factors],
             "tampering_indicators": [
                 {

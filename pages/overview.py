@@ -162,21 +162,39 @@ def _cached_type_bar_fig(paired: Tuple[Tuple[str, float], ...], is_dark: bool):
     y_types = [p[0] for p in paired]
     x_scores = [p[1] for p in paired]
     colors = [pt["success"] if s <= 30 else (pt["warning"] if s <= 65 else pt["danger"]) for s in x_scores]
+    bar_labels = [f"{s:.0f}/100" for s in x_scores]
     fig_bar = go.Figure(
         go.Bar(
             x=x_scores,
             y=y_types,
             orientation="h",
-            marker_color=colors,
-            text=x_scores,
-            textposition="auto",
+            width=0.36 if len(y_types) <= 2 else 0.55,
+            marker={"color": colors, "line": {"width": 0}},
+            text=bar_labels,
+            textposition="outside",
+            textfont={"color": pt["text"], "size": 12},
+            cliponaxis=False,
+            hovertemplate="<b>%{y}</b><br>Avg Risk: %{x:.1f}/100<extra></extra>",
         )
     )
+    chart_h = max(150, min(230, 90 + len(y_types) * 42))
     fig_bar.update_layout(
         {
             **base_layout,
-            "height": 220,
-            "margin": {"l": 8, "r": 12, "t": 6, "b": 6},
+            "height": chart_h,
+            "margin": {"l": 8, "r": 42, "t": 8, "b": 12},
+            "xaxis": {
+                **base_layout["xaxis"],
+                "showgrid": True,
+                "gridcolor": pt["grid"],
+                "range": [0, 112],
+                "tickvals": [0, 25, 50, 75, 100],
+            },
+            "yaxis": {
+                **base_layout["yaxis"],
+                "showgrid": False,
+                "automargin": True,
+            },
         }
     )
     return fig_bar
