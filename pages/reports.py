@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import io
 import json
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
@@ -19,6 +20,25 @@ from ui.components import (
 )
 from ui.icons import lucide_svg
 from ui.theme import STRETCH_KW, render_html
+
+
+def _rgb_to_fast_jpeg_bytes(arr: Any, cache_key: str) -> bytes:
+    """Compress RGB numpy array to lightweight JPEG bytes (~50-80 KB) for instant browser display."""
+    cache = st.session_state.setdefault("_preview_jpeg_cache", {})
+    if cache_key in cache:
+        return cache[cache_key]
+    from PIL import Image
+
+    pil = Image.fromarray(arr)
+    if max(pil.size) > 760:
+        pil.thumbnail((760, 760), Image.Resampling.BILINEAR)
+    buf = io.BytesIO()
+    pil.save(buf, format="JPEG", quality=78)
+    raw = buf.getvalue()
+    if len(cache) >= 16:
+        cache.pop(next(iter(cache)))
+    cache[cache_key] = raw
+    return raw
 
 
 def render_report_body(
@@ -79,8 +99,12 @@ def render_report_body(
                 sel_pg = st.selectbox("Page", pages, key=f"{key_prefix}_pg_{out.document_id}")
 
             if show_ela and sel_pg in out.tampering.ela_previews_rgb:
-                st.image(
+                ela_bytes = _rgb_to_fast_jpeg_bytes(
                     out.tampering.ela_previews_rgb[sel_pg],
+                    f"{out.document_id}_ela_{sel_pg}",
+                )
+                st.image(
+                    ela_bytes,
                     **STRETCH_KW,
                     caption=f"Page {sel_pg} — Error Level Analysis (ELA) Overlay",
                 )
@@ -91,8 +115,12 @@ def render_report_body(
                     if pg_marks
                     else f"Page {sel_pg} — Annotated Visual Evidence"
                 )
-                st.image(
+                ann_bytes = _rgb_to_fast_jpeg_bytes(
                     out.annotated_pages_rgb[sel_pg],
+                    f"{out.document_id}_ann_{sel_pg}",
+                )
+                st.image(
+                    ann_bytes,
                     **STRETCH_KW,
                     caption=cap,
                 )

@@ -413,13 +413,13 @@ def _analyze_copy_move_orb(page: LoadedPage, start_idx: int) -> List[TamperingIn
     gray = cv2.cvtColor(page.image_rgb, cv2.COLOR_RGB2GRAY)
     h, w = gray.shape
     scale = 1.0
-    if max(h, w) > 560:
-        scale = 560.0 / float(max(h, w))
+    if max(h, w) > 440:
+        scale = 440.0 / float(max(h, w))
         gray_in = cv2.resize(gray, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
     else:
         gray_in = gray
 
-    orb = cv2.ORB_create(nfeatures=300)
+    orb = cv2.ORB_create(nfeatures=220)
     kps, des = orb.detectAndCompute(gray_in, None)
     if des is None or len(kps) < 20:
         return []

@@ -209,7 +209,7 @@ def analyze_document(
         fut_ocr = pool.submit(run_ocr_extraction, loaded_doc, force_ocr)
         fut_vis = pool.submit(detect_visual_tampering, loaded_doc)
         tampering = fut_vis.result()
-        ocr_timeout = 5.5 if force_ocr else 3.5
+        ocr_timeout = 5.0 if force_ocr else 3.0
         ocr_complete = True
         try:
             fields = fut_ocr.result(timeout=ocr_timeout)
@@ -250,7 +250,7 @@ def analyze_document(
         f_inv = dup_pool.submit(firebase_service.find_duplicate_invoices, fields.invoice_number) if fields.invoice_number else None
         f_dh = dup_pool.submit(find_similar_by_dhash, firebase_service, perceptual_dhash, 6, owner_uid or analyst_id)
         futs = [f for f in (f_sha, f_inv, f_dh) if f is not None]
-        wait_futures(futs, timeout=0.75)
+        wait_futures(futs, timeout=0.55)
         if f_sha.done() and not f_sha.cancelled():
             try:
                 sha_matches = f_sha.result()
