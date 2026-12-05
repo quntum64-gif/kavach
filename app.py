@@ -246,7 +246,7 @@ def main() -> None:
                 </div>
                 <div>
                     <div style="font-size:15px; font-weight:700; color:var(--text); letter-spacing:-0.01em;">DocuShield AI</div>
-                    <div style="font-size:11px; color:var(--muted);">v{APP_VERSION}</div>
+                    <div style="font-size:11px; color:var(--muted);">Detect. Verify. Protect.</div>
                 </div>
             </div>
             """

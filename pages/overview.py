@@ -523,15 +523,15 @@ def render(
     r1_l, r1_r = st.columns([3.4, 1.0], vertical_alignment="center")
     with r1_l:
         render_html(
-            "<h1 class='ds-page-title'>Overview</h1>"
-            "<p class='ds-subtitle'>Real-time verification throughput, risk distribution, and forensic signals.</p>"
+            "<h1 class='ds-page-title'>Document verification</h1>"
+            "<p class='ds-subtitle'>Track scans, tampering alerts and risk scores in one place.</p>"
         )
     with r1_r:
         def _goto_verify_cb() -> None:
             st.session_state["nav_page"] = "Verify Document"
 
         st.button(
-            "Scan Document",
+            "+ Scan document",
             type="primary",
             **STRETCH_KW,
             key="ov_top_cta",
