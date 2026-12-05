@@ -539,20 +539,22 @@ def _build_theme_css(is_dark: bool) -> str:
         box-shadow: 0 0 0 3px var(--primary-soft) !important;
     }}
 
+    .stApp [data-testid="stSelectbox"] > div > div,
     .stApp [data-testid="stSelectbox"] [data-baseweb="select"],
     .stApp [data-testid="stSelectbox"] [data-baseweb="select"] > div,
     .stApp [data-testid="stMultiSelect"] [data-baseweb="select"] > div,
-    .stApp [data-baseweb="select"] > div {{
+    [data-baseweb="select"] > div {{
         background: var(--surface-solid) !important;
         background-color: var(--surface-solid) !important;
         border: 1px solid var(--border-strong) !important;
         border-radius: 10px !important;
         min-height: 40px !important;
         color: var(--text) !important;
+        -webkit-text-fill-color: var(--text) !important;
         box-shadow: none !important;
     }}
     .stApp [data-testid="stSelectbox"] [data-baseweb="select"] > div:hover,
-    .stApp [data-baseweb="select"] > div:hover {{
+    [data-baseweb="select"] > div:hover {{
         background: var(--surface-2) !important;
         background-color: var(--surface-2) !important;
         border-color: var(--primary) !important;
@@ -561,52 +563,66 @@ def _build_theme_css(is_dark: bool) -> str:
     .stApp [data-baseweb="select"] [role="combobox"],
     .stApp [data-baseweb="select"] span,
     .stApp [data-baseweb="select"] input,
-    .stApp [data-baseweb="select"] svg {{
+    [data-baseweb="select"] > div > div,
+    [data-baseweb="select"] span {{
         background: transparent !important;
         background-color: transparent !important;
         border: none !important;
         color: var(--text) !important;
         -webkit-text-fill-color: var(--text) !important;
-        fill: var(--muted) !important;
+    }}
+    [data-baseweb="select"] svg {{
+        background: transparent !important;
+        color: var(--text) !important;
+        fill: var(--text) !important;
     }}
     [data-baseweb="popover"],
     [data-baseweb="popover"] > div,
     [data-testid="stPopoverBody"],
     [data-testid="stSelectboxVirtualDropdown"],
     [data-baseweb="menu"],
-    ul[role="listbox"] {{
+    [role="listbox"] {{
         background: var(--surface-solid) !important;
         background-color: var(--surface-solid) !important;
         color: var(--text) !important;
+        -webkit-text-fill-color: var(--text) !important;
         border: 1px solid var(--border-strong) !important;
         border-radius: 12px !important;
     }}
     [data-testid="stPopoverBody"] *,
     [data-baseweb="popover"] *,
-    ul[role="listbox"] * {{
+    [data-testid="stSelectboxVirtualDropdown"] *,
+    [role="listbox"] *,
+    [role="option"],
+    [role="option"] *,
+    [data-baseweb="menu-item"],
+    [data-baseweb="menu-item"] * {{
         color: var(--text) !important;
+        -webkit-text-fill-color: var(--text) !important;
     }}
-    li[data-baseweb="menu-item"],
-    li[role="option"],
+    [data-baseweb="menu-item"],
+    [role="option"],
     [data-baseweb="menu"] li {{
+        background: transparent !important;
         background-color: transparent !important;
         color: var(--text) !important;
+        -webkit-text-fill-color: var(--text) !important;
     }}
-    li[data-baseweb="menu-item"] *,
-    li[role="option"] * {{
-        color: var(--text) !important;
-    }}
-    li[data-baseweb="menu-item"]:hover,
-    li[data-baseweb="menu-item"][aria-selected="true"],
-    li[role="option"]:hover,
-    li[role="option"][aria-selected="true"],
-    li[role="option"][data-highlighted="true"] {{
+    [data-baseweb="menu-item"]:hover,
+    [data-baseweb="menu-item"][aria-selected="true"],
+    [role="option"]:hover,
+    [role="option"][aria-selected="true"],
+    [role="option"][data-highlighted="true"] {{
+        background: var(--primary-soft) !important;
         background-color: var(--primary-soft) !important;
         color: var(--text) !important;
+        -webkit-text-fill-color: var(--text) !important;
     }}
-    li[data-baseweb="menu-item"]:hover *,
-    li[role="option"]:hover * {{
+    [data-baseweb="menu-item"]:hover *,
+    [role="option"]:hover *,
+    [role="option"][aria-selected="true"] * {{
         color: var(--text) !important;
+        -webkit-text-fill-color: var(--text) !important;
     }}
 
     /* Segmented Control (Streamlit stButtonGroup / baseweb button-group / segmented_control) */
