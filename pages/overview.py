@@ -153,53 +153,6 @@ def _cached_donut_fig(auth_c: int, rev_c: int, susp_c: int, total_cnt: int, is_d
     return fig_donut
 
 
-@st.cache_data(ttl=120, show_spinner=False)
-def _cached_type_bar_fig(paired: Tuple[Tuple[str, float], ...], is_dark: bool):
-    import plotly.graph_objects as go
-
-    pt = get_plotly_theme(is_dark)
-    base_layout = _plotly_layout_base(is_dark)
-    y_types = [p[0] for p in paired]
-    x_scores = [p[1] for p in paired]
-    colors = [pt["success"] if s <= 30 else (pt["warning"] if s <= 65 else pt["danger"]) for s in x_scores]
-    bar_labels = [f"{s:.0f}/100" for s in x_scores]
-    fig_bar = go.Figure(
-        go.Bar(
-            x=x_scores,
-            y=y_types,
-            orientation="h",
-            width=0.36 if len(y_types) <= 2 else 0.55,
-            marker={"color": colors, "line": {"width": 0}},
-            text=bar_labels,
-            textposition="outside",
-            textfont={"color": pt["text"], "size": 12},
-            cliponaxis=False,
-            hovertemplate="<b>%{y}</b><br>Avg Risk: %{x:.1f}/100<extra></extra>",
-        )
-    )
-    chart_h = max(150, min(230, 90 + len(y_types) * 42))
-    fig_bar.update_layout(
-        {
-            **base_layout,
-            "height": chart_h,
-            "margin": {"l": 8, "r": 42, "t": 8, "b": 12},
-            "xaxis": {
-                **base_layout["xaxis"],
-                "showgrid": True,
-                "gridcolor": pt["grid"],
-                "range": [0, 112],
-                "tickvals": [0, 25, 50, 75, 100],
-            },
-            "yaxis": {
-                **base_layout["yaxis"],
-                "showgrid": False,
-                "automargin": True,
-            },
-        }
-    )
-    return fig_bar
-
-
 def _segmented_control(label: str, options: List[str], default: str, key: str) -> str:
     seg_fn = getattr(st, "segmented_control", None)
     if callable(seg_fn):
@@ -493,8 +446,33 @@ def _render_type_risk_and_feed(records: List[Dict[str, Any]], is_dark: bool) -> 
                     t_name = str(r.get("document_type") or "Document")
                     sums[t_name] += float(r.get("risk_score", 0) or 0)
                     cnts[t_name] += 1
-                paired = tuple(sorted(((t, round(sums[t] / cnts[t], 1)) for t in sums), key=lambda x: x[1]))
-                st.plotly_chart(_cached_type_bar_fig(paired, is_dark), **STRETCH_KW, config={"displayModeBar": False})
+                paired = sorted(((t, round(sums[t] / cnts[t], 1), cnts[t]) for t in sums), key=lambda x: x[1], reverse=True)
+                bars_html = ""
+                for t_name, avg_s, cnt_n in paired:
+                    pct_w = max(4, min(100, int(round(avg_s))))
+                    if avg_s <= 30:
+                        b_col, tone_cls, tier_lbl = "var(--success)", "success", "Low Risk"
+                    elif avg_s <= 65:
+                        b_col, tone_cls, tier_lbl = "var(--warning)", "warning", "Mid Risk"
+                    else:
+                        b_col, tone_cls, tier_lbl = "var(--danger)", "danger", "High Risk"
+                    bars_html += (
+                        "<div style='padding:10px 12px; border-radius:10px; background:var(--surface-2); border:1px solid var(--border); margin-bottom:10px;'>"
+                        "<div style='display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:7px; flex-wrap:wrap;'>"
+                        f"<span style='font-size:13px; font-weight:600; color:var(--text);'>{html.escape(t_name)} "
+                        f"<span style='font-size:11.5px; font-weight:500; color:var(--muted);'>&bull; {cnt_n} scan{'s' if cnt_n != 1 else ''}</span></span>"
+                        f"<span class='ds-pill {tone_cls}'>{tier_lbl} &bull; {avg_s:.0f}/100</span>"
+                        "</div>"
+                        "<div style='height:8px; border-radius:999px; background:var(--border); overflow:hidden;'>"
+                        f"<div style='height:100%; width:{pct_w}%; background:{b_col}; border-radius:999px;'></div>"
+                        "</div>"
+                        "</div>"
+                    )
+                render_html(
+                    bars_html
+                    + "<div style='display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-top:4px;'>"
+                    "<span>0 (Authentic)</span><span>50 (Review)</span><span>100 (High Risk)</span></div>"
+                )
 
     with col_feed:
         with st.container(border=True):

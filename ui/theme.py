@@ -760,12 +760,22 @@ def _build_theme_css(is_dark: bool) -> str:
         color: var(--text) !important;
     }}
     [data-testid="stMain"] [data-testid="stButton"] button:disabled,
-    [data-testid="stMain"] [data-testid="stButton"] button:disabled * {{
+    [data-testid="stMain"] [data-testid="stButton"] button[kind="primary"]:disabled,
+    [data-testid="stMain"] button[data-testid="baseButton-primary"]:disabled,
+    [data-testid="stMain"] button[data-testid="stBaseButton-primary"]:disabled {{
         background: var(--surface-2) !important;
+        background-color: var(--surface-2) !important;
         color: var(--muted) !important;
-        border-color: var(--border) !important;
-        opacity: 0.68 !important;
+        border: 1px solid var(--border) !important;
+        opacity: 0.72 !important;
         box-shadow: none !important;
+        cursor: not-allowed !important;
+    }}
+    [data-testid="stMain"] [data-testid="stButton"] button:disabled *,
+    [data-testid="stMain"] [data-testid="stButton"] button[kind="primary"]:disabled * {{
+        background: transparent !important;
+        background-color: transparent !important;
+        color: var(--muted) !important;
     }}
     [data-testid="stExpander"] summary:hover {{
         background: var(--surface-2) !important;
