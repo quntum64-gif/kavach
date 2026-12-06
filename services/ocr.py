@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Optional
 
 from core.document_loader import LoadedDocument
-from core.ocr_extractor import ExtractedFields, extract_document_fields
+from core.ocr_extractor import ExtractedFields, build_rapidocr_engine, extract_document_fields
 
 
 def _st_cache_resource(func):
@@ -20,31 +20,8 @@ def _st_cache_resource(func):
 
 @_st_cache_resource
 def get_cached_rapidocr_engine():
-    """Load and cache low-RAM single-thread ONNX RapidOCR engine once per server process."""
-    import gc
-
-    low_mem_params = {
-        "Global.use_cls": False,
-        "Det.limit_type": "max",
-        "Det.limit_side_len": 480,
-        "Rec.rec_batch_num": 1,
-        "EngineConfig.onnxruntime.intra_op_num_threads": 1,
-        "EngineConfig.onnxruntime.inter_op_num_threads": 1,
-        "EngineConfig.onnxruntime.enable_cpu_mem_arena": False,
-    }
-    try:
-        from rapidocr_onnxruntime import RapidOCR
-
-        eng = RapidOCR()
-    except ImportError:
-        from rapidocr import RapidOCR
-
-        try:
-            eng = RapidOCR(params=low_mem_params)
-        except Exception:
-            eng = RapidOCR()
-    gc.collect()
-    return eng
+    """Load and cache low-RAM single-thread PP-OCRv4 mobile RapidOCR engine once per server process."""
+    return build_rapidocr_engine()
 
 
 @_st_cache_resource
@@ -61,8 +38,9 @@ def get_cached_easyocr_reader():
 def run_ocr_extraction(
     doc: LoadedDocument, force_ocr: bool = False, use_cache: bool = True
 ) -> ExtractedFields:
-    """Run field and token extraction with cached lightweight RapidOCR preference."""
-    if use_cache:
+    """Run field and token extraction, loading RapidOCR lazily only when visual OCR is required."""
+    has_digital_text = doc.is_pdf and any(len(p.embedded_text.strip()) >= 40 for p in doc.pages)
+    if use_cache and (force_ocr or not has_digital_text):
         try:
             import core.ocr_extractor as ocr_mod
 

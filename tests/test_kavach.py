@@ -128,7 +128,7 @@ def test_hashing_and_quality_diagnostics():
 def _make_dummy_ctx(raw_text: str, doc_type: str) -> DetectorContext:
     img = np.full((600, 800, 3), 245, dtype=np.uint8)
     page = LoadedPage(page_number=1, image_rgb=img, width=800, height=600)
-    val = ValidationResult(True, "sample.png", "image/png", 1024, "ok")
+    val = ValidationResult("sample.png", "png", "image/png", 1024)
     doc = LoadedDocument(validation=val, raw_bytes=b"0", is_pdf=False, pages=[page])
     fields = ExtractedFields(raw_text=raw_text)
     return DetectorContext(
@@ -139,6 +139,32 @@ def _make_dummy_ctx(raw_text: str, doc_type: str) -> DetectorContext:
         sha256_hash="0" * 64,
         perceptual_dhash="0" * 16,
     )
+
+
+def test_non_upi_pipeline_ocr_and_marksheet_flow(monkeypatch):
+    """Ensure non-UPI types with extracted OCR text (marksheets, invoices) never hit UnboundLocalError."""
+    import services.ocr as ocr_svc
+    from core import ocr_extractor
+
+    def _fake_extract(doc, force_ocr=False):
+        return ExtractedFields(
+            raw_text="UNIVERSITY STATEMENT OF MARKS\nRoll No: UNI2025001\nMath 80 / 100\nPhysics 70 / 100\nGrand Total: 150 / 200\nPercentage: 75.0%",
+            ocr_engine_used="MockOCR",
+        )
+
+    monkeypatch.setattr(ocr_extractor, "extract_document_fields", _fake_extract)
+    monkeypatch.setattr(ocr_svc, "extract_document_fields", _fake_extract)
+    fname, png_bytes = generate_synthetic_invoice_png(tampered=False)
+    output = analyze_document(
+        filename="marksheet.png",
+        file_bytes=png_bytes,
+        document_type="Marksheet / Academic Transcript",
+        firebase_service=None,
+        persist_to_firebase=False,
+        skip_pdf=True,
+    )
+    assert output.document_type == "Marksheet / Academic Transcript"
+    assert output.risk.score >= 0
 
 
 def test_pluggable_detectors_marksheet_and_bank_balance():

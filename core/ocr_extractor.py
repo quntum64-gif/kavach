@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import gc
+import logging
 import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
@@ -11,37 +13,82 @@ import numpy as np
 from core.document_loader import LoadedDocument
 from core.security import mask_account_number, redact_sensitive_text
 
+_LOG = logging.getLogger("docushield.ocr")
 _EASYOCR_READER = None
 _RAPID_OCR_ENGINE = None
+
+
+def is_rapidocr_ready() -> bool:
+    """Return True once the process-wide RapidOCR engine has finished initialization."""
+    return _RAPID_OCR_ENGINE is not None
+
+
+def build_rapidocr_engine():
+    """Construct a low-RAM single-thread ONNX RapidOCR engine preferring compact PP-OCRv4 mobile models."""
+    try:
+        from rapidocr_onnxruntime import RapidOCR
+
+        eng = RapidOCR()
+        gc.collect()
+        return eng
+    except ImportError:
+        pass
+
+    from rapidocr import RapidOCR
+
+    try:
+        from rapidocr import EngineType, ModelType, OCRVersion
+
+        eng_type = EngineType.ONNXRUNTIME
+        mob_type = ModelType.MOBILE
+        v4_ver = OCRVersion.PPOCRV4
+    except Exception:
+        eng_type = "onnxruntime"
+        mob_type = "mobile"
+        v4_ver = "PP-OCRv4"
+
+    base_low_mem: Dict[str, Any] = {
+        "Global.use_cls": False,
+        "Det.limit_type": "max",
+        "Det.limit_side_len": 480,
+        "Rec.rec_batch_num": 1,
+        "EngineConfig.onnxruntime.intra_op_num_threads": 1,
+        "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+        "EngineConfig.onnxruntime.enable_cpu_mem_arena": False,
+    }
+    ppocrv4_common: Dict[str, Any] = {
+        **base_low_mem,
+        "Det.engine_type": eng_type,
+        "Det.lang_type": "ch",
+        "Det.model_type": mob_type,
+        "Det.ocr_version": v4_ver,
+        "Rec.engine_type": eng_type,
+        "Rec.model_type": mob_type,
+        "Rec.ocr_version": v4_ver,
+    }
+    profiles = [
+        {**ppocrv4_common, "Rec.lang_type": "en"},
+        {**ppocrv4_common, "Rec.lang_type": "ch"},
+        base_low_mem,
+    ]
+    eng = None
+    for idx, prof in enumerate(profiles):
+        try:
+            eng = RapidOCR(params=prof)
+            break
+        except Exception as exc:
+            _LOG.warning("RapidOCR init profile %d failed (%s); trying next profile.", idx + 1, exc)
+    if eng is None:
+        eng = RapidOCR()
+    gc.collect()
+    return eng
 
 
 def _get_rapidocr_engine():
     """Lazy-load low-RAM single-thread ONNX RapidOCR once per process."""
     global _RAPID_OCR_ENGINE
     if _RAPID_OCR_ENGINE is None:
-        import gc
-
-        low_mem_params = {
-            "Global.use_cls": False,
-            "Det.limit_type": "max",
-            "Det.limit_side_len": 480,
-            "Rec.rec_batch_num": 1,
-            "EngineConfig.onnxruntime.intra_op_num_threads": 1,
-            "EngineConfig.onnxruntime.inter_op_num_threads": 1,
-            "EngineConfig.onnxruntime.enable_cpu_mem_arena": False,
-        }
-        try:
-            from rapidocr_onnxruntime import RapidOCR
-
-            _RAPID_OCR_ENGINE = RapidOCR()
-        except ImportError:
-            from rapidocr import RapidOCR
-
-            try:
-                _RAPID_OCR_ENGINE = RapidOCR(params=low_mem_params)
-            except Exception:
-                _RAPID_OCR_ENGINE = RapidOCR()
-        gc.collect()
+        _RAPID_OCR_ENGINE = build_rapidocr_engine()
     return _RAPID_OCR_ENGINE
 
 

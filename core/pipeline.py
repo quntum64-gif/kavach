@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import gc
 import io
+import re
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor, wait as wait_futures
@@ -47,7 +48,7 @@ except (ModuleNotFoundError, ImportError):
     detector_registry = _FallbackRegistry()  # type: ignore[assignment]
 from core.document_loader import LoadedDocument, load_document
 from core.firebase_service import FirebaseService
-from core.ocr_extractor import ExtractedFields
+from core.ocr_extractor import ExtractedFields, is_rapidocr_ready
 from core.report_generator import generate_pdf_report
 from core.risk_scorer import RiskAssessment, compute_risk_score
 from core.security import ValidationResult, validate_upload
@@ -111,7 +112,6 @@ def _attach_rule_tamper_bboxes(
     """Attach visual bounding boxes onto failed/suspicious rule fields across all document types."""
     if not ocr_tokens:
         return
-    import re
     from core.tampering_detector import TamperingIndicator
 
     existing_boxes = {tuple(ind.bbox) for ind in indicators if getattr(ind, "bbox", None)}
@@ -219,8 +219,9 @@ def analyze_document(
             )
         else:
             _OCR_IN_FLIGHT.set()
+            cold_ocr = not is_rapidocr_ready()
             fut_ocr = _OCR_EXECUTOR.submit(run_ocr_extraction, loaded_doc, force_ocr)
-            ocr_deadline = 5.5 if force_ocr else 3.8
+            ocr_deadline = 12.0 if cold_ocr else (6.5 if force_ocr else 4.5)
             try:
                 fields = fut_ocr.result(timeout=ocr_deadline)
                 ocr_complete = True
@@ -233,8 +234,9 @@ def analyze_document(
                 fut_ocr.add_done_callback(lambda _f: _OCR_IN_FLIGHT.clear())
 
         append_ocr_alignment_indicators(loaded_doc, tampering, fields.ocr_tokens)
+        gc.collect()
         if ocr_complete:
-            if len(_EXTRACTION_CACHE) >= 3:
+            if len(_EXTRACTION_CACHE) >= 1:
                 _EXTRACTION_CACHE.pop(next(iter(_EXTRACTION_CACHE)))
             _EXTRACTION_CACHE[cache_key] = (
                 loaded_doc,
@@ -317,8 +319,6 @@ def analyze_document(
     detector = detector_registry.get(resolved_type)
     utr_candidate = None
     if resolved_type == "Payment / UPI Screenshot":
-        import re
-
         utr_m = re.search(
             r"(?:utr|upi\s*ref(?:\s*no)?|transaction\s*id|ref(?:\s*no)?|rrn)[:\s#-]*(\d{10,16})",
             fields.raw_text or "",

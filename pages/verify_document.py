@@ -119,7 +119,9 @@ def render(
                 key="ds_file_uploader",
             )
             if uploaded is not None:
-                st.session_state["_staged_upload"] = (uploaded.name, uploaded.getvalue())
+                prev_staged = st.session_state.get("_staged_upload")
+                if not prev_staged or prev_staged[0] != uploaded.name or len(prev_staged[1]) != uploaded.size:
+                    st.session_state["_staged_upload"] = (uploaded.name, uploaded.getvalue())
             else:
                 st.session_state.pop("_staged_upload", None)
 
@@ -129,7 +131,7 @@ def render(
             c_opt1, c_opt2 = st.columns([1.2, 1.0], vertical_alignment="center")
             with c_opt1:
                 force_ocr = st.checkbox(
-                    "High-Res Deep OCR (slower)",
+                    "High-Res Deep OCR (slower — PDFs only)",
                     value=False,
                     key="ds_force_ocr",
                     help="Only needed for scanned PDFs with tiny text. Images already run fast OCR automatically.",
@@ -247,8 +249,8 @@ def render(
                     "output": output,
                 },
             )
-            # Keep full bitmap payloads only on latest 4 session scans so RAM stays <512MB
-            for old_item in history_list[4:]:
+            # Keep full bitmap payloads only on latest 2 session scans so RAM stays well below 512MB
+            for old_item in history_list[2:]:
                 old_item.pop("output", None)
         except (DocumentLoadError, ValueError) as exc:
             status_slot.empty()
