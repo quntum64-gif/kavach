@@ -23,6 +23,9 @@ def _get_rapidocr_engine():
 
         low_mem_params = {
             "Global.use_cls": False,
+            "Det.limit_type": "max",
+            "Det.limit_side_len": 480,
+            "Rec.rec_batch_num": 1,
             "EngineConfig.onnxruntime.intra_op_num_threads": 1,
             "EngineConfig.onnxruntime.inter_op_num_threads": 1,
             "EngineConfig.onnxruntime.enable_cpu_mem_arena": False,
@@ -183,7 +186,7 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
             for p in doc.pages:
                 img = p.image_rgb
                 h, w = img.shape[:2]
-                max_dim = 640 if force_ocr else 480
+                max_dim = 520 if force_ocr else 440
                 scale = 1.0
                 if max(h, w) > max_dim:
                     scale = float(max_dim) / float(max(h, w))

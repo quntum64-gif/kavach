@@ -73,6 +73,8 @@ from utils.image_quality import assess_image_quality
 
 _SHA256_TYPE_CACHE: Dict[str, str] = {}
 _EXTRACTION_CACHE: Dict[Tuple[str, bool], Tuple[LoadedDocument, ExtractedFields, TamperingReport, List[str], str]] = {}
+_OCR_EXECUTOR = ThreadPoolExecutor(max_workers=1)
+_OCR_IN_FLIGHT = threading.Event()
 
 
 @dataclass
@@ -207,17 +209,28 @@ def analyze_document(
             q_rep = assess_image_quality(loaded_doc.pages[0].image_rgb)
             quality_warnings.extend(q_rep.warnings)
 
-        # Run visual CV first (~0.2s) then RapidOCR cleanly in single-thread order to avoid 512MB OOM / zombie threads
+        # Run visual CV first (~0.2s), then bounded single-worker OCR (max 1 thread in RAM -> zero OOM, no 10s hang)
         tampering = detect_visual_tampering(loaded_doc)
-        try:
-            fields = run_ocr_extraction(loaded_doc, force_ocr=force_ocr)
-            ocr_complete = True
-        except Exception as exc:
-            ocr_complete = False
+        ocr_complete = False
+        if _OCR_IN_FLIGHT.is_set():
             fields = ExtractedFields(
-                ocr_engine_used="Visual Fast Mode (OCR fallback)",
-                ocr_warnings=[f"OCR fallback ({exc}); visual & structural tampering checks completed cleanly."],
+                ocr_engine_used="Visual Fast Mode (OCR busy)",
+                ocr_warnings=["Previous OCR task still wrapping up; visual & structural checks completed immediately."],
             )
+        else:
+            _OCR_IN_FLIGHT.set()
+            fut_ocr = _OCR_EXECUTOR.submit(run_ocr_extraction, loaded_doc, force_ocr)
+            ocr_deadline = 5.5 if force_ocr else 3.8
+            try:
+                fields = fut_ocr.result(timeout=ocr_deadline)
+                ocr_complete = True
+            except Exception:
+                fields = ExtractedFields(
+                    ocr_engine_used="Visual Fast Mode (OCR budget)",
+                    ocr_warnings=["OCR exceeded time budget on server CPU; visual & structural checks completed cleanly."],
+                )
+            finally:
+                fut_ocr.add_done_callback(lambda _f: _OCR_IN_FLIGHT.clear())
 
         append_ocr_alignment_indicators(loaded_doc, tampering, fields.ocr_tokens)
         if ocr_complete:

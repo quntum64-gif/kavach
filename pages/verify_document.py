@@ -129,10 +129,10 @@ def render(
             c_opt1, c_opt2 = st.columns([1.2, 1.0], vertical_alignment="center")
             with c_opt1:
                 force_ocr = st.checkbox(
-                    "Deep OCR (slower on PDFs)",
+                    "High-Res Deep OCR (slower)",
                     value=False,
                     key="ds_force_ocr",
-                    help="Runs full neural OCR even on digital PDFs. Leave unchecked for 2–5s scans.",
+                    help="Only needed for scanned PDFs with tiny text. Images already run fast OCR automatically.",
                 )
             with c_opt2:
                 st.button(
@@ -194,25 +194,35 @@ def render(
         fname, fbytes, dtype_arg = target_payload
         st.session_state["last_input_payload"] = target_payload
 
+        status_slot = st.empty()
+        with status_slot.container():
+            render_html(
+                f"<div class='ds-scan-stage' style='margin-top:12px;'>"
+                f"<div class='ds-scan-line'></div>"
+                f"<div style='font-size:14px; font-weight:600; color:var(--text);'>Scanning {html.escape(fname)}...</div>"
+                f"<div style='font-size:12px; color:var(--muted); margin-top:4px;'>Running pixel ELA forensics, noise analysis, and fast OCR checks.</div>"
+                f"</div>"
+            )
+
         from core.document_loader import DocumentLoadError
         from core.pipeline import analyze_document
 
         user_obj = st.session_state.get("user") or {}
         owner_uid = str(user_obj.get("uid") or user_obj.get("email") or analyst_id).strip()
         try:
-            with st.spinner(f"Analyzing {fname}..."):
-                output = analyze_document(
-                    filename=fname,
-                    file_bytes=fbytes,
-                    document_type=dtype_arg,
-                    firebase_service=fb_service if sync_fb else None,
-                    persist_to_firebase=bool(sync_fb and fb_service.is_connected),
-                    upload_to_storage=bool(upload_storage),
-                    force_ocr=force_ocr,
-                    analyst_id=analyst_id,
-                    persist_async=not bool(upload_storage),
-                    owner_uid=owner_uid,
-                )
+            output = analyze_document(
+                filename=fname,
+                file_bytes=fbytes,
+                document_type=dtype_arg,
+                firebase_service=fb_service if sync_fb else None,
+                persist_to_firebase=bool(sync_fb and fb_service.is_connected),
+                upload_to_storage=bool(upload_storage),
+                force_ocr=force_ocr,
+                analyst_id=analyst_id,
+                persist_async=not bool(upload_storage),
+                owner_uid=owner_uid,
+            )
+            status_slot.empty()
             st.session_state["last_analysis"] = output
             history_list = st.session_state.setdefault("session_results", [])
             # Replace prior session entry for the exact same file hash + type so re-scans never pile up duplicates
@@ -241,9 +251,11 @@ def render(
             for old_item in history_list[4:]:
                 old_item.pop("output", None)
         except (DocumentLoadError, ValueError) as exc:
+            status_slot.empty()
             st.error(f"Could not process document: {exc}")
             return
         except Exception as exc:
+            status_slot.empty()
             st.error(f"Unexpected verification error: {exc}")
             return
 
