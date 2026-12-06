@@ -105,8 +105,14 @@ def decode_qr_barcodes(image_rgb: np.ndarray) -> List[str]:
     try:
         import cv2  # lazy import for cold-start performance
 
+        h, w = image_rgb.shape[:2]
+        if max(h, w) > 480:
+            sc = 480.0 / float(max(h, w))
+            small = cv2.resize(image_rgb, (max(1, int(w * sc)), max(1, int(h * sc))), interpolation=cv2.INTER_AREA)
+        else:
+            small = image_rgb
         detector = cv2.QRCodeDetector()
-        bgr = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2BGR)
+        bgr = cv2.cvtColor(small, cv2.COLOR_RGB2BGR)
         if hasattr(detector, "detectAndDecodeMulti"):
             ok, decoded_info, _, _ = detector.detectAndDecodeMulti(bgr)
             if ok and decoded_info:
@@ -114,7 +120,7 @@ def decode_qr_barcodes(image_rgb: np.ndarray) -> List[str]:
                     text = (item or "").strip()
                     if text and text not in payloads:
                         payloads.append(text)
-        if not payloads:
+        else:
             single, _, _ = detector.detectAndDecode(bgr)
             if single and single.strip():
                 payloads.append(single.strip())

@@ -50,6 +50,12 @@ def _background_warmup_worker() -> None:
     except Exception:
         pass
     try:
+        from services.ocr import get_cached_rapidocr_engine
+
+        get_cached_rapidocr_engine()
+    except Exception:
+        pass
+    try:
         import plotly.graph_objects  # noqa: F401
     except Exception:
         pass

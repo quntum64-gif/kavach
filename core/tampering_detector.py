@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import io
 import re
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -71,15 +70,10 @@ def detect_visual_tampering(doc: LoadedDocument) -> TamperingReport:
 
     for page in doc.pages:
         is_vector_pdf = bool(doc.is_pdf and len(page.text_spans) >= 15)
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            fut_ela = pool.submit(_analyze_ela, page, is_vector_pdf, counter)
-            fut_noise = pool.submit(_analyze_local_noise, page, is_vector_pdf, counter + 10)
-            fut_cm = pool.submit(_analyze_copy_move_orb, page, counter + 20)
-            fut_wm = pool.submit(_analyze_diagonal_watermark, page, counter + 30)
-            ela_heatmap, ela_inds = fut_ela.result()
-            noise_inds = fut_noise.result()
-            cm_inds = fut_cm.result()
-            wm_inds = fut_wm.result()
+        ela_heatmap, ela_inds = _analyze_ela(page, is_vector_pdf, counter)
+        noise_inds = _analyze_local_noise(page, is_vector_pdf, counter + 10)
+        cm_inds = _analyze_copy_move_orb(page, counter + 20)
+        wm_inds = _analyze_diagonal_watermark(page, counter + 30)
 
         ela_previews[page.page_number] = ela_heatmap
         for group in (ela_inds, noise_inds, cm_inds, wm_inds):
@@ -406,41 +400,28 @@ def _analyze_diagonal_watermark(page: LoadedPage, start_idx: int) -> List[Tamper
 
     # Diagonal stamp/watermark text spans >=35% of page width and >=12% of page height with sparse letter fill
     if bw >= int(w * 0.35) and bh >= int(h * 0.12) and fill_density <= 0.42:
-        matched_words: List[str] = []
+        is_diagonal = False
         try:
-            from core.ocr_extractor import _get_rapidocr_engine, _run_rapidocr_items
-
-            crop_mask = (~red_mask[int(ys.min()) : int(ys.max()) + 1, int(xs.min()) : int(xs.max()) + 1]).astype(np.uint8) * 255
-            engine = _get_rapidocr_engine()
-            for ang in (-22, 22, -32, 32):
-                ch, cw = crop_mask.shape[:2]
-                M = cv2.getRotationMatrix2D((cw / 2.0, ch / 2.0), ang, 1.0)
-                rot = cv2.warpAffine(crop_mask, M, (cw, ch), borderValue=255)
-                bgr = cv2.cvtColor(rot, cv2.COLOR_GRAY2BGR)
-                items = _run_rapidocr_items(engine, bgr)
-                txt = " ".join(t for _, t, _ in items).upper()
-                for kw in ("SAMPLE", "NOT VALID", "SPECIMEN", "VOID", "INVALID", "CANCEL"):
-                    if kw in txt and kw not in matched_words:
-                        matched_words.append(kw)
-                if matched_words:
-                    break
+            if len(xs) >= 40:
+                corr = abs(float(np.corrcoef(xs[::4], ys[::4])[0, 1]))
+                is_diagonal = corr >= 0.25
         except Exception:
-            pass
+            is_diagonal = True
 
-        extra_txt = f" ({', '.join(matched_words)})" if matched_words else ""
+        pts = 66 if is_diagonal else 54
         return [
             TamperingIndicator(
                 id=f"IND-{start_idx:02d}",
                 page=page.page_number,
                 category="Specimen / Invalid Watermark",
-                title=f"Diagonal Red Watermark Overlay Detected{extra_txt}",
+                title="Diagonal Red Watermark / Sample Overlay Detected",
                 description=(
-                    f"Detected prominent red diagonal overlay{extra_txt} spanning the central document body, "
+                    "Detected prominent red diagonal overlay spanning the central document body, "
                     "indicative of a 'SAMPLE / NOT VALID / SPECIMEN' stamp."
                 ),
                 severity="High",
-                evidence_strength=0.94 if matched_words else 0.86,
-                points=68 if matched_words else 54,
+                evidence_strength=0.92 if is_diagonal else 0.85,
+                points=pts,
                 bbox=(bx1, by1, bx2, by2),
             )
         ]
@@ -514,13 +495,13 @@ def _analyze_copy_move_orb(page: LoadedPage, start_idx: int) -> List[TamperingIn
     gray = cv2.cvtColor(page.image_rgb, cv2.COLOR_RGB2GRAY)
     h, w = gray.shape
     scale = 1.0
-    if max(h, w) > 440:
-        scale = 440.0 / float(max(h, w))
+    if max(h, w) > 360:
+        scale = 360.0 / float(max(h, w))
         gray_in = cv2.resize(gray, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
     else:
         gray_in = gray
 
-    orb = cv2.ORB_create(nfeatures=220)
+    orb = cv2.ORB_create(nfeatures=160)
     kps, des = orb.detectAndCompute(gray_in, None)
     if des is None or len(kps) < 20:
         return []

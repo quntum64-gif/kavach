@@ -139,10 +139,10 @@ def generate_pdf_report(
         first_page_num = sorted(annotated_pages_rgb.keys())[0]
         img_arr = annotated_pages_rgb[first_page_num]
         pil_img = Image.fromarray(img_arr)
-        if max(pil_img.size) > 800:
-            pil_img.thumbnail((800, 800), Image.Resampling.BILINEAR)
+        if max(pil_img.size) > 640:
+            pil_img.thumbnail((640, 640), Image.Resampling.BILINEAR)
         buf = io.BytesIO()
-        pil_img.save(buf, format="JPEG", quality=72)
+        pil_img.save(buf, format="JPEG", quality=68)
         buf.seek(0)
         try:
             pdf.image(buf, x=15, w=180)

@@ -143,8 +143,8 @@ def check_localized_ela_around_tokens(
         pil = Image.fromarray(img)
         h_orig, w_orig = img.shape[:2]
         sc = 1.0
-        if max(h_orig, w_orig) > 640:
-            sc = 640.0 / float(max(h_orig, w_orig))
+        if max(h_orig, w_orig) > 420:
+            sc = 420.0 / float(max(h_orig, w_orig))
             pil_small = pil.resize((max(1, int(w_orig * sc)), max(1, int(h_orig * sc))), Image.Resampling.BILINEAR)
         else:
             pil_small = pil
