@@ -20,15 +20,28 @@ def _st_cache_resource(func):
 
 @_st_cache_resource
 def get_cached_rapidocr_engine():
-    """Load and cache lightweight ONNX RapidOCR engine once per server process."""
+    """Load and cache low-RAM single-thread ONNX RapidOCR engine once per server process."""
+    import gc
+
+    low_mem_params = {
+        "Global.use_cls": False,
+        "EngineConfig.onnxruntime.intra_op_num_threads": 1,
+        "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+        "EngineConfig.onnxruntime.enable_cpu_mem_arena": False,
+    }
     try:
         from rapidocr_onnxruntime import RapidOCR
 
-        return RapidOCR()
+        eng = RapidOCR()
     except ImportError:
         from rapidocr import RapidOCR
 
-        return RapidOCR()
+        try:
+            eng = RapidOCR(params=low_mem_params)
+        except Exception:
+            eng = RapidOCR()
+    gc.collect()
+    return eng
 
 
 @_st_cache_resource

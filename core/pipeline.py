@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import gc
 import io
 import threading
 import uuid
@@ -206,27 +207,21 @@ def analyze_document(
             q_rep = assess_image_quality(loaded_doc.pages[0].image_rgb)
             quality_warnings.extend(q_rep.warnings)
 
-        # True parallel execution with non-blocking shutdown on OCR deadline guard
-        pool = ThreadPoolExecutor(max_workers=2)
-        fut_ocr = pool.submit(run_ocr_extraction, loaded_doc, force_ocr)
-        fut_vis = pool.submit(detect_visual_tampering, loaded_doc)
-        tampering = fut_vis.result()
-        ocr_timeout = 4.5 if force_ocr else 2.6
-        ocr_complete = True
+        # Run visual CV first (~0.2s) then RapidOCR cleanly in single-thread order to avoid 512MB OOM / zombie threads
+        tampering = detect_visual_tampering(loaded_doc)
         try:
-            fields = fut_ocr.result(timeout=ocr_timeout)
-        except Exception:
+            fields = run_ocr_extraction(loaded_doc, force_ocr=force_ocr)
+            ocr_complete = True
+        except Exception as exc:
             ocr_complete = False
             fields = ExtractedFields(
-                ocr_engine_used="Visual Fast Mode (OCR timeout)",
-                ocr_warnings=["OCR exceeded time budget; visual & structural tampering checks completed cleanly."],
+                ocr_engine_used="Visual Fast Mode (OCR fallback)",
+                ocr_warnings=[f"OCR fallback ({exc}); visual & structural tampering checks completed cleanly."],
             )
-        finally:
-            pool.shutdown(wait=False, cancel_futures=True)
 
         append_ocr_alignment_indicators(loaded_doc, tampering, fields.ocr_tokens)
         if ocr_complete:
-            if len(_EXTRACTION_CACHE) >= 12:
+            if len(_EXTRACTION_CACHE) >= 3:
                 _EXTRACTION_CACHE.pop(next(iter(_EXTRACTION_CACHE)))
             _EXTRACTION_CACHE[cache_key] = (
                 loaded_doc,
@@ -385,6 +380,7 @@ def analyze_document(
     risk = compute_risk_score(tampering.indicators, checks)
     _attach_rule_tamper_bboxes(checks, fields.ocr_tokens, tampering.indicators)
     annotated_pages = render_annotated_pages(loaded_doc, tampering.indicators)
+    gc.collect()
 
     document_id = f"KVC-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:8].upper()}"
 

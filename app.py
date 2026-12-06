@@ -6,8 +6,15 @@ import html
 import os
 import sys
 
-for _env_k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
-    os.environ.setdefault(_env_k, "1")
+for _env_k, _env_v in (
+    ("OMP_NUM_THREADS", "1"),
+    ("OPENBLAS_NUM_THREADS", "1"),
+    ("MKL_NUM_THREADS", "1"),
+    ("NUMEXPR_NUM_THREADS", "1"),
+    ("ORT_NUM_THREADS", "1"),
+    ("MALLOC_ARENA_MAX", "2"),
+):
+    os.environ.setdefault(_env_k, _env_v)
 import time
 import types
 from datetime import datetime, timezone

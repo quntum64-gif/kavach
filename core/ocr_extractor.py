@@ -16,9 +16,17 @@ _RAPID_OCR_ENGINE = None
 
 
 def _get_rapidocr_engine():
-    """Lazy-load lightweight ONNX RapidOCR (~15MB models, <100MB RAM) once per process."""
+    """Lazy-load low-RAM single-thread ONNX RapidOCR once per process."""
     global _RAPID_OCR_ENGINE
     if _RAPID_OCR_ENGINE is None:
+        import gc
+
+        low_mem_params = {
+            "Global.use_cls": False,
+            "EngineConfig.onnxruntime.intra_op_num_threads": 1,
+            "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+            "EngineConfig.onnxruntime.enable_cpu_mem_arena": False,
+        }
         try:
             from rapidocr_onnxruntime import RapidOCR
 
@@ -26,7 +34,11 @@ def _get_rapidocr_engine():
         except ImportError:
             from rapidocr import RapidOCR
 
-            _RAPID_OCR_ENGINE = RapidOCR()
+            try:
+                _RAPID_OCR_ENGINE = RapidOCR(params=low_mem_params)
+            except Exception:
+                _RAPID_OCR_ENGINE = RapidOCR()
+        gc.collect()
     return _RAPID_OCR_ENGINE
 
 

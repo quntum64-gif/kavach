@@ -118,6 +118,14 @@ def render(
                 label_visibility="collapsed",
                 key="ds_file_uploader",
             )
+            if uploaded is not None:
+                st.session_state["_staged_upload"] = (uploaded.name, uploaded.getvalue())
+            else:
+                st.session_state.pop("_staged_upload", None)
+
+            def _trigger_scan_cb() -> None:
+                st.session_state["_scan_requested"] = True
+
             c_opt1, c_opt2 = st.columns([1.2, 1.0], vertical_alignment="center")
             with c_opt1:
                 force_ocr = st.checkbox(
@@ -127,12 +135,13 @@ def render(
                     help="Runs full neural OCR even on digital PDFs. Leave unchecked for 2–5s scans.",
                 )
             with c_opt2:
-                run_clicked = st.button(
+                st.button(
                     "Scan Document",
                     type="primary",
                     **STRETCH_KW,
                     disabled=uploaded is None and not st.session_state.get("pending_demo"),
                     key="vf_run_scan",
+                    on_click=_trigger_scan_cb,
                 )
 
     def _queue_demo_pdf() -> None:
@@ -164,10 +173,15 @@ def render(
             d1.button("Clean PNG", **STRETCH_KW, key="btn_demo_clean", on_click=_queue_demo_clean)
             d2.button("Tampered PNG", **STRETCH_KW, key="btn_demo_tamp", on_click=_queue_demo_tampered)
 
-    # Resolve scan target
+    # Resolve scan target (on_click callback ensures first click always executes immediately)
     target_payload: Optional[tuple] = None
-    if run_clicked and uploaded is not None:
-        target_payload = (uploaded.name, uploaded.getvalue(), selected_type)
+    scan_req = st.session_state.pop("_scan_requested", False)
+    if scan_req and (uploaded is not None or st.session_state.get("_staged_upload")):
+        if uploaded is not None:
+            target_payload = (uploaded.name, uploaded.getvalue(), selected_type)
+        else:
+            up_fn, up_bytes = st.session_state["_staged_upload"]
+            target_payload = (up_fn, up_bytes, selected_type)
         st.session_state["pending_demo"] = None
     elif st.session_state.get("pending_demo"):
         target_payload = st.session_state.pop("pending_demo")
@@ -219,9 +233,13 @@ def render(
                     "risk_score": output.risk.score,
                     "risk_level": output.risk.level,
                     "verdict": output.verdict,
+                    "sha256_hash": output.sha256_hash,
                     "output": output,
                 },
             )
+            # Keep full bitmap payloads only on latest 4 session scans so RAM stays <512MB
+            for old_item in history_list[4:]:
+                old_item.pop("output", None)
         except (DocumentLoadError, ValueError) as exc:
             st.error(f"Could not process document: {exc}")
             return

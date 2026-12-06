@@ -41,22 +41,12 @@ _WARMUP_START_TS = 0.0
 
 
 def _background_warmup_worker() -> None:
-    """Quietly warm Firestore summary records & Plotly while user types credentials."""
+    """Quietly warm lightweight Firestore summary records while user types credentials."""
     global _WARMUP_DONE
     try:
         from services.firestore import prewarm_recent_analyses
 
         prewarm_recent_analyses(limit=50)
-    except Exception:
-        pass
-    try:
-        from services.ocr import get_cached_rapidocr_engine
-
-        get_cached_rapidocr_engine()
-    except Exception:
-        pass
-    try:
-        import plotly.graph_objects  # noqa: F401
     except Exception:
         pass
     _WARMUP_DONE = True
