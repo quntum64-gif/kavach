@@ -210,3 +210,45 @@ def test_calibrated_risk_thresholds():
 
     high = compute_risk_score([], [ConsistencyCheckResult("Sus", "fail", "Test", "High", "Bad", points=72)])
     assert high.verdict == "Likely Suspicious" and high.level == "High Risk"
+
+
+def test_spatial_ocr_row_reconstruction_and_bank_upi_credit():
+    from core.ocr_extractor import OCRToken, _reconstruct_spatial_lines
+
+    tokens = [
+        OCRToken(page=1, text="1000.00", confidence=0.98, bbox=(320, 102, 410, 120)),
+        OCRToken(page=1, text="Sub-Total", confidence=0.99, bbox=(40, 100, 140, 118)),
+        OCRToken(page=1, text="1180.00", confidence=0.98, bbox=(320, 142, 410, 160)),
+        OCRToken(page=1, text="Grand Total", confidence=0.99, bbox=(40, 140, 150, 158)),
+    ]
+    rebuilt = _reconstruct_spatial_lines(tokens)
+    assert "Sub-Total 1000.00" in rebuilt
+    assert "Grand Total 1180.00" in rebuilt
+
+    bank_ok = (
+        "BANK ACCOUNT STATEMENT\nOpening Balance: 1000.00\nClosing Balance: 1500.00\n"
+        "01/04/2026 Opening Balance 1000.00 Cr 1000.00\n"
+        "02/04/2026 UPI/CR/412345678901 Refund 500.00 Cr 1500.00\n"
+    )
+    bk_det = detector_registry.get("Bank Statement")
+    bk_res = bk_det.validate(_make_dummy_ctx(bank_ok, "Bank Statement"))
+    assert any(c.status == "pass" and "Running Balance" in c.check_name for c in bk_res.checks)
+
+
+def test_pdf_embedded_raster_overlay_detection():
+    from core.tampering_detector import detect_visual_tampering
+
+    img = np.full((800, 600, 3), 255, dtype=np.uint8)
+    page = LoadedPage(
+        page_number=1,
+        image_rgb=img,
+        width=600,
+        height=800,
+        embedded_text="Tax Invoice sample text " * 5,
+        text_spans=[{"text": "1,000.00", "font": "Helvetica", "size": 11.0, "color": 0, "bbox": (100, 200, 180, 218)}],
+        image_rects=[(95, 195, 220, 230)],
+    )
+    val = ValidationResult("overlay.pdf", "pdf", "application/pdf", 2048)
+    doc = LoadedDocument(validation=val, raw_bytes=b"%PDF-1.7", is_pdf=True, pages=[page], pdf_metadata={})
+    rep = detect_visual_tampering(doc)
+    assert any(ind.title == "Embedded Raster Patch Over PDF Text" for ind in rep.indicators)

@@ -50,7 +50,7 @@ def build_rapidocr_engine():
     base_low_mem: Dict[str, Any] = {
         "Global.use_cls": False,
         "Det.limit_type": "max",
-        "Det.limit_side_len": 480,
+        "Det.limit_side_len": 560,
         "Rec.rec_batch_num": 1,
         "EngineConfig.onnxruntime.intra_op_num_threads": 1,
         "EngineConfig.onnxruntime.inter_op_num_threads": 1,
@@ -200,18 +200,108 @@ class ExtractedFields:
         }
 
 
+def _reconstruct_spatial_lines(page_tokens: List[OCRToken]) -> str:
+    """Group OCR tokens into reading-order horizontal rows so columnar tables stay on single lines."""
+    if not page_tokens:
+        return ""
+    heights = [max(4, t.bbox[3] - t.bbox[1]) for t in page_tokens]
+    med_h = float(np.median(heights)) if heights else 16.0
+    row_tol = max(10.0, med_h * 0.6)
+
+    rows: List[Tuple[float, List[OCRToken]]] = []
+    for tok in sorted(page_tokens, key=lambda t: ((t.bbox[1] + t.bbox[3]) * 0.5, t.bbox[0])):
+        cy = (tok.bbox[1] + tok.bbox[3]) * 0.5
+        placed = False
+        for idx, (rcy, rlist) in enumerate(rows):
+            if abs(cy - rcy) <= row_tol:
+                rlist.append(tok)
+                # Update running row center so slight skew doesn't split rows
+                rows[idx] = ((rcy * (len(rlist) - 1) + cy) / len(rlist), rlist)
+                placed = True
+                break
+        if not placed:
+            rows.append((cy, [tok]))
+
+    lines: List[str] = []
+    for _rcy, rlist in rows:
+        rlist.sort(key=lambda t: t.bbox[0])
+        joined = " ".join(t.text.strip() for t in rlist if t.text and t.text.strip())
+        if joined:
+            lines.append(joined)
+    return "\n".join(lines)
+
+
+def _prepare_ocr_bgr(img_rgb: np.ndarray, max_dim: int) -> Tuple[np.ndarray, float]:
+    """Resize RGB image to max_dim and apply gentle CLAHE contrast boost only on flat/low-contrast scans."""
+    import cv2
+
+    h, w = img_rgb.shape[:2]
+    scale = 1.0
+    if max(h, w) > max_dim:
+        scale = float(max_dim) / float(max(h, w))
+        img_in = cv2.resize(img_rgb, (max(1, int(w * scale)), max(1, int(h * scale))), interpolation=cv2.INTER_AREA)
+    else:
+        img_in = img_rgb
+
+    if float(np.std(img_in)) < 38.0:
+        lab = cv2.cvtColor(img_in, cv2.COLOR_RGB2LAB)
+        l_ch, a_ch, b_ch = cv2.split(lab)
+        l_eq = cv2.createCLAHE(clipLimit=1.8, tileGridSize=(8, 8)).apply(l_ch)
+        img_in = cv2.cvtColor(cv2.merge((l_eq, a_ch, b_ch)), cv2.COLOR_LAB2RGB)
+
+    return cv2.cvtColor(img_in, cv2.COLOR_RGB2BGR), scale
+
+
+def _items_to_tokens(
+    items: List[Tuple[Any, str, float]],
+    page_number: int,
+    scale: float,
+    orig_h: int = 0,
+    orig_w: int = 0,
+    rot_mode: int = 0,
+) -> List[OCRToken]:
+    """Convert raw OCR polygon detections back to upright page-coordinate OCRToken objects."""
+    tokens: List[OCRToken] = []
+    for box, txt, conf in items:
+        clean_t = (txt or "").strip()
+        if not clean_t or not box:
+            continue
+        pts_orig: List[Tuple[int, int]] = []
+        for pt in box:
+            rx, ry = float(pt[0]) / scale, float(pt[1]) / scale
+            if rot_mode == 90:
+                ox, oy = int(ry), int(max(0, orig_h - rx))
+            elif rot_mode == 270:
+                ox, oy = int(max(0, orig_w - ry)), int(rx)
+            else:
+                ox, oy = int(rx), int(ry)
+            pts_orig.append((ox, oy))
+        xs = [p[0] for p in pts_orig]
+        ys = [p[1] for p in pts_orig]
+        tokens.append(
+            OCRToken(
+                page=page_number,
+                text=clean_t,
+                confidence=float(conf),
+                bbox=(min(xs), min(ys), max(xs), max(ys)),
+            )
+        )
+    return tokens
+
+
 def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> ExtractedFields:
-    """Extract text via PyMuPDF (digital PDFs) and/or EasyOCR (images & scanned PDFs)."""
+    """Extract text via PyMuPDF (digital PDFs/pages) and RapidOCR/EasyOCR (images & scanned pages)."""
     tokens: List[OCRToken] = []
     text_chunks: List[str] = []
     warnings: List[str] = []
     engines: List[str] = []
 
-    has_digital_text = doc.is_pdf and any(len(p.embedded_text.strip()) >= 40 for p in doc.pages)
-
-    if has_digital_text:
-        engines.append("PyMuPDF Embedded Text")
-        for p in doc.pages:
+    pages_needing_ocr: List[Any] = []
+    used_pymupdf = False
+    for p in doc.pages:
+        page_has_text = doc.is_pdf and len((p.embedded_text or "").strip()) >= 40
+        if page_has_text:
+            used_pymupdf = True
             text_chunks.append(p.embedded_text)
             for sp in p.text_spans:
                 tokens.append(
@@ -222,47 +312,56 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
                         bbox=sp["bbox"],
                     )
                 )
+            if force_ocr:
+                pages_needing_ocr.append((p, True))
+        else:
+            pages_needing_ocr.append((p, False))
 
-    if (not has_digital_text) or force_ocr:
+    if used_pymupdf:
+        engines.append("PyMuPDF Embedded Text")
+
+    # On multi-page scanned PDFs, inspect up to first 3 scanned pages by default to protect CPU budget
+    if doc.is_pdf and not force_ocr and len(pages_needing_ocr) > 3:
+        pages_needing_ocr = pages_needing_ocr[:3]
+        warnings.append("Multi-page scanned PDF OCR capped at first 3 pages; enable High-Res Deep OCR for all pages.")
+
+    if pages_needing_ocr:
         rapid_ok = False
         try:
             import cv2
 
             engine = _get_rapidocr_engine()
             engines.append("RapidOCR (ONNX)")
-            for p in doc.pages:
+            for p, page_has_digital in pages_needing_ocr:
                 img = p.image_rgb
-                h, w = img.shape[:2]
-                max_dim = 520 if force_ocr else 440
-                scale = 1.0
-                if max(h, w) > max_dim:
-                    scale = float(max_dim) / float(max(h, w))
-                    img_in = cv2.resize(img, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
-                else:
-                    img_in = img
-                bgr_in = cv2.cvtColor(img_in, cv2.COLOR_RGB2BGR)
+                orig_h, orig_w = img.shape[:2]
+                max_dim = 560 if force_ocr else 500
+                bgr_in, scale = _prepare_ocr_bgr(img, max_dim)
                 items = _run_rapidocr_items(engine, bgr_in)
-                page_lines: List[str] = []
-                for box, txt, conf in items:
-                    clean_t = (txt or "").strip()
-                    if not clean_t:
-                        continue
-                    xs = [int(pt[0] / scale) for pt in box]
-                    ys = [int(pt[1] / scale) for pt in box]
-                    bbox = (min(xs), min(ys), max(xs), max(ys))
-                    if not has_digital_text:
-                        tokens.append(
-                            OCRToken(
-                                page=p.page_number,
-                                text=clean_t,
-                                confidence=float(conf),
-                                bbox=bbox,
-                            )
-                        )
-                    page_lines.append(clean_t)
-                if not has_digital_text and page_lines:
-                    text_chunks.append("\n".join(page_lines))
+                page_tokens = _items_to_tokens(items, p.page_number, scale)
+
+                # Rescue rare 90/270-degree sideways phone photos when upright OCR reads almost nothing
+                if (not doc.is_pdf) and len(page_tokens) < 4:
+                    from utils.image_quality import detect_orientation_hint
+
+                    if detect_orientation_hint(img) != "upright":
+                        best_toks = page_tokens
+                        for rot_deg, cv_rot in ((90, cv2.ROTATE_90_CLOCKWISE), (270, cv2.ROTATE_90_COUNTERCLOCKWISE)):
+                            rot_rgb = cv2.rotate(img, cv_rot)
+                            rot_bgr, r_scale = _prepare_ocr_bgr(rot_rgb, max_dim)
+                            rot_items = _run_rapidocr_items(engine, rot_bgr)
+                            cand = _items_to_tokens(rot_items, p.page_number, r_scale, orig_h, orig_w, rot_mode=rot_deg)
+                            if len(cand) > len(best_toks):
+                                best_toks = cand
+                        page_tokens = best_toks
+
+                if not page_has_digital:
+                    tokens.extend(page_tokens)
+                    spatial_txt = _reconstruct_spatial_lines(page_tokens)
+                    if spatial_txt:
+                        text_chunks.append(spatial_txt)
             rapid_ok = True
+            gc.collect()
         except ImportError:
             rapid_ok = False
         except Exception as exc:
@@ -282,7 +381,7 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
                 from PIL import Image
 
                 engines.append("Tesseract Fast CLI")
-                for p in doc.pages:
+                for p, page_has_digital in pages_needing_ocr:
                     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
                         tmp_p = Path(tmp.name)
                         Image.fromarray(p.image_rgb).save(tmp_p, format="PNG")
@@ -294,7 +393,7 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
                             timeout=6,
                         )
                         txt_out = (proc.stdout or "").strip()
-                        if txt_out and not has_digital_text:
+                        if txt_out and not page_has_digital:
                             text_chunks.append(txt_out)
                     finally:
                         tmp_p.unlink(missing_ok=True)
@@ -312,13 +411,11 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
 
         if not rapid_ok:
             try:
-                import gc
                 import cv2
 
                 reader = _get_easyocr_reader()
                 engines.append("EasyOCR")
-                for p in doc.pages:
-                    # Downscale to 480px (or 768px on force_ocr) + greedy decoder for low-RAM fast CPU OCR
+                for p, page_has_digital in pages_needing_ocr:
                     img = p.image_rgb
                     h, w = img.shape[:2]
                     max_dim = 768 if force_ocr else 480
@@ -354,26 +451,12 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
                             canvas_size=c_size,
                             mag_ratio=1.0,
                         )
-                    page_lines: List[str] = []
-                    for box, txt, conf in results:
-                        clean_t = (txt or "").strip()
-                        if not clean_t:
-                            continue
-                        xs = [int(pt[0] / scale) for pt in box]
-                        ys = [int(pt[1] / scale) for pt in box]
-                        bbox = (min(xs), min(ys), max(xs), max(ys))
-                        if not has_digital_text:
-                            tokens.append(
-                                OCRToken(
-                                    page=p.page_number,
-                                    text=clean_t,
-                                    confidence=float(conf),
-                                    bbox=bbox,
-                                )
-                            )
-                        page_lines.append(clean_t)
-                    if not has_digital_text:
-                        text_chunks.append("\n".join(page_lines))
+                    page_tokens = _items_to_tokens(results, p.page_number, scale)
+                    if not page_has_digital:
+                        tokens.extend(page_tokens)
+                        spatial_txt = _reconstruct_spatial_lines(page_tokens)
+                        if spatial_txt:
+                            text_chunks.append(spatial_txt)
                 gc.collect()
             except Exception as exc:
                 warnings.append(f"OCR fallback warning: {exc}")
@@ -418,15 +501,16 @@ def _parse_business_fields(text: str) -> ExtractedFields:
                 fields.company_name = ln
                 break
 
-    # 2. GSTIN (15-char Indian GST pattern)
+    # 2. GSTIN (15-char Indian GST pattern, tolerating accidental OCR internal spaces when labeled)
     gst_match = re.search(r"\b(\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z])\b", text.upper())
     if gst_match:
         fields.gstin = gst_match.group(1)
     else:
-        # Relaxed capture if OCR misread a character in a labeled GSTIN field
-        labeled_gst = re.search(r"GSTIN[\s:#-]*([A-Z0-9]{15})", text.upper())
+        labeled_gst = re.search(r"GSTIN[\s:#-]*([A-Z0-9][A-Z0-9\s]{13,20})", text.upper())
         if labeled_gst:
-            fields.gstin = labeled_gst.group(1)
+            compact_gst = re.sub(r"\s+", "", labeled_gst.group(1))
+            if len(compact_gst) >= 15:
+                fields.gstin = compact_gst[:15]
 
     # 3. Invoice / Document Number
     inv_match = re.search(

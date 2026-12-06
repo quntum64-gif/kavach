@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from core.config import VALID_GST_RATES, VALID_GST_STATE_CODES
@@ -276,7 +276,7 @@ def run_consistency_checks(
                 )
             )
         else:
-            now = datetime.utcnow()
+            now = datetime.now(timezone.utc).replace(tzinfo=None)
             if dt.year < 2000 or (dt - now).days > 2:
                 results.append(
                     ConsistencyCheckResult(

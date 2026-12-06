@@ -179,14 +179,21 @@ class BankStatementDetector(BaseDocumentDetector):
                     parsed_rows.append((vals[-3], vals[-2], bal))
                 else:
                     amt = vals[-2]
-                    is_cr = bool(re.search(r"\b(cr|credit|deposit|by)\b", line, re.IGNORECASE))
-                    is_dr = bool(re.search(r"\b(dr|debit|withdrawal|to|upi)\b", line, re.IGNORECASE))
-                    if is_cr and not is_dr:
+                    cr_explicit = bool(re.search(r"\b(cr|credit|credited|deposit|refund)\b", line, re.IGNORECASE))
+                    dr_explicit = bool(re.search(r"\b(dr|debit|debited|withdrawal|withdraw)\b", line, re.IGNORECASE))
+                    if cr_explicit and not dr_explicit:
                         parsed_rows.append((0.0, amt, bal))
-                    elif is_dr and not is_cr:
+                    elif dr_explicit and not cr_explicit:
                         parsed_rows.append((amt, 0.0, bal))
                     else:
-                        parsed_rows.append((amt, amt, bal))
+                        is_cr = bool(re.search(r"\b(by|neft\s*in|imps\s*in)\b", line, re.IGNORECASE))
+                        is_dr = bool(re.search(r"\b(to|upi|pos|atm|chq)\b", line, re.IGNORECASE))
+                        if is_cr and not is_dr:
+                            parsed_rows.append((0.0, amt, bal))
+                        elif is_dr and not is_cr:
+                            parsed_rows.append((amt, 0.0, bal))
+                        else:
+                            parsed_rows.append((amt, amt, bal))
 
         for idx in range(1, len(parsed_rows)):
             prev_bal = parsed_rows[idx - 1][2]

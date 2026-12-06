@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 
 
@@ -99,7 +99,7 @@ def validate_driving_licence(raw_dl: str) -> Tuple[bool, str]:
     if state not in INDIAN_RTO_STATES:
         return False, f"Unrecognized Indian state code '{state}' in Driving Licence."
     year = int(year_s)
-    if year < 1950 or year > datetime.utcnow().year + 1:
+    if year < 1950 or year > datetime.now(timezone.utc).year + 1:
         return False, f"Implausible issue year '{year}' in Driving Licence."
     return True, f"Valid Driving Licence format ({state}, issued {year})."
 

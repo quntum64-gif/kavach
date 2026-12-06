@@ -38,9 +38,9 @@ def get_cached_easyocr_reader():
 def run_ocr_extraction(
     doc: LoadedDocument, force_ocr: bool = False, use_cache: bool = True
 ) -> ExtractedFields:
-    """Run field and token extraction, loading RapidOCR lazily only when visual OCR is required."""
-    has_digital_text = doc.is_pdf and any(len(p.embedded_text.strip()) >= 40 for p in doc.pages)
-    if use_cache and (force_ocr or not has_digital_text):
+    """Run field and token extraction, loading RapidOCR lazily only when any page requires visual OCR."""
+    needs_ocr = force_ocr or (not doc.is_pdf) or any(len((p.embedded_text or "").strip()) < 40 for p in doc.pages)
+    if use_cache and needs_ocr:
         try:
             import core.ocr_extractor as ocr_mod
 

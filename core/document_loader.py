@@ -31,6 +31,7 @@ class LoadedPage:
     text_spans: List[Dict[str, Any]] = field(default_factory=list)
     drawings: List[Dict[str, Any]] = field(default_factory=list)
     annotations: List[Dict[str, Any]] = field(default_factory=list)
+    image_rects: List[Tuple[int, int, int, int]] = field(default_factory=list)
 
 
 @dataclass
@@ -101,15 +102,20 @@ def _load_pdf(validation: ValidationResult, file_bytes: bytes) -> LoadedDocument
         meta["page_count"] = doc.page_count
 
         pages: List[LoadedPage] = []
-        zoom = 0.95  # Fast render while keeping text spans & visual forensics sharp
-        mat = fitz.Matrix(zoom, zoom)
 
         for idx in range(doc.page_count):
             page = doc.load_page(idx)
+            rect = page.rect
+            max_pt = max(float(rect.width), float(rect.height), 1.0)
+            zoom = min(1.5, max(0.85, 920.0 / max_pt))
+            mat = fitz.Matrix(zoom, zoom)
             pix = page.get_pixmap(matrix=mat, alpha=False)
             arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, 3).copy()
 
-            embedded_text = page.get_text("text") or ""
+            try:
+                embedded_text = page.get_text("text", sort=True) or ""
+            except TypeError:
+                embedded_text = page.get_text("text") or ""
             text_dict = page.get_text("dict")
             spans: List[Dict[str, Any]] = []
             for block in text_dict.get("blocks", []):
@@ -174,6 +180,22 @@ def _load_pdf(validation: ValidationResult, file_bytes: bytes) -> LoadedDocument
             except Exception:
                 pass
 
+            image_rects: List[Tuple[int, int, int, int]] = []
+            try:
+                for info in page.get_image_info(xrefs=False) or []:
+                    bb = info.get("bbox")
+                    if bb and len(bb) >= 4:
+                        image_rects.append(
+                            (
+                                int(bb[0] * zoom),
+                                int(bb[1] * zoom),
+                                int(bb[2] * zoom),
+                                int(bb[3] * zoom),
+                            )
+                        )
+            except Exception:
+                pass
+
             pages.append(
                 LoadedPage(
                     page_number=idx + 1,
@@ -184,6 +206,7 @@ def _load_pdf(validation: ValidationResult, file_bytes: bytes) -> LoadedDocument
                     text_spans=spans,
                     drawings=drawings,
                     annotations=annots,
+                    image_rects=image_rects,
                 )
             )
     finally:

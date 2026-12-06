@@ -298,6 +298,34 @@ def _analyze_pdf_structure(doc: LoadedDocument, start_idx: int) -> List[Tamperin
                     if idx - start_idx > 8:
                         break
 
+        # Embedded small raster image patches covering existing PDF text spans (pasted edit regions)
+        for ix1, iy1, ix2, iy2 in getattr(page, "image_rects", []) or []:
+            iw, ih = ix2 - ix1, iy2 - iy1
+            if iw < 20 or ih < 10 or (iw * ih) > (page.width * page.height * 0.45):
+                continue
+            covered = [
+                sp
+                for sp in page.text_spans
+                if not (sp["bbox"][2] < ix1 + 3 or sp["bbox"][0] > ix2 - 3 or sp["bbox"][3] < iy1 + 3 or sp["bbox"][1] > iy2 - 3)
+            ]
+            if covered:
+                inds.append(
+                    TamperingIndicator(
+                        id=f"IND-{idx:02d}",
+                        page=page.page_number,
+                        category="PDF Raster Overlay",
+                        title="Embedded Raster Patch Over PDF Text",
+                        description="A pasted raster image covers underlying PDF text spans (possible visual cover-up edit).",
+                        severity="High",
+                        evidence_strength=0.84,
+                        points=20,
+                        bbox=(ix1, iy1, ix2, iy2),
+                    )
+                )
+                idx += 1
+                if idx - start_idx > 8:
+                    break
+
     return inds
 
 

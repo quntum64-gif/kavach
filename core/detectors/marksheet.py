@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
@@ -41,9 +41,9 @@ class MarksheetDetector(BaseDocumentDetector):
         checks: List[ConsistencyCheckResult] = []
         parsed_fields: Dict[str, Any] = {}
 
-        # 1. Extract subject pairs like "78 / 100" or "Mathematics 82 100"
+        # 1. Extract subject pairs like "78 / 100", "78 out of 100", or "Mathematics 82 100"
         subject_pairs: List[Tuple[float, float]] = []
-        for obt_s, max_s in re.findall(r"\b(\d{1,3}(?:\.\d{1,2})?)\s*/\s*(\d{2,3})\b", text):
+        for obt_s, max_s in re.findall(r"\b(\d{1,3}(?:\.\d{1,2})?)\s*(?:/|out\s+of)\s*(\d{2,3})\b", text, re.IGNORECASE):
             try:
                 obt_v, max_v = float(obt_s), float(max_s)
                 if 0 < max_v <= 300 and obt_v <= max_v * 1.5:
@@ -54,6 +54,8 @@ class MarksheetDetector(BaseDocumentDetector):
         # Fallback pattern: two adjacent numbers on a line ending in 50/100/150/200
         if not subject_pairs:
             for line in text.splitlines():
+                if re.search(r"\b(total|grand\s*total|aggregate|percentage)\b", line, re.IGNORECASE):
+                    continue
                 m = re.search(r"[a-zA-Z]{3,}.*?\b(\d{1,3})\s+(50|100|150|200)\b", line)
                 if m:
                     subject_pairs.append((float(m.group(1)), float(m.group(2))))
@@ -343,7 +345,7 @@ class MarksheetDetector(BaseDocumentDetector):
             )
 
         years = [int(y) for y in re.findall(r"\b(19\d{2}|20\d{2})\b", text)]
-        now_y = datetime.utcnow().year
+        now_y = datetime.now(timezone.utc).year
         future_years = [y for y in years if y > now_y + 1]
         if future_years:
             checks.append(
