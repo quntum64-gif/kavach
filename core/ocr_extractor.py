@@ -39,10 +39,16 @@ def _run_rapidocr_items(engine, img_in: np.ndarray) -> List[Tuple[Any, str, floa
     items: List[Tuple[Any, str, float]] = []
     if out is None:
         return items
-    if hasattr(out, "txts") and getattr(out, "txts", None):
-        boxes = getattr(out, "boxes", None) or []
-        txts = getattr(out, "txts", None) or []
-        scores = getattr(out, "scores", None) or [0.9] * len(txts)
+    if hasattr(out, "txts") and getattr(out, "txts", None) is not None:
+        boxes = getattr(out, "boxes", None)
+        txts = getattr(out, "txts", None)
+        scores = getattr(out, "scores", None)
+        if boxes is None:
+            boxes = []
+        if txts is None:
+            txts = []
+        if scores is None:
+            scores = [0.9] * len(txts)
         for bx, tx, sc in zip(boxes, txts, scores):
             items.append((bx, str(tx or ""), float(sc or 0.9)))
         return items
