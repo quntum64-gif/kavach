@@ -313,3 +313,23 @@ def test_numeric_token_and_pdf_mark_edit_forensics():
     pdf_rep = detect_visual_tampering(pdf_doc)
     assert any(ind.bbox == (298, 298, 316, 315) for ind in pdf_rep.indicators)
     assert any(ind.bbox == (296, 297, 318, 316) for ind in pdf_rep.indicators)
+
+
+def test_signed_session_token_roundtrip(monkeypatch):
+    from services import auth
+
+    monkeypatch.setenv("SESSION_SECRET", "unit-test-session-secret-xyz")
+    sample_user = {
+        "uid": "u123",
+        "email": "analyst@example.com",
+        "display_name": "Test Analyst",
+        "provider": "email",
+        "is_demo": False,
+    }
+    tok = auth.issue_session_token(sample_user)
+    assert tok and "." in tok
+    restored = auth.verify_session_token(tok)
+    assert restored == sample_user
+    # Tampered signature must fail cleanly
+    tampered = tok[:-4] + ("abcd" if not tok.endswith("abcd") else "efgh")
+    assert auth.verify_session_token(tampered) is None

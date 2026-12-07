@@ -15,6 +15,7 @@ from services.auth import (
     create_account_email_password,
     get_auth_provider_mode,
     is_demo_mode_enabled,
+    persist_session_token,
     read_config_secret,
     send_password_reset,
     sign_in_demo_user,
@@ -151,6 +152,7 @@ def render_login() -> None:
             st.session_state["user"] = pending
             st.session_state["analyst_id"] = pending.get("display_name") or "Analyst"
             st.session_state["last_activity_ts"] = time.time()
+            persist_session_token(pending)
             st.session_state.pop("_login_feedback", None)
             st.rerun()
         return

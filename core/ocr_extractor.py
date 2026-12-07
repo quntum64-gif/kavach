@@ -50,7 +50,7 @@ def build_rapidocr_engine():
     base_low_mem: Dict[str, Any] = {
         "Global.use_cls": False,
         "Det.limit_type": "max",
-        "Det.limit_side_len": 760,
+        "Det.limit_side_len": 560,
         "Rec.rec_batch_num": 1,
         "EngineConfig.onnxruntime.intra_op_num_threads": 1,
         "EngineConfig.onnxruntime.inter_op_num_threads": 1,
@@ -337,7 +337,7 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
             for p, page_has_digital in pages_needing_ocr:
                 img = p.image_rgb
                 orig_h, orig_w = img.shape[:2]
-                max_dim = 760 if force_ocr else 680
+                max_dim = 560 if force_ocr else 500
                 bgr_in, scale = _prepare_ocr_bgr(img, max_dim)
                 items = _run_rapidocr_items(engine, bgr_in)
                 if not items and float(np.std(bgr_in)) > 8.0:

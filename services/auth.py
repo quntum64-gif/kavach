@@ -63,8 +63,109 @@ def _get_firestore_db():
     return None
 
 
+def _get_session_signing_key() -> Optional[bytes]:
+    """Derive HMAC signing key from server-configured secrets without hardcoded fallback."""
+    secret = (
+        read_config_secret("SESSION_SECRET", "")
+        or read_config_secret("FIREBASE_WEB_API_KEY", "")
+        or read_config_secret("ADMIN_PASSWORD", "")
+    )
+    if not secret:
+        return None
+    return hashlib.sha256(f"{secret}|doclocker-sid-v1".encode("utf-8")).digest()
+
+
+def issue_session_token(user: Dict[str, Any]) -> Optional[str]:
+    """Return a short-lived HMAC-signed session token so container swaps don't reset active logins."""
+    import base64
+
+    key = _get_session_signing_key()
+    if not key or not isinstance(user, dict):
+        return None
+    payload = {
+        "uid": str(user.get("uid") or ""),
+        "email": str(user.get("email") or ""),
+        "display_name": str(user.get("display_name") or "Analyst"),
+        "provider": str(user.get("provider") or "session"),
+        "is_demo": bool(user.get("is_demo", False)),
+        "exp": int(time.time()) + get_session_timeout_seconds(),
+    }
+    raw = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    b64 = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+    sig = hmac.new(key, b64.encode("ascii"), hashlib.sha256).hexdigest()
+    return f"{b64}.{sig}"
+
+
+def verify_session_token(token: str) -> Optional[Dict[str, Any]]:
+    """Verify HMAC signature and expiry of a persisted session token."""
+    import base64
+
+    key = _get_session_signing_key()
+    if not key or not token or "." not in token:
+        return None
+    try:
+        b64, sig = token.split(".", 1)
+        expected = hmac.new(key, b64.encode("ascii"), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, expected):
+            return None
+        padded = b64 + "=" * (-len(b64) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
+        if int(payload.get("exp") or 0) <= int(time.time()):
+            return None
+        return {
+            "uid": str(payload.get("uid") or ""),
+            "email": str(payload.get("email") or ""),
+            "display_name": str(payload.get("display_name") or "Analyst"),
+            "provider": str(payload.get("provider") or "session"),
+            "is_demo": bool(payload.get("is_demo", False)),
+        }
+    except Exception:
+        return None
+
+
+def persist_session_token(user: Dict[str, Any]) -> None:
+    """Store signed session token in query params so WebSocket reconnects preserve auth."""
+    tok = issue_session_token(user)
+    if not tok:
+        return
+    try:
+        st.query_params["_sid"] = tok
+    except Exception:
+        pass
+
+
+def clear_persisted_session_token() -> None:
+    """Remove signed session token from query params on logout or session expiry."""
+    try:
+        if "_sid" in st.query_params:
+            del st.query_params["_sid"]
+    except Exception:
+        pass
+
+
+def restore_session_from_token() -> bool:
+    """Restore st.session_state['user'] from valid _sid token after reconnect/deploy cutover."""
+    if st.session_state.get("user"):
+        return True
+    try:
+        tok = st.query_params.get("_sid", "")
+    except Exception:
+        return False
+    if not tok:
+        return False
+    user = verify_session_token(str(tok))
+    if not user:
+        clear_persisted_session_token()
+        return False
+    st.session_state["user"] = user
+    st.session_state["analyst_id"] = user.get("display_name") or "Analyst"
+    st.session_state["last_activity_ts"] = time.time()
+    return True
+
+
 def clear_user_session_state() -> None:
     """Clear authenticated session keys cleanly on Logout / Sign Out."""
+    clear_persisted_session_token()
     for _k in (
         "user",
         "last_activity_ts",
@@ -109,6 +210,7 @@ def check_and_touch_inactivity() -> bool:
     last_ts = st.session_state.get("last_activity_ts")
     timeout_s = get_session_timeout_seconds()
     if isinstance(last_ts, (int, float)) and (now - last_ts) > timeout_s:
+        clear_persisted_session_token()
         st.session_state["user"] = None
         st.session_state["last_activity_ts"] = None
         st.session_state["session_expired"] = True

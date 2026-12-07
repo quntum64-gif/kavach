@@ -69,7 +69,7 @@ st.set_page_config(
 )
 
 from core.config import APP_VERSION  # noqa: E402
-from services.auth import check_and_touch_inactivity  # noqa: E402
+from services.auth import check_and_touch_inactivity, restore_session_from_token  # noqa: E402
 
 
 def _init_session_state() -> None:
@@ -166,6 +166,8 @@ def main() -> None:
         return
 
     _init_session_state()
+    if not st.session_state.get("user"):
+        restore_session_from_token()
 
     # STRICT AUTH GATE + Inactivity Auto-Logout (no heavy dashboard imports before login)
     if check_and_touch_inactivity() or not st.session_state.get("user"):
