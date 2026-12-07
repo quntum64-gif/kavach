@@ -209,10 +209,14 @@ def _load_pdf(validation: ValidationResult, file_bytes: bytes) -> LoadedDocument
                     for extra_xref in xrefs[1:]:
                         raw_s = doc.xref_stream(extra_xref) or b""
                         if b"Tj" in raw_s or b"TJ" in raw_s:
+                            found_lit = False
                             for m_lit in _re_dl.findall(rb"\(([^()]{1,40})\)", raw_s):
                                 s_dec = m_lit.decode("latin-1", errors="ignore").strip()
                                 if s_dec and any(ch.isdigit() for ch in s_dec):
                                     appended_stream_tokens.append(s_dec)
+                                    found_lit = True
+                            if not found_lit:
+                                appended_stream_tokens.append("__APPENDED_CID_TEXT_STREAM__")
             except Exception:
                 pass
 

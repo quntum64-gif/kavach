@@ -312,3 +312,26 @@ def test_whole_document_numeric_edit_detection_on_image_and_pdf():
     )
     clean_rep = detect_visual_tampering(clean_doc)
     assert not any(ind.category == "Noise Floor Anomaly" for ind in clean_rep.indicators)
+
+    # 4. PDF grayscale (1.0,) whiteout rectangle over numeric span + CID appended stream -> scores >= 31 (not Low Risk!)
+    whiteout_pg = LoadedPage(
+        page_number=1,
+        image_rgb=np.full((800, 600, 3), 255, dtype=np.uint8),
+        width=600,
+        height=800,
+        embedded_text="Marksheet Internal 94",
+        text_spans=[{"text": "94", "font": "Helvetica", "size": 11.0, "color": 0, "bbox": (298, 415, 315, 428)}],
+        drawings=[{"rect": (296, 414, 316, 429), "fill": (1.0,), "color": None}],
+        appended_stream_tokens=["__APPENDED_CID_TEXT_STREAM__"],
+    )
+    wo_doc = LoadedDocument(
+        validation=ValidationResult("wo.pdf", "pdf", "application/pdf", 2048),
+        raw_bytes=b"%PDF-1.7",
+        is_pdf=True,
+        pages=[whiteout_pg],
+        pdf_metadata={},
+    )
+    wo_rep = detect_visual_tampering(wo_doc)
+    wo_risk = compute_risk_score(wo_rep.indicators, [])
+    assert wo_risk.score >= 31
+    assert any(ind.bbox == (296, 414, 316, 429) for ind in wo_rep.indicators)
