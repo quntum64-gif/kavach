@@ -112,9 +112,8 @@ class MarksheetDetector(BaseDocumentDetector):
                 low_row = row_text.lower()
                 if any(hdr in low_row for hdr in ("max marks", "marks obtained", "external", "internal")):
                     continue
-                # Extract clean standalone integer marks <= 999 (exclude dates and subject codes like BCS 401)
+                # Extract clean standalone integer marks <= 999 (exclude 4-digit years/dates like 2025-03-13)
                 cleaned_row = re.sub(r"\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b", " ", row_text)
-                cleaned_row = re.sub(r"\b[A-Z]{2,6}\s*\d{2,4}[A-Z]?\b", " ", cleaned_row)
                 nums = [int(n) for n in re.findall(r"\b(\d{1,3})\b", cleaned_row) if int(n) <= 999]
                 if "total" in low_row and nums:
                     printed_footer_tot = nums[-1]
@@ -127,8 +126,8 @@ class MarksheetDetector(BaseDocumentDetector):
                         row_pass += 1
                     else:
                         row_fails.append(f"{ext_obt}+{int_obt}!={tot_obt}")
-                elif len(nums) >= 3:
-                    a, b, c = nums[-3], nums[-2], nums[-1]
+                elif len(nums) == 3:
+                    a, b, c = nums
                     if a <= 150 and b <= 150 and c <= 250 and (c >= 10 or a + b >= 10):
                         subject_row_totals.append(c)
                         if a + b == c:

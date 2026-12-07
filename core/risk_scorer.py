@@ -41,8 +41,6 @@ class RiskAssessment:
 def compute_risk_score(
     indicators: List[TamperingIndicator],
     checks: List[ConsistencyCheckResult],
-    low_max: int = RISK_LOW_MAX,
-    medium_max: int = RISK_MEDIUM_MAX,
 ) -> RiskAssessment:
     """Aggregate heuristic points from tampering indicators and consistency failures."""
     factors: List[RiskFactor] = []
@@ -74,14 +72,14 @@ def compute_risk_score(
     raw_total = sum(f.points for f in factors)
     score = max(0, min(100, int(round(raw_total))))
 
-    if score <= low_max:
+    if score <= RISK_LOW_MAX:
         level = "Low Risk"
         verdict = "Likely Authentic"
         color_hex = "#22C55E"
         summary = (
             "Likely authentic: no significant tampering or structural anomalies detected. Standard verification still applies."
         )
-    elif score <= medium_max:
+    elif score <= RISK_MEDIUM_MAX:
         level = "Medium Risk"
         verdict = "Needs Review"
         color_hex = "#F59E0B"

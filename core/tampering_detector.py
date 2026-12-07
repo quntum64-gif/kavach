@@ -45,24 +45,7 @@ EDITING_SOFTWARE_KEYWORDS = (
     "smallpdf",
     "sejda",
     "pdfescape",
-    "pdf24",
-    "pdfgear",
-    "sodapdf",
-    "dochub",
-    "lumin",
-    "pdfelement",
-    "wondershare",
-    "pdffiller",
-    "lightpdf",
-    "xodo",
-    "libreoffice",
     "canva",
-    "camscanner",
-    "photopea",
-    "snapseed",
-    "picsart",
-    "pixlr",
-    "fotor",
     "gimp",
     "inkscape",
     "coreldraw",
@@ -125,7 +108,7 @@ def append_ocr_alignment_indicators(
     """Append OCR bounding-box alignment anomalies onto an existing visual TamperingReport."""
     counter = len(report.indicators) + 1
     for page in doc.pages:
-        if not (doc.is_pdf and len(page.text_spans) >= 15):
+        if not (doc.is_pdf and page.text_spans):
             page_tokens = [t for t in ocr_tokens if t.page == page.page_number]
             align_inds = _analyze_ocr_alignment(page, page_tokens, start_idx=counter)
             for ind in align_inds:
@@ -194,9 +177,9 @@ def _analyze_pdf_structure(doc: LoadedDocument, start_idx: int) -> List[Tamperin
                     category="PDF Metadata",
                     title="Interactive PDF/Image Editor Signature",
                     description=f"Metadata Producer/Creator references editing tool ('{producer or creator}').",
-                    severity="High" if kw in ("photoshop", "canva", "sejda", "ilovepdf", "pdfescape", "photopea") else "Medium",
-                    evidence_strength=0.78,
-                    points=20,
+                    severity="Medium",
+                    evidence_strength=0.72,
+                    points=14,
                     bbox=None,
                 )
             )
@@ -213,9 +196,9 @@ def _analyze_pdf_structure(doc: LoadedDocument, start_idx: int) -> List[Tamperin
                 category="PDF Metadata",
                 title="CreationDate vs. ModDate Discrepancy",
                 description=f"PDF was modified after initial creation (Created: {c_date}, Modified: {m_date}).",
-                severity="Medium",
-                evidence_strength=0.68,
-                points=12,
+                severity="Low",
+                evidence_strength=0.60,
+                points=8,
                 bbox=None,
             )
         )
@@ -230,9 +213,9 @@ def _analyze_pdf_structure(doc: LoadedDocument, start_idx: int) -> List[Tamperin
                 category="PDF Structure",
                 title="Incremental PDF Save Updates Detected",
                 description=f"Found {eof_count} '%%EOF' trailers, indicating the PDF was re-saved or appended after creation.",
-                severity="Medium",
-                evidence_strength=0.74,
-                points=14 if eof_count >= 3 else 11,
+                severity="Medium" if eof_count >= 3 else "Low",
+                evidence_strength=0.68,
+                points=12 if eof_count >= 3 else 7,
                 bbox=None,
             )
         )
@@ -256,31 +239,19 @@ def _analyze_pdf_structure(doc: LoadedDocument, start_idx: int) -> List[Tamperin
             )
             idx += 1
 
-        # Opaque whiteout patches covering existing text (handles both RGB and 1-channel Gray fills; skip large table grids)
-        white_hits: List[Tuple[Tuple[int, int, int, int], bool, int]] = []
+        # Opaque whiteout patches covering existing text (skip bordered HTML/CSS table cells)
+        white_hits: List[Tuple[Tuple[int, int, int, int], bool]] = []
         for d in page.drawings:
             fill = d.get("fill")
             stroke = d.get("color")
-            has_dark_border = bool(
-                stroke
-                and (
-                    (len(stroke) >= 3 and any(c < 0.88 for c in stroke[:3]))
-                    or (len(stroke) == 1 and stroke[0] < 0.88)
-                )
-            )
+            # Table/form cells drawn by browsers/HTML-to-PDF have dark/colored border strokes
+            has_dark_border = bool(stroke and len(stroke) >= 3 and any(c < 0.90 for c in stroke[:3]))
             if has_dark_border:
                 continue
-            is_white_fill = bool(
-                fill
-                and (
-                    (len(fill) >= 3 and all(c > 0.95 for c in fill[:3]))
-                    or (len(fill) == 1 and fill[0] > 0.95)
-                )
-            )
-            if is_white_fill:
+            if fill and len(fill) >= 3 and all(c > 0.96 for c in fill[:3]):
                 rx1, ry1, rx2, ry2 = d["rect"]
                 rw, rh = rx2 - rx1, ry2 - ry1
-                if 8 <= rw <= page.width * 0.6 and 6 <= rh <= page.height * 0.2:
+                if 15 <= rw <= page.width * 0.6 and 10 <= rh <= page.height * 0.2:
                     inside_spans = [
                         sp
                         for sp in page.text_spans
@@ -288,6 +259,7 @@ def _analyze_pdf_structure(doc: LoadedDocument, start_idx: int) -> List[Tamperin
                     ]
                     if not inside_spans:
                         continue
+                    # True cover-up whiteout often has 2+ colliding/stacked text spans inside the same patch
                     has_stacked_text = False
                     for i_a in range(len(inside_spans)):
                         a = inside_spans[i_a]["bbox"]
@@ -298,14 +270,13 @@ def _analyze_pdf_structure(doc: LoadedDocument, start_idx: int) -> List[Tamperin
                                 break
                         if has_stacked_text:
                             break
-                    has_digit_inside = any(any(ch.isdigit() for ch in (sp.get("text") or "")) for sp in inside_spans)
-                    white_hits.append(((rx1, ry1, rx2, ry2), has_stacked_text, 1 if (has_digit_inside and rw <= 90) else 0))
+                    white_hits.append(((rx1, ry1, rx2, ry2), has_stacked_text))
 
-        # Flag stacked-text patches and small numeric whiteout patches always; suppress large unstacked table grids
-        is_table_grid = len(white_hits) >= 5 and not any(st or num_f for _, st, num_f in white_hits)
+        # Flag stacked-text patches always; only flag unstacked patches when isolated (<=2, not a whole table grid!)
+        is_table_grid = len(white_hits) >= 3 and not any(st for _, st in white_hits)
         if not is_table_grid:
-            for box, has_stacked, is_small_num in white_hits:
-                if has_stacked or is_small_num or len(white_hits) <= 2:
+            for box, has_stacked in white_hits:
+                if has_stacked or len(white_hits) <= 2:
                     inds.append(
                         TamperingIndicator(
                             id=f"IND-{idx:02d}",
@@ -315,10 +286,10 @@ def _analyze_pdf_structure(doc: LoadedDocument, start_idx: int) -> List[Tamperin
                             description=(
                                 "Whiteout rectangle overlaps stacked/replaced text coordinates (cover-up patch)."
                                 if has_stacked
-                                else "Unbordered white cover-up rectangle overlaps numeric/text coordinates."
+                                else "Isolated unbordered white rectangle overlaps text coordinates (potential cover-up patch)."
                             ),
                             severity="High",
-                            evidence_strength=0.88 if has_stacked else 0.80,
+                            evidence_strength=0.88 if has_stacked else 0.78,
                             points=22,
                             bbox=box,
                         )
@@ -354,62 +325,6 @@ def _analyze_pdf_structure(doc: LoadedDocument, start_idx: int) -> List[Tamperin
                 idx += 1
                 if idx - start_idx > 8:
                     break
-
-        # Appended PDF content stream overlay containing numeric/CID text (Acrobat/Sejda/iLovePDF edit layer)
-        appended_nums = [t for t in (getattr(page, "appended_stream_tokens", []) or []) if t != "__APPENDED_CID_TEXT_STREAM__"]
-        has_cid_overlay = "__APPENDED_CID_TEXT_STREAM__" in (getattr(page, "appended_stream_tokens", []) or [])
-        if appended_nums:
-            matched_spans = [
-                sp
-                for sp in page.text_spans
-                if any(tok in (sp.get("text") or "") for tok in appended_nums)
-            ]
-            if matched_spans:
-                for sp in matched_spans[:4]:
-                    inds.append(
-                        TamperingIndicator(
-                            id=f"IND-{idx:02d}",
-                            page=page.page_number,
-                            category="PDF Incremental Overlay",
-                            title="Edited Number in Appended PDF Stream",
-                            description=f"Numeric span '{sp['text']}' belongs to an appended content stream added after initial PDF creation.",
-                            severity="High",
-                            evidence_strength=0.90,
-                            points=22,
-                            bbox=sp["bbox"],
-                        )
-                    )
-                    idx += 1
-            else:
-                inds.append(
-                    TamperingIndicator(
-                        id=f"IND-{idx:02d}",
-                        page=page.page_number,
-                        category="PDF Incremental Overlay",
-                        title="Appended PDF Text Content Stream",
-                        description=f"Page contains an appended content stream modifying numeric text ({', '.join(appended_nums[:3])}).",
-                        severity="High",
-                        evidence_strength=0.84,
-                        points=20,
-                        bbox=None,
-                    )
-                )
-                idx += 1
-        elif has_cid_overlay:
-            inds.append(
-                TamperingIndicator(
-                    id=f"IND-{idx:02d}",
-                    page=page.page_number,
-                    category="PDF Incremental Overlay",
-                    title="Appended PDF Text Content Stream (CID)",
-                    description="Page contains an appended PDF text stream overlaid after initial creation.",
-                    severity="High",
-                    evidence_strength=0.82,
-                    points=20,
-                    bbox=None,
-                )
-            )
-            idx += 1
 
     return inds
 
@@ -542,15 +457,11 @@ def _analyze_diagonal_watermark(page: LoadedPage, start_idx: int) -> List[Tamper
 
 
 def _analyze_local_noise(page: LoadedPage, is_pdf: bool, start_idx: int) -> List[TamperingIndicator]:
-    """Detect localized background noise-floor anomalies on smooth non-edge regions (ignores logos & printed text)."""
+    """Detect localized high-frequency Laplacian noise variance discrepancies across blocks."""
     if is_pdf:
         return []
 
     gray = cv2.cvtColor(page.image_rgb, cv2.COLOR_RGB2GRAY)
-    gray_f = gray.astype(np.float32)
-    gx = np.abs(np.diff(gray_f, axis=1, prepend=gray_f[:, :1]))
-    gy = np.abs(np.diff(gray_f, axis=0, prepend=gray_f[:1, :]))
-    smooth_mask = (gx + gy) < 14.0
     lap = np.abs(cv2.Laplacian(gray, cv2.CV_32F))
 
     h, w = gray.shape
@@ -561,21 +472,16 @@ def _analyze_local_noise(page: LoadedPage, is_pdf: bool, start_idx: int) -> List
 
     g_blocks = gray[: bh * grid, : bw * grid].reshape(bh, grid, bw, grid).transpose(0, 2, 1, 3).reshape(bh * bw, grid * grid)
     l_blocks = lap[: bh * grid, : bw * grid].reshape(bh, grid, bw, grid).transpose(0, 2, 1, 3).reshape(bh * bw, grid * grid)
-    s_blocks = smooth_mask[: bh * grid, : bw * grid].reshape(bh, grid, bw, grid).transpose(0, 2, 1, 3).reshape(bh * bw, grid * grid)
     g_std = np.std(g_blocks, axis=1)
+    l_med = np.median(l_blocks, axis=1)
 
     block_stats: List[Tuple[float, Tuple[int, int, int, int]]] = []
     for idx_b in range(bh * bw):
         if g_std[idx_b] < 4.0:
             continue
-        sm = s_blocks[idx_b]
-        # Skip blocks dominated by logos, crests, table borders, or dense printed text
-        if float(np.mean(sm)) < 0.45:
-            continue
-        smooth_noise = float(np.mean(l_blocks[idx_b][sm]))
         by, bx = divmod(idx_b, bw)
         x0, y0 = bx * grid, by * grid
-        block_stats.append((smooth_noise, (x0, y0, x0 + grid, y0 + grid)))
+        block_stats.append((float(l_med[idx_b]), (x0, y0, x0 + grid, y0 + grid)))
 
     if len(block_stats) < 8:
         return []
@@ -589,7 +495,7 @@ def _analyze_local_noise(page: LoadedPage, is_pdf: bool, start_idx: int) -> List
     outliers = [
         (abs(v - med) / mad, v, bbox)
         for v, bbox in block_stats
-        if abs(v - med) / mad >= 7.5 and v > max(med * 2.8, 6.0)
+        if abs(v - med) / mad >= 6.5 and v > med * 2.2
     ]
     outliers.sort(key=lambda item: item[0], reverse=True)
 
@@ -684,16 +590,12 @@ def _analyze_copy_move_orb(page: LoadedPage, start_idx: int) -> List[TamperingIn
 
 
 def _analyze_pdf_font_anomalies(page: LoadedPage, start_idx: int) -> List[TamperingIndicator]:
-    """Check numeric spans in digital PDFs row-wise and column-wise for font, size, color, baseline, and overlap edits."""
+    """Check for mixed font families/sizes on the same horizontal row in digital PDFs."""
     spans = page.text_spans
-    if len(spans) < 2:
+    if len(spans) < 4:
         return []
 
-    inds: List[TamperingIndicator] = []
-    flagged_boxes: List[Tuple[int, int, int, int]] = []
-    idx = start_idx
-
-    # 1. Row-wise checks (stacked text, baseline Y shift, size/font mismatch, ink color diff)
+    # Group spans by approximate Y-baseline (within 8px)
     rows: List[List[Dict[str, Any]]] = []
     for sp in sorted(spans, key=lambda s: s["bbox"][1]):
         cy = (sp["bbox"][1] + sp["bbox"][3]) / 2.0
@@ -707,236 +609,46 @@ def _analyze_pdf_font_anomalies(page: LoadedPage, start_idx: int) -> List[Tamper
         if not placed:
             rows.append([sp])
 
+    inds: List[TamperingIndicator] = []
+    idx = start_idx
     for r in rows:
         if len(r) < 2:
             continue
-        num_spans = [s for s in r if any(ch.isdigit() for ch in (s.get("text") or ""))]
-        if not num_spans:
-            continue
-
-        # Stacked/overlapping spans on numeric text
-        stacked_box = None
-        for sa in num_spans:
-            ax1, ay1, ax2, ay2 = sa["bbox"]
-            for sb in r:
-                if sb is sa:
-                    continue
-                bx1, by1, bx2, by2 = sb["bbox"]
-                ox = max(0, min(ax2, bx2) - max(ax1, bx1))
-                oy = max(0, min(ay2, by2) - max(ay1, by1))
-                area_a = max(1, (ax2 - ax1) * (ay2 - ay1))
-                if (ox * oy) / float(area_a) >= 0.35:
-                    stacked_box = sa["bbox"]
-                    break
-            if stacked_box is not None:
-                break
-
-        if stacked_box is not None:
+        fonts = {re.sub(r"^[A-Z]{6}\+", "", s["font"]) for s in r if s["font"]}
+        sizes = [s["size"] for s in r if s["size"] > 0]
+        # Flag if numeric/amount span uses a different font family or size on the same line
+        has_digits = any(any(ch.isdigit() for ch in s["text"]) for s in r)
+        if has_digits and len(fonts) >= 2 and (max(sizes) - min(sizes) >= 1.5):
+            x1 = min(s["bbox"][0] for s in r)
+            y1 = min(s["bbox"][1] for s in r)
+            x2 = max(s["bbox"][2] for s in r)
+            y2 = max(s["bbox"][3] for s in r)
             inds.append(
                 TamperingIndicator(
                     id=f"IND-{idx:02d}",
                     page=page.page_number,
                     category="Typography Inconsistency",
-                    title="Overlapping Text Layer on Numeric Value",
-                    description="Numeric text span overlaps underlying PDF text coordinates (possible overlaid edit).",
-                    severity="High",
-                    evidence_strength=0.86,
-                    points=18,
-                    bbox=stacked_box,
+                    title="Mixed Font Family & Size on Numeric Row",
+                    description=f"Row mixes fonts ({', '.join(sorted(fonts))}) and sizes ({min(sizes)}–{max(sizes)} pt).",
+                    severity="Medium",
+                    evidence_strength=0.76,
+                    points=14,
+                    bbox=(x1, y1, x2, y2),
                 )
             )
-            flagged_boxes.append(stacked_box)
             idx += 1
-            if idx - start_idx >= 6:
-                return inds
-
-        # Baseline Y-origin shift on numeric spans vs other spans on the same row
-        row_oy = [float(s.get("origin_y", (s["bbox"][1] + s["bbox"][3]) / 2.0)) for s in r]
-        med_oy = float(np.median(row_oy))
-        for ns in num_spans:
-            if any(_boxes_overlap(ns["bbox"], fb) for fb in flagged_boxes):
-                continue
-            noy = float(ns.get("origin_y", (ns["bbox"][1] + ns["bbox"][3]) / 2.0))
-            if abs(noy - med_oy) >= 0.85:
-                inds.append(
-                    TamperingIndicator(
-                        id=f"IND-{idx:02d}",
-                        page=page.page_number,
-                        category="Typography Inconsistency",
-                        title="Edited Number Baseline Shift (PDF)",
-                        description=f"Number '{ns['text']}' baseline shifts by {abs(noy - med_oy):.1f}pt from the row.",
-                        severity="High",
-                        evidence_strength=0.82,
-                        points=15,
-                        bbox=ns["bbox"],
-                    )
-                )
-                flagged_boxes.append(ns["bbox"])
-                idx += 1
-                if idx - start_idx >= 6:
-                    return inds
-
-        # Ink color mismatch on numeric span vs majority row color
-        row_colors = [s.get("color", 0) for s in r]
-        if len(set(row_colors)) >= 2:
-            maj_col = max(set(row_colors), key=row_colors.count)
-            for ns in num_spans:
-                if ns.get("color", 0) != maj_col and not any(_boxes_overlap(ns["bbox"], fb) for fb in flagged_boxes):
-                    inds.append(
-                        TamperingIndicator(
-                            id=f"IND-{idx:02d}",
-                            page=page.page_number,
-                            category="Typography Inconsistency",
-                            title="Edited Number Ink Color Mismatch",
-                            description=f"Numeric value '{ns['text']}' uses a different ink color than neighboring text on the row.",
-                            severity="Medium",
-                            evidence_strength=0.72,
-                            points=11,
-                            bbox=ns["bbox"],
-                        )
-                    )
-                    flagged_boxes.append(ns["bbox"])
-                    idx += 1
-                    break
-
-        # Numeric-to-numeric font/size mismatch on the same row (keeps label bold vs value regular safe)
-        if len(num_spans) >= 2:
-            raw_fonts = [s.get("font", "") for s in num_spans if s.get("font")]
-            sizes = [float(s.get("size", 0)) for s in num_spans if s.get("size", 0) > 0]
-            if raw_fonts and sizes:
-                maj_font = max(set(raw_fonts), key=raw_fonts.count)
-                med_sz = float(np.median(sizes))
-                for ns in num_spans:
-                    if any(_boxes_overlap(ns["bbox"], fb) for fb in flagged_boxes):
-                        continue
-                    f_diff = bool(ns.get("font") and ns.get("font") != maj_font)
-                    s_diff = abs(float(ns.get("size", med_sz)) - med_sz) >= 0.25
-                    if f_diff or s_diff:
-                        inds.append(
-                            TamperingIndicator(
-                                id=f"IND-{idx:02d}",
-                                page=page.page_number,
-                                category="Typography Inconsistency",
-                                title="Edited Number Font / Size Mismatch (PDF)",
-                                description=(
-                                    f"Numeric value '{ns['text']}' uses font '{ns.get('font')}' ({ns.get('size')}pt) "
-                                    f"differing from peer numbers on the row ({maj_font}, {med_sz}pt)."
-                                ),
-                                severity="High" if (f_diff and s_diff) else "Medium",
-                                evidence_strength=0.84 if (f_diff and s_diff) else 0.75,
-                                points=16 if (f_diff and s_diff) else 12,
-                                bbox=ns["bbox"],
-                            )
-                        )
-                        flagged_boxes.append(ns["bbox"])
-                        idx += 1
-                        break
-
-        if idx - start_idx >= 6:
-            return inds
-
-    # 2. Column-wise checks across table columns (catches numbers edited cleanly with different font subset / size / X-offset)
-    short_num_spans = [
-        s
-        for s in spans
-        if any(ch.isdigit() for ch in (s.get("text") or ""))
-        and len((s.get("text") or "").strip()) <= 16
-        and re.fullmatch(r"[\d,.\-/₹RsINRpPfF\s]+", (s.get("text") or "").strip())
-    ]
-    cols: List[List[Dict[str, Any]]] = []
-    for sp in sorted(short_num_spans, key=lambda s: (s["bbox"][0] + s["bbox"][2]) * 0.5):
-        cx = (sp["bbox"][0] + sp["bbox"][2]) * 0.5
-        placed = False
-        for c in cols:
-            col_cx = float(np.median([(x["bbox"][0] + x["bbox"][2]) * 0.5 for x in c]))
-            if abs(cx - col_cx) <= 22:
-                c.append(sp)
-                placed = True
+            if idx - start_idx >= 3:
                 break
-        if not placed:
-            cols.append([sp])
-
-    for col in cols:
-        if len(col) < 3 or (idx - start_idx) >= 6:
-            continue
-        c_fonts = [s.get("font", "") for s in col if s.get("font")]
-        c_sizes = [float(s.get("size", 0)) for s in col if s.get("size", 0) > 0]
-        c_colors = [s.get("color", 0) for s in col]
-        c_x1s = [float(s["bbox"][0]) for s in col]
-        c_cxs = [(s["bbox"][0] + s["bbox"][2]) * 0.5 for s in col]
-        c_x2s = [float(s["bbox"][2]) for s in col]
-        if not c_fonts or not c_sizes:
-            continue
-        maj_font = max(set(c_fonts), key=c_fonts.count)
-        med_sz = float(np.median(c_sizes))
-        maj_col = max(set(c_colors), key=c_colors.count)
-        med_x1 = float(np.median(c_x1s))
-        med_cx = float(np.median(c_cxs))
-        med_x2 = float(np.median(c_x2s))
-        x1_mad = float(np.median([abs(x - med_x1) for x in c_x1s]))
-        cx_mad = float(np.median([abs(x - med_cx) for x in c_cxs]))
-        x2_mad = float(np.median([abs(x - med_x2) for x in c_x2s]))
-
-        for sp in col:
-            if (idx - start_idx) >= 6:
-                break
-            if any(_boxes_overlap(sp["bbox"], fb) for fb in flagged_boxes):
-                continue
-            reasons: List[str] = []
-            if sp.get("font") and sp.get("font") != maj_font:
-                reasons.append(f"font '{sp.get('font')}' vs column '{maj_font}'")
-            if abs(float(sp.get("size", med_sz)) - med_sz) >= 0.25:
-                reasons.append(f"size {sp.get('size')}pt vs column {med_sz}pt")
-            if sp.get("color", 0) != maj_col:
-                reasons.append("different ink color")
-            sp_x1 = float(sp["bbox"][0])
-            sp_cx = (sp["bbox"][0] + sp["bbox"][2]) * 0.5
-            sp_x2 = float(sp["bbox"][2])
-            if (
-                (x1_mad <= 1.2 and abs(sp_x1 - med_x1) >= 2.8)
-                and (cx_mad <= 1.2 and abs(sp_cx - med_cx) >= 2.8)
-                and (x2_mad <= 1.2 and abs(sp_x2 - med_x2) >= 2.8)
-            ):
-                reasons.append(f"horizontal column shift ({abs(sp_cx - med_cx):.1f}px)")
-
-            if reasons:
-                inds.append(
-                    TamperingIndicator(
-                        id=f"IND-{idx:02d}",
-                        page=page.page_number,
-                        category="Typography Inconsistency",
-                        title="Edited Number in Table Column (PDF)",
-                        description=f"Value '{sp['text']}' differs from its column: {'; '.join(reasons)}.",
-                        severity="High" if len(reasons) >= 2 or "font" in reasons[0] else "Medium",
-                        evidence_strength=0.88 if len(reasons) >= 2 else 0.78,
-                        points=20 if len(reasons) >= 2 else 14,
-                        bbox=sp["bbox"],
-                    )
-                )
-                flagged_boxes.append(sp["bbox"])
-                idx += 1
 
     return inds
 
 
-def _boxes_overlap(a: Tuple[int, int, int, int], b: Tuple[int, int, int, int]) -> bool:
-    return not (a[2] <= b[0] or a[0] >= b[2] or a[3] <= b[1] or a[1] >= b[3])
-
-
 def _analyze_ocr_alignment(page: LoadedPage, tokens: List[OCRToken], start_idx: int) -> List[TamperingIndicator]:
-    """Scan all numeric OCR tokens for baseline shifts, size mismatches, local ELA spikes, and patch/edge jumps."""
-    if len(tokens) < 2:
+    """Detect baseline vertical shifts or height outliers in numeric OCR tokens on scanned images."""
+    if len(tokens) < 6:
         return []
 
-    num_tokens = [t for t in tokens if any(ch.isdigit() for ch in (t.text or ""))]
-    if not num_tokens:
-        return []
-
-    inds: List[TamperingIndicator] = []
-    flagged_boxes: List[Tuple[int, int, int, int]] = []
-    idx = start_idx
-
-    # 1. Group tokens into horizontal rows to detect font-height and vertical baseline shifts on numbers
+    # Group tokens into horizontal lines
     lines: List[List[OCRToken]] = []
     for tok in sorted(tokens, key=lambda t: t.bbox[1]):
         cy = (tok.bbox[1] + tok.bbox[3]) / 2.0
@@ -950,269 +662,36 @@ def _analyze_ocr_alignment(page: LoadedPage, tokens: List[OCRToken], start_idx: 
         if not placed:
             lines.append([tok])
 
+    inds: List[TamperingIndicator] = []
+    idx = start_idx
     for ln in lines:
         if len(ln) < 2:
             continue
-        heights = [max(1, t.bbox[3] - t.bbox[1]) for t in ln]
-        cys = [(t.bbox[1] + t.bbox[3]) / 2.0 for t in ln]
+        heights = [t.bbox[3] - t.bbox[1] for t in ln]
         med_h = float(np.median(heights))
-        med_cy = float(np.median(cys))
-        if med_h < 6:
+        if med_h < 10:
             continue
         for tok in ln:
-            if not any(ch.isdigit() for ch in (tok.text or "")):
+            if not any(ch.isdigit() for ch in tok.text):
                 continue
-            th = max(1, tok.bbox[3] - tok.bbox[1])
-            tok_cy = (tok.bbox[1] + tok.bbox[3]) / 2.0
-            size_div = abs(th - med_h) / med_h
-            base_shift = abs(tok_cy - med_cy)
-            if size_div >= 0.24 or base_shift >= max(3.0, med_h * 0.22):
-                reason = (
-                    f"height ({th}px vs row median {med_h:.0f}px)"
-                    if size_div >= 0.30
-                    else f"vertical baseline shift ({base_shift:.1f}px)"
-                )
+            th = tok.bbox[3] - tok.bbox[1]
+            if abs(th - med_h) / med_h >= 0.35:
                 inds.append(
                     TamperingIndicator(
                         id=f"IND-{idx:02d}",
                         page=page.page_number,
                         category="Typography / Alignment",
-                        title="Edited Number Alignment / Size Mismatch",
-                        description=f"Numeric token '{tok.text}' shows {reason}, indicating possible edit.",
+                        title="Edited Number / Font Size Mismatch",
+                        description=f"Text '{tok.text}' height ({th}px) diverges from row median ({med_h:.0f}px), indicating possible edit.",
                         severity="Medium",
-                        evidence_strength=0.72,
-                        points=10,
+                        evidence_strength=0.68,
+                        points=9,
                         bbox=tok.bbox,
                     )
                 )
-                flagged_boxes.append(tok.bbox)
                 idx += 1
-                if idx - start_idx >= 4:
-                    break
+                break
         if idx - start_idx >= 4:
             break
-
-    # 2. Whole-page localized JPEG ELA + local edge-sharpness scan on every numeric token
-    rgb = page.image_rgb
-    if rgb is not None and rgb.size > 0 and (idx - start_idx) < 6:
-        try:
-            pil = Image.fromarray(rgb)
-            buf = io.BytesIO()
-            pil.save(buf, format="JPEG", quality=90)
-            buf.seek(0)
-            recomp = np.asarray(Image.open(buf).convert("RGB"), dtype=np.int16)
-            gray_diff = cv2.cvtColor(np.abs(rgb.astype(np.int16) - recomp).astype(np.uint8), cv2.COLOR_RGB2GRAY)
-            ela_mean = float(np.mean(gray_diff))
-            ela_std = float(np.std(gray_diff))
-
-            gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
-            lap = np.abs(cv2.Laplacian(gray, cv2.CV_32F))
-
-            # Baseline token sharpness across all text tokens on the page
-            tok_laps: List[float] = []
-            h_img, w_img = gray.shape[:2]
-            for t in tokens:
-                tx1 = max(0, min(w_img - 1, t.bbox[0]))
-                ty1 = max(0, min(h_img - 1, t.bbox[1]))
-                tx2 = max(tx1 + 1, min(w_img, t.bbox[2]))
-                ty2 = max(ty1 + 1, min(h_img, t.bbox[3]))
-                if (tx2 - tx1) >= 6 and (ty2 - ty1) >= 6:
-                    tok_laps.append(float(np.mean(lap[ty1:ty2, tx1:tx2])))
-            med_lap = float(np.median(tok_laps)) if len(tok_laps) >= 3 else 0.0
-
-            candidates: List[Tuple[float, str, OCRToken, str]] = []
-            for tok in num_tokens:
-                if any(_boxes_overlap(tok.bbox, fb) for fb in flagged_boxes):
-                    continue
-                x1 = max(0, min(w_img - 1, tok.bbox[0]))
-                y1 = max(0, min(h_img - 1, tok.bbox[1]))
-                x2 = max(x1 + 1, min(w_img, tok.bbox[2]))
-                y2 = max(y1 + 1, min(h_img, tok.bbox[3]))
-                if (x2 - x1) < 4 or (y2 - y1) < 5:
-                    continue
-
-                if ela_std >= 0.5:
-                    patch_ela = float(np.mean(gray_diff[y1:y2, x1:x2]))
-                    z_ela = (patch_ela - ela_mean) / (ela_std + 1e-6)
-                    mx1, my1 = max(0, x1 - 10), max(0, y1 - 10)
-                    mx2, my2 = min(w_img, x2 + 10), min(h_img, y2 + 10)
-                    ring_area = max(1, ((mx2 - mx1) * (my2 - my1)) - ((x2 - x1) * (y2 - y1)))
-                    ring_sum = float(np.sum(gray_diff[my1:my2, mx1:mx2])) - float(np.sum(gray_diff[y1:y2, x1:x2]))
-                    ring_mean = max(0.2, ring_sum / float(ring_area))
-                    if z_ela >= 2.15 and patch_ela >= 4.5 and patch_ela > ring_mean * 1.38:
-                        candidates.append(
-                            (
-                                z_ela,
-                                "Edited Number Compression Anomaly",
-                                tok,
-                                f"Numeric value '{tok.text}' shows localized compression spike (ELA z={z_ela:.2f} vs surrounding area).",
-                            )
-                        )
-                        continue
-
-                if med_lap > 5.0:
-                    tok_lap = float(np.mean(lap[y1:y2, x1:x2]))
-                    ratio = tok_lap / med_lap
-                    if ratio >= 2.8 or ratio <= 0.25:
-                        candidates.append(
-                            (
-                                abs(ratio - 1.0),
-                                "Edited Number Edge / Sharpness Mismatch",
-                                tok,
-                                f"Numeric value '{tok.text}' stroke sharpness ({tok_lap:.1f}) diverges from page median ({med_lap:.1f}).",
-                            )
-                        )
-
-            # 3. Vertical column-wise consistency on short numeric OCR tokens (height, X-shift, ink darkness)
-            short_num_toks = [
-                t
-                for t in num_tokens
-                if len((t.text or "").strip()) <= 14
-                and re.fullmatch(r"[\d,.\-/₹RsINRpPfF\s]+", (t.text or "").strip())
-            ]
-            cols: List[List[OCRToken]] = []
-            for t in sorted(short_num_toks, key=lambda item: (item.bbox[0] + item.bbox[2]) * 0.5):
-                cx = (t.bbox[0] + t.bbox[2]) * 0.5
-                placed = False
-                for col in cols:
-                    col_cx = float(np.median([(x.bbox[0] + x.bbox[2]) * 0.5 for x in col]))
-                    if abs(cx - col_cx) <= 20:
-                        col.append(t)
-                        placed = True
-                        break
-                if not placed:
-                    cols.append([t])
-
-            for col in cols:
-                if len(col) < 3:
-                    continue
-                c_hs = [max(1, x.bbox[3] - x.bbox[1]) for x in col]
-                c_x1s = [float(x.bbox[0]) for x in col]
-                c_cxs = [(x.bbox[0] + x.bbox[2]) * 0.5 for x in col]
-                c_x2s = [float(x.bbox[2]) for x in col]
-                med_ch = float(np.median(c_hs))
-                med_cx1 = float(np.median(c_x1s))
-                med_ccx = float(np.median(c_cxs))
-                med_cx2 = float(np.median(c_x2s))
-                cx1_mad = float(np.median([abs(v - med_cx1) for v in c_x1s]))
-                ccx_mad = float(np.median([abs(v - med_ccx) for v in c_cxs]))
-                cx2_mad = float(np.median([abs(v - med_cx2) for v in c_x2s]))
-
-                c_inks: List[Tuple[OCRToken, float]] = []
-                c_p10s: List[Tuple[OCRToken, float]] = []
-                c_elas: List[Tuple[OCRToken, float]] = []
-                c_laps: List[Tuple[OCRToken, float]] = []
-                c_bgs: List[Tuple[OCRToken, float]] = []
-                for x in col:
-                    x1 = max(0, min(w_img - 1, x.bbox[0]))
-                    y1 = max(0, min(h_img - 1, x.bbox[1]))
-                    x2 = max(x1 + 1, min(w_img, x.bbox[2]))
-                    y2 = max(y1 + 1, min(h_img, x.bbox[3]))
-                    patch = gray[y1:y2, x1:x2]
-                    dark = patch[patch < 155]
-                    if dark.size > 0:
-                        c_inks.append((x, float(np.mean(dark))))
-                    if patch.size >= 4:
-                        c_p10s.append((x, float(np.percentile(patch, 10))))
-                    c_elas.append((x, float(np.mean(gray_diff[y1:y2, x1:x2]))))
-                    c_laps.append((x, float(np.mean(lap[y1:y2, x1:x2]))))
-                    px1, py1 = max(0, x1 - 3), max(0, y1 - 3)
-                    px2, py2 = min(w_img, x2 + 3), min(h_img, y2 + 3)
-                    pad_p = gray[py1:py2, px1:px2]
-                    bright = pad_p[pad_p > 170]
-                    if bright.size > 0:
-                        c_bgs.append((x, float(np.mean(bright))))
-
-                med_ink = float(np.median([v for _, v in c_inks])) if len(c_inks) >= 3 else -1.0
-                ink_mad = float(np.median([abs(v - med_ink) for _, v in c_inks])) if len(c_inks) >= 3 else 0.0
-                ink_map = {id(t): v for t, v in c_inks}
-
-                med_p10 = float(np.median([v for _, v in c_p10s])) if len(c_p10s) >= 3 else -1.0
-                p10_mad = float(np.median([abs(v - med_p10) for _, v in c_p10s])) if len(c_p10s) >= 3 else 0.0
-                p10_map = {id(t): v for t, v in c_p10s}
-
-                med_col_ela = float(np.median([v for _, v in c_elas])) if len(c_elas) >= 3 else -1.0
-                ela_col_mad = float(np.median([abs(v - med_col_ela) for _, v in c_elas])) if len(c_elas) >= 3 else 0.0
-                ela_map = {id(t): v for t, v in c_elas}
-
-                med_col_lap = float(np.median([v for _, v in c_laps])) if len(c_laps) >= 3 else -1.0
-                lap_map = {id(t): v for t, v in c_laps}
-
-                med_bg = float(np.median([v for _, v in c_bgs])) if len(c_bgs) >= 3 else -1.0
-                bg_mad = float(np.median([abs(v - med_bg) for _, v in c_bgs])) if len(c_bgs) >= 3 else 0.0
-                bg_map = {id(t): v for t, v in c_bgs}
-
-                for t in col:
-                    if any(_boxes_overlap(t.bbox, fb) for fb in flagged_boxes):
-                        continue
-                    th = max(1, t.bbox[3] - t.bbox[1])
-                    tx1 = float(t.bbox[0])
-                    tcx = (t.bbox[0] + t.bbox[2]) * 0.5
-                    tx2 = float(t.bbox[2])
-                    col_reasons: List[str] = []
-                    if med_ch >= 6 and abs(th - med_ch) / med_ch >= 0.20:
-                        col_reasons.append(f"height ({th}px vs column {med_ch:.0f}px)")
-                    if (
-                        (cx1_mad <= 1.6 and abs(tx1 - med_cx1) >= 3.6)
-                        and (ccx_mad <= 1.6 and abs(tcx - med_ccx) >= 3.6)
-                        and (cx2_mad <= 1.6 and abs(tx2 - med_cx2) >= 3.6)
-                    ):
-                        col_reasons.append(f"horizontal column shift ({abs(tcx - med_ccx):.1f}px)")
-                    if med_ink >= 0 and id(t) in ink_map:
-                        ink_z = abs(ink_map[id(t)] - med_ink) / max(ink_mad, 3.0)
-                        if ink_z >= 3.2 and abs(ink_map[id(t)] - med_ink) >= 14.0:
-                            col_reasons.append(f"ink darkness shift ({ink_map[id(t)]:.0f} vs {med_ink:.0f})")
-                    if med_p10 >= 0 and id(t) in p10_map:
-                        p10_z = abs(p10_map[id(t)] - med_p10) / max(p10_mad, 3.0)
-                        if p10_z >= 3.4 and abs(p10_map[id(t)] - med_p10) >= 18.0:
-                            col_reasons.append(f"stroke intensity mismatch ({p10_map[id(t)]:.0f} vs {med_p10:.0f})")
-                    if med_col_ela >= 0 and id(t) in ela_map:
-                        ce = ela_map[id(t)]
-                        if ce - med_col_ela >= max(2.8, 2.8 * ela_col_mad) and ce > med_col_ela * 1.35:
-                            col_reasons.append(f"column ELA spike ({ce:.1f} vs {med_col_ela:.1f})")
-                    if med_col_lap >= 4.0 and id(t) in lap_map:
-                        cl_ratio = lap_map[id(t)] / med_col_lap
-                        if cl_ratio >= 2.0 or cl_ratio <= 0.42:
-                            col_reasons.append(f"stroke edge sharpness jump ({lap_map[id(t)]:.1f} vs {med_col_lap:.1f})")
-                    if med_bg >= 0 and id(t) in bg_map and bg_mad <= 4.0:
-                        if abs(bg_map[id(t)] - med_bg) >= 12.0:
-                            col_reasons.append(f"background patch jump ({bg_map[id(t)]:.0f} vs {med_bg:.0f})")
-                    if col_reasons:
-                        candidates.append(
-                            (
-                                2.8 + len(col_reasons),
-                                "Edited Number in Table Column",
-                                t,
-                                f"Numeric value '{t.text}' differs from its column: {'; '.join(col_reasons)}.",
-                            )
-                        )
-
-            candidates.sort(key=lambda item: item[0], reverse=True)
-            for score_val, title, tok, desc in candidates:
-                if (idx - start_idx) >= 6:
-                    break
-                if any(_boxes_overlap(tok.bbox, fb) for fb in flagged_boxes):
-                    continue
-                is_high = (
-                    (title == "Edited Number Compression Anomaly" and score_val >= 3.5)
-                    or (title == "Edited Number in Table Column" and score_val >= 4.5)
-                )
-                inds.append(
-                    TamperingIndicator(
-                        id=f"IND-{idx:02d}",
-                        page=page.page_number,
-                        category="Numeric Compression / Pixel Forensics",
-                        title=title,
-                        description=desc,
-                        severity="High" if is_high else "Medium",
-                        evidence_strength=min(0.92, round(0.68 + min(score_val, 5.0) * 0.045, 2)),
-                        points=18 if is_high else 13,
-                        bbox=tok.bbox,
-                    )
-                )
-                flagged_boxes.append(tok.bbox)
-                idx += 1
-        except Exception:
-            pass
 
     return inds
