@@ -252,3 +252,64 @@ def test_pdf_embedded_raster_overlay_detection():
     doc = LoadedDocument(validation=val, raw_bytes=b"%PDF-1.7", is_pdf=True, pages=[page], pdf_metadata={})
     rep = detect_visual_tampering(doc)
     assert any(ind.title == "Embedded Raster Patch Over PDF Text" for ind in rep.indicators)
+
+
+def test_numeric_token_and_pdf_mark_edit_forensics():
+    import cv2
+    from core.ocr_extractor import OCRToken
+    from core.tampering_detector import TamperingReport, append_ocr_alignment_indicators, detect_visual_tampering
+
+    # 1. Raster marksheet: crisp uniform numeric tokens vs 1 spliced/whiteout numeric token
+    rng = np.random.default_rng(11)
+    sheet = np.clip(236 + rng.normal(0, 4.5, (500, 600, 3)), 200, 252).astype(np.uint8)
+    toks = []
+    for row_idx, val in enumerate(["20", "32", "36", "25", "27", "94"]):
+        y_base = 120 + row_idx * 48
+        if val == "94":
+            # Simulate clean whiteout erase rectangle (bright + ultra-smooth) + darker pasted digits
+            sheet[y_base - 18 : y_base + 6, 296:336] = 255
+            cv2.putText(sheet, val, (300, y_base), cv2.FONT_HERSHEY_SIMPLEX, 0.58, (0, 0, 0), 2)
+        else:
+            cv2.putText(sheet, val, (300, y_base), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (45, 45, 45), 1)
+        toks.append(OCRToken(page=1, text=val, confidence=0.98, bbox=(298, y_base - 16, 334, y_base + 4)))
+
+    # Add non-numeric subject text to ensure boxes only target edited numeric tokens
+    cv2.putText(sheet, "ALGORITHMS LAB", (60, 264), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (45, 45, 45), 1)
+    toks.append(OCRToken(page=1, text="ALGORITHMS LAB", confidence=0.98, bbox=(58, 246, 230, 268)))
+
+    pg = LoadedPage(page_number=1, image_rgb=sheet, width=600, height=500)
+    doc = LoadedDocument(
+        validation=ValidationResult("marksheet.png", "png", "image/png", 4096),
+        raw_bytes=b"png",
+        is_pdf=False,
+        pages=[pg],
+    )
+    rep = append_ocr_alignment_indicators(doc, TamperingReport(), toks)
+    assert any(ind.title == "Edited / Tampered Number Detected" and "94" in ind.description for ind in rep.indicators)
+    assert not any("ALGORITHMS" in ind.description for ind in rep.indicators)
+
+    # 2. Digital PDF: numeric span font/color mismatch + grayscale (1.0,) whiteout rectangle
+    pdf_pg = LoadedPage(
+        page_number=1,
+        image_rgb=np.full((700, 550, 3), 255, dtype=np.uint8),
+        width=550,
+        height=700,
+        embedded_text="Marksheet Internal 94",
+        text_spans=[
+            {"text": "BYOK459", "font": "AAA+Times", "size": 10.5, "color": 0x111111, "bbox": (40, 300, 100, 314)},
+            {"text": "YOGA", "font": "AAA+Times", "size": 10.5, "color": 0x111111, "bbox": (120, 300, 170, 314)},
+            {"text": "94", "font": "BBB+Helvetica", "size": 11.5, "color": 0x0000FF, "bbox": (298, 298, 316, 315)},
+            {"text": "0", "font": "AAA+Times", "size": 10.5, "color": 0x111111, "bbox": (360, 300, 372, 314)},
+        ],
+        drawings=[{"rect": (296, 297, 318, 316), "fill": (1.0,), "color": None}],
+    )
+    pdf_doc = LoadedDocument(
+        validation=ValidationResult("ms_edit.pdf", "pdf", "application/pdf", 2048),
+        raw_bytes=b"%PDF-1.7",
+        is_pdf=True,
+        pages=[pdf_pg],
+        pdf_metadata={},
+    )
+    pdf_rep = detect_visual_tampering(pdf_doc)
+    assert any(ind.bbox == (298, 298, 316, 315) for ind in pdf_rep.indicators)
+    assert any(ind.bbox == (296, 297, 318, 316) for ind in pdf_rep.indicators)

@@ -161,7 +161,18 @@ def check_localized_ela_around_tokens(
         suspicious_regions: List[str] = []
         checked = 0
         for tok in tokens:
-            if not any(sub.lower() in tok.text.lower() for sub in substrings if sub and len(sub) >= 3):
+            t_clean = tok.text.strip()
+            matched = False
+            for sub in substrings:
+                if not sub:
+                    continue
+                if sub.isdigit() and t_clean == sub:
+                    matched = True
+                    break
+                if len(sub) >= 3 and sub.lower() in t_clean.lower():
+                    matched = True
+                    break
+            if not matched:
                 continue
             x1, y1, x2, y2 = tok.bbox
             x1 = max(0, min(w_img - 1, int(x1 * sc)))

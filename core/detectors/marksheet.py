@@ -91,10 +91,20 @@ class MarksheetDetector(BaseDocumentDetector):
         row_pass = 0
         row_fails: List[str] = []
         subject_row_totals: List[int] = []
+        row_num_strs: List[str] = []
         printed_footer_tot: Optional[int] = None
-        if ctx.fields.ocr_tokens:
+        row_source_tokens = list(ctx.fields.ocr_tokens or [])
+        if not row_source_tokens and ctx.doc.pages and ctx.doc.pages[0].text_spans:
+            from core.ocr_extractor import OCRToken
+
+            row_source_tokens = [
+                OCRToken(page=1, text=sp["text"], confidence=0.99, bbox=sp["bbox"])
+                for sp in ctx.doc.pages[0].text_spans
+            ]
+
+        if row_source_tokens:
             rows_tok: List[List[Any]] = []
-            for tok in sorted(ctx.fields.ocr_tokens, key=lambda t: t.bbox[1]):
+            for tok in sorted(row_source_tokens, key=lambda t: t.bbox[1]):
                 cy = (tok.bbox[1] + tok.bbox[3]) / 2.0
                 placed = False
                 for r in rows_tok:
@@ -112,8 +122,10 @@ class MarksheetDetector(BaseDocumentDetector):
                 low_row = row_text.lower()
                 if any(hdr in low_row for hdr in ("max marks", "marks obtained", "external", "internal")):
                     continue
-                # Extract clean standalone integer marks <= 999 (exclude 4-digit years/dates like 2025-03-13)
-                cleaned_row = re.sub(r"\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b", " ", row_text)
+                # Strip full or line-wrapped dates (e.g. '2026-07-23' or '2026-07- 23') before counting marks
+                cleaned_row = re.sub(r"\b\d{4}[-/]\d{1,2}(?:[-/]\d{1,2}|[-/]\s+\d{1,2})?\b", " ", row_text)
+                # Strip subject codes like BCS401, BYOK459, BDSL456B so digits inside codes aren't counted
+                cleaned_row = re.sub(r"\b[A-Za-z]{2,8}\d{2,4}[A-Za-z]?\b", " ", cleaned_row)
                 nums = [int(n) for n in re.findall(r"\b(\d{1,3})\b", cleaned_row) if int(n) <= 999]
                 if "total" in low_row and nums:
                     printed_footer_tot = nums[-1]
@@ -122,14 +134,16 @@ class MarksheetDetector(BaseDocumentDetector):
                     # KSEEB layout: [ext_max, ext_min, ext_obt, int_max, int_obt, tot_max, tot_min, tot_obt]
                     ext_obt, int_obt, tot_obt = nums[2], nums[4], nums[-1]
                     subject_row_totals.append(tot_obt)
+                    row_num_strs.extend([str(ext_obt), str(int_obt), str(tot_obt)])
                     if ext_obt + int_obt == tot_obt:
                         row_pass += 1
                     else:
                         row_fails.append(f"{ext_obt}+{int_obt}!={tot_obt}")
-                elif len(nums) == 3:
-                    a, b, c = nums
+                elif 3 <= len(nums) <= 4:
+                    a, b, c = nums[:3]
                     if a <= 150 and b <= 150 and c <= 250 and (c >= 10 or a + b >= 10):
                         subject_row_totals.append(c)
+                        row_num_strs.extend([str(a), str(b), str(c)])
                         if a + b == c:
                             row_pass += 1
                         else:
@@ -359,12 +373,18 @@ class MarksheetDetector(BaseDocumentDetector):
                 )
             )
 
-        # 6. Font & localized ELA on marks digits
+        # 6. Font & localized ELA on marks digits (supports both '78/100' pairs and multi-column table marks)
         num_subs = [str(int(o)) for o, _ in subject_pairs[:6]]
-        font_chk = check_bbox_font_uniformity(ctx.fields.ocr_tokens, num_subs, "Marksheet Marks")
+        for rn in row_num_strs:
+            if rn not in num_subs:
+                num_subs.append(rn)
+            if len(num_subs) >= 18:
+                break
+        tok_for_checks = row_source_tokens if row_source_tokens else ctx.fields.ocr_tokens
+        font_chk = check_bbox_font_uniformity(tok_for_checks, num_subs, "Marksheet Marks")
         if font_chk:
             checks.append(font_chk)
-        ela_chk = check_localized_ela_around_tokens(ctx.doc, ctx.fields.ocr_tokens, num_subs, "Marksheet Marks")
+        ela_chk = check_localized_ela_around_tokens(ctx.doc, tok_for_checks, num_subs, "Marksheet Marks")
         if ela_chk:
             checks.append(ela_chk)
 

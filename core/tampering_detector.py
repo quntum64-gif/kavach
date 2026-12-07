@@ -50,6 +50,15 @@ EDITING_SOFTWARE_KEYWORDS = (
     "inkscape",
     "coreldraw",
     "wps",
+    "pdfgear",
+    "pdf24",
+    "soda pdf",
+    "xodo",
+    "camscanner",
+    "lightpdf",
+    "avepdf",
+    "pdffiller",
+    "dochub",
 )
 
 
@@ -105,16 +114,41 @@ def append_ocr_alignment_indicators(
     report: TamperingReport,
     ocr_tokens: List[OCRToken],
 ) -> TamperingReport:
-    """Append OCR bounding-box alignment anomalies onto an existing visual TamperingReport."""
+    """Append OCR bounding-box alignment and numeric edit anomalies onto an existing visual TamperingReport."""
     counter = len(report.indicators) + 1
+    existing_boxes = {(ind.page, tuple(ind.bbox)) for ind in report.indicators if ind.bbox is not None}
+
     for page in doc.pages:
+        page_tokens = [t for t in ocr_tokens if t.page == page.page_number]
         if not (doc.is_pdf and page.text_spans):
-            page_tokens = [t for t in ocr_tokens if t.page == page.page_number]
             align_inds = _analyze_ocr_alignment(page, page_tokens, start_idx=counter)
             for ind in align_inds:
+                key = (ind.page, tuple(ind.bbox)) if ind.bbox is not None else None
+                if key and key in existing_boxes:
+                    continue
                 ind.id = f"IND-{counter:02d}"
                 report.indicators.append(ind)
+                if key:
+                    existing_boxes.add(key)
                 counter += 1
+
+        num_tokens = list(page_tokens)
+        if not num_tokens and doc.is_pdf and page.text_spans:
+            num_tokens = [
+                OCRToken(page=page.page_number, text=sp["text"], confidence=0.99, bbox=sp["bbox"])
+                for sp in page.text_spans
+            ]
+        num_inds = _analyze_numeric_token_forensics(page, num_tokens, start_idx=counter)
+        for ind in num_inds:
+            key = (ind.page, tuple(ind.bbox)) if ind.bbox is not None else None
+            if key and key in existing_boxes:
+                continue
+            ind.id = f"IND-{counter:02d}"
+            report.indicators.append(ind)
+            if key:
+                existing_boxes.add(key)
+            counter += 1
+
     return report
 
 
@@ -245,13 +279,26 @@ def _analyze_pdf_structure(doc: LoadedDocument, start_idx: int) -> List[Tamperin
             fill = d.get("fill")
             stroke = d.get("color")
             # Table/form cells drawn by browsers/HTML-to-PDF have dark/colored border strokes
-            has_dark_border = bool(stroke and len(stroke) >= 3 and any(c < 0.90 for c in stroke[:3]))
+            has_dark_border = bool(
+                stroke
+                and (
+                    (len(stroke) == 1 and stroke[0] < 0.90)
+                    or (len(stroke) >= 3 and any(c < 0.90 for c in stroke[:3]))
+                )
+            )
             if has_dark_border:
                 continue
-            if fill and len(fill) >= 3 and all(c > 0.96 for c in fill[:3]):
+            is_white_fill = bool(
+                fill
+                and (
+                    (len(fill) == 1 and fill[0] > 0.94)
+                    or (len(fill) >= 3 and all(c > 0.94 for c in fill[:3]))
+                )
+            )
+            if is_white_fill:
                 rx1, ry1, rx2, ry2 = d["rect"]
                 rw, rh = rx2 - rx1, ry2 - ry1
-                if 15 <= rw <= page.width * 0.6 and 10 <= rh <= page.height * 0.2:
+                if 10 <= rw <= page.width * 0.6 and 8 <= rh <= page.height * 0.2:
                     inside_spans = [
                         sp
                         for sp in page.text_spans
@@ -589,56 +636,94 @@ def _analyze_copy_move_orb(page: LoadedPage, start_idx: int) -> List[TamperingIn
     ]
 
 
+def _int_rgb_dist(c1: Any, c2: Any) -> float:
+    """Euclidean RGB distance between two PyMuPDF 24-bit color integers."""
+    try:
+        v1 = int(c1)
+        v2 = int(c2)
+    except Exception:
+        return 0.0
+    r1, g1, b1 = (v1 >> 16) & 0xFF, (v1 >> 8) & 0xFF, v1 & 0xFF
+    r2, g2, b2 = (v2 >> 16) & 0xFF, (v2 >> 8) & 0xFF, v2 & 0xFF
+    return float(np.sqrt((r1 - r2) ** 2 + (g1 - g2) ** 2 + (b1 - b2) ** 2))
+
+
 def _analyze_pdf_font_anomalies(page: LoadedPage, start_idx: int) -> List[TamperingIndicator]:
-    """Check for mixed font families/sizes on the same horizontal row in digital PDFs."""
+    """Check for mixed font families, sizes, or ink colors on numeric spans in digital PDFs."""
     spans = page.text_spans
     if len(spans) < 4:
         return []
 
-    # Group spans by approximate Y-baseline (within 8px)
     rows: List[List[Dict[str, Any]]] = []
     for sp in sorted(spans, key=lambda s: s["bbox"][1]):
         cy = (sp["bbox"][1] + sp["bbox"][3]) / 2.0
         placed = False
         for r in rows:
             rcy = (r[0]["bbox"][1] + r[0]["bbox"][3]) / 2.0
-            if abs(cy - rcy) <= 8:
+            if abs(cy - rcy) <= 6:
                 r.append(sp)
                 placed = True
                 break
         if not placed:
             rows.append([sp])
 
+    from collections import Counter
+
     inds: List[TamperingIndicator] = []
     idx = start_idx
+    seen_boxes = set()
+
     for r in rows:
-        if len(r) < 2:
+        if len(r) < 3:
             continue
-        fonts = {re.sub(r"^[A-Z]{6}\+", "", s["font"]) for s in r if s["font"]}
-        sizes = [s["size"] for s in r if s["size"] > 0]
-        # Flag if numeric/amount span uses a different font family or size on the same line
-        has_digits = any(any(ch.isdigit() for ch in s["text"]) for s in r)
-        if has_digits and len(fonts) >= 2 and (max(sizes) - min(sizes) >= 1.5):
-            x1 = min(s["bbox"][0] for s in r)
-            y1 = min(s["bbox"][1] for s in r)
-            x2 = max(s["bbox"][2] for s in r)
-            y2 = max(s["bbox"][3] for s in r)
-            inds.append(
-                TamperingIndicator(
-                    id=f"IND-{idx:02d}",
-                    page=page.page_number,
-                    category="Typography Inconsistency",
-                    title="Mixed Font Family & Size on Numeric Row",
-                    description=f"Row mixes fonts ({', '.join(sorted(fonts))}) and sizes ({min(sizes)}–{max(sizes)} pt).",
-                    severity="Medium",
-                    evidence_strength=0.76,
-                    points=14,
-                    bbox=(x1, y1, x2, y2),
+        fonts = [re.sub(r"^[A-Z]{6}\+", "", str(s.get("font") or "")) for s in r if s.get("font")]
+        sizes = [float(s["size"]) for s in r if float(s.get("size") or 0) > 0]
+        colors = [int(s.get("color", 0)) for s in r]
+        if not fonts or not sizes:
+            continue
+        maj_font = Counter(fonts).most_common(1)[0][0]
+        med_size = float(np.median(sizes))
+        maj_color = Counter(colors).most_common(1)[0][0]
+
+        for sp in r:
+            txt = (sp.get("text") or "").strip()
+            if not re.search(r"\d", txt):
+                continue
+            sp_font = re.sub(r"^[A-Z]{6}\+", "", str(sp.get("font") or ""))
+            sp_size = float(sp.get("size") or med_size)
+            sp_color = int(sp.get("color", maj_color))
+
+            font_diff = bool(sp_font and maj_font and sp_font != maj_font)
+            size_diff = abs(sp_size - med_size) >= 0.8
+            color_diff = _int_rgb_dist(sp_color, maj_color) >= 35.0
+            if (font_diff and size_diff) or color_diff or (font_diff and len(r) >= 4) or abs(sp_size - med_size) >= 1.5:
+                bx = tuple(sp["bbox"])
+                if bx in seen_boxes:
+                    continue
+                seen_boxes.add(bx)
+                reasons = []
+                if font_diff:
+                    reasons.append(f"font '{sp_font}' vs '{maj_font}'")
+                if size_diff:
+                    reasons.append(f"size {sp_size:.1f}pt vs {med_size:.1f}pt")
+                if color_diff:
+                    reasons.append("ink color mismatch")
+                inds.append(
+                    TamperingIndicator(
+                        id=f"IND-{idx:02d}",
+                        page=page.page_number,
+                        category="Typography / PDF Span Forensics",
+                        title="Edited Number Font / Color Mismatch (PDF)",
+                        description=f"Numeric field '{txt}' diverges from row baseline ({', '.join(reasons)}).",
+                        severity="High" if (color_diff or (font_diff and size_diff)) else "Medium",
+                        evidence_strength=0.84 if color_diff else 0.78,
+                        points=20 if (color_diff or (font_diff and size_diff)) else 16,
+                        bbox=bx,
+                    )
                 )
-            )
-            idx += 1
-            if idx - start_idx >= 3:
-                break
+                idx += 1
+                if idx - start_idx >= 5:
+                    return inds
 
     return inds
 
@@ -694,4 +779,184 @@ def _analyze_ocr_alignment(page: LoadedPage, tokens: List[OCRToken], start_idx: 
         if idx - start_idx >= 4:
             break
 
+    return inds
+
+
+def _analyze_numeric_token_forensics(
+    page: LoadedPage,
+    tokens: List[OCRToken],
+    start_idx: int,
+) -> List[TamperingIndicator]:
+    """Compare standalone numeric OCR/PDF tokens against document & column peers for splice/whiteout/ink edits."""
+    num_tokens = [
+        t
+        for t in tokens
+        if re.fullmatch(r"\d{1,5}(?:[.,]\d{1,2})?", (t.text or "").strip())
+        and (t.bbox[2] - t.bbox[0]) >= 5
+        and (t.bbox[3] - t.bbox[1]) >= 6
+    ]
+    if len(num_tokens) < 5:
+        return []
+
+    rgb = page.image_rgb
+    h_img, w_img = rgb.shape[:2]
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY).astype(np.float32)
+
+    # Single fast JPEG quality-90 ELA diff map for localized numeric patch residuals
+    pil_img = Image.fromarray(rgb)
+    buf = io.BytesIO()
+    pil_img.save(buf, format="JPEG", quality=90)
+    buf.seek(0)
+    recomp = np.array(Image.open(buf).convert("RGB"), dtype=np.int16)
+    ela_gray = cv2.cvtColor(np.abs(rgb.astype(np.int16) - recomp).astype(np.uint8), cv2.COLOR_RGB2GRAY).astype(np.float32)
+
+    stats: List[Dict[str, Any]] = []
+    for tok in num_tokens:
+        x1, y1, x2, y2 = tok.bbox
+        x1c = max(0, min(w_img - 2, int(x1) - 2))
+        y1c = max(0, min(h_img - 2, int(y1) - 2))
+        x2c = max(x1c + 2, min(w_img, int(x2) + 2))
+        y2c = max(y1c + 2, min(h_img, int(y2) + 2))
+
+        patch_g = gray[y1c:y2c, x1c:x2c]
+        patch_rgb = rgb[y1c:y2c, x1c:x2c].astype(np.float32)
+        patch_ela = ela_gray[y1c:y2c, x1c:x2c]
+        if patch_g.size < 20:
+            continue
+
+        # Darkest 18% represent ink strokes; >=72nd percentile represents cell background under the digit
+        ink_thresh = float(np.percentile(patch_g, 18))
+        bg_thresh = float(np.percentile(patch_g, 72))
+        ink_mask = patch_g <= ink_thresh
+        bg_mask = patch_g >= bg_thresh
+        ink_lum = float(np.median(patch_g[ink_mask])) if np.any(ink_mask) else float(np.min(patch_g))
+        bg_in = float(np.median(patch_g[bg_mask])) if np.any(bg_mask) else float(np.max(patch_g))
+        bg_in_std = float(np.std(patch_g[bg_mask])) if int(np.sum(bg_mask)) >= 4 else 0.0
+
+        ink_tint = 0.0
+        if np.any(ink_mask):
+            ink_px = patch_rgb[ink_mask]
+            ink_tint = float(np.median(np.max(ink_px, axis=1) - np.min(ink_px, axis=1)))
+
+        # Outer 3px ring excluding inner box for clean background step comparison
+        ox1, oy1 = max(0, x1c - 3), max(0, y1c - 3)
+        ox2, oy2 = min(w_img, x2c + 3), min(h_img, y2c + 3)
+        outer_mask = np.ones((oy2 - oy1, ox2 - ox1), dtype=bool)
+        outer_mask[y1c - oy1 : y2c - oy1, x1c - ox1 : x2c - ox1] = False
+        outer_vals = gray[oy1:oy2, ox1:ox2][outer_mask]
+        outer_vals = outer_vals[outer_vals >= float(np.percentile(outer_vals, 50))] if outer_vals.size > 0 else np.array([bg_in])
+        bg_out = float(np.median(outer_vals)) if outer_vals.size > 0 else bg_in
+        bg_out_std = float(np.std(outer_vals)) if outer_vals.size >= 4 else bg_in_std
+
+        stats.append(
+            {
+                "tok": tok,
+                "ela": float(np.mean(patch_ela)),
+                "ink_lum": ink_lum,
+                "ink_tint": ink_tint,
+                "contrast": bg_in - ink_lum,
+                "bg_diff": bg_in - bg_out,
+                "smooth_ratio": bg_in_std / max(0.5, bg_out_std),
+                "bg_out_std": bg_out_std,
+                "cx": (tok.bbox[0] + tok.bbox[2]) * 0.5,
+                "cy": (tok.bbox[1] + tok.bbox[3]) * 0.5,
+                "h": float(tok.bbox[3] - tok.bbox[1]),
+            }
+        )
+
+    if len(stats) < 5:
+        return []
+
+    ela_vals = np.array([s["ela"] for s in stats])
+    med_ela = float(np.median(ela_vals))
+    mad_ela = float(np.median(np.abs(ela_vals - med_ela))) + 0.35
+
+    ink_vals = np.array([s["ink_lum"] for s in stats if s["contrast"] >= 45.0])
+    med_ink = float(np.median(ink_vals)) if ink_vals.size >= 4 else None
+    tint_vals = np.array([s["ink_tint"] for s in stats if s["contrast"] >= 45.0])
+    med_tint = float(np.median(tint_vals)) if tint_vals.size >= 4 else 0.0
+
+    # Group vertical columns for alignment & height uniformity checks
+    cols: List[List[Dict[str, Any]]] = []
+    for s in sorted(stats, key=lambda item: item["cx"]):
+        placed = False
+        for col in cols:
+            if abs(s["cx"] - col[0]["cx"]) <= 20.0:
+                col.append(s)
+                placed = True
+                break
+        if not placed:
+            cols.append([s])
+
+    col_ref: Dict[int, Tuple[float, float, float]] = {}
+    for col in cols:
+        if len(col) < 3:
+            continue
+        cxs = np.array([c["cx"] for c in col])
+        hs = np.array([c["h"] for c in col])
+        med_cx = float(np.median(cxs))
+        mad_cx = float(np.median(np.abs(cxs - med_cx)))
+        med_ch = float(np.median(hs))
+        for c in col:
+            col_ref[id(c)] = (med_cx, mad_cx, med_ch)
+
+    candidates: List[Tuple[float, TamperingIndicator]] = []
+    for s in stats:
+        tok = s["tok"]
+        ela_z = (s["ela"] - med_ela) / mad_ela
+        ela_hit = ela_z >= 4.0 and s["ela"] >= max(6.5, med_ela * 1.75)
+
+        whiteout_hit = (s["bg_diff"] >= 7.5 and s["smooth_ratio"] <= 0.50) or (
+            s["bg_out_std"] >= 3.5 and s["smooth_ratio"] <= 0.34 and s["bg_diff"] >= 3.0
+        )
+        ink_hit = bool(
+            med_ink is not None
+            and s["contrast"] >= 45.0
+            and (abs(s["ink_lum"] - med_ink) >= 26.0 or (s["ink_tint"] - med_tint) >= 22.0)
+        )
+
+        align_hit = False
+        if id(s) in col_ref:
+            med_cx, mad_cx, med_ch = col_ref[id(s)]
+            x_shift = abs(s["cx"] - med_cx) >= 7.5 and mad_cx <= 2.5
+            h_shift = med_ch >= 9.0 and abs(s["h"] - med_ch) / med_ch >= 0.26
+            align_hit = x_shift or h_shift
+
+        cues: List[str] = []
+        if ela_hit:
+            cues.append(f"ELA residual {s['ela']:.1f} vs median {med_ela:.1f}")
+        if whiteout_hit:
+            cues.append("whiteout/smoothed background patch")
+        if ink_hit:
+            cues.append("stroke ink tone mismatch")
+        if align_hit:
+            cues.append("column alignment/height shift")
+
+        # Trigger on strong ELA/whiteout alone OR >=2 independent numeric cues
+        if (ela_hit and ela_z >= 4.4) or (whiteout_hit and s["bg_diff"] >= 7.5) or len(cues) >= 2:
+            score_w = (2.0 if ela_hit else 0.0) + (1.8 if whiteout_hit else 0.0) + (1.2 if ink_hit else 0.0) + (1.1 if align_hit else 0.0)
+            sev = "High" if (len(cues) >= 2 or ela_z >= 5.5) else "Medium"
+            pts = 20 if sev == "High" else 16
+            candidates.append(
+                (
+                    score_w,
+                    TamperingIndicator(
+                        id=f"IND-{start_idx:02d}",
+                        page=page.page_number,
+                        category="Numeric Field Forensics",
+                        title="Edited / Tampered Number Detected",
+                        description=f"Numeric field '{tok.text.strip()}' shows localized tampering signals ({', '.join(cues)}).",
+                        severity=sev,
+                        evidence_strength=min(0.92, round(0.68 + 0.07 * len(cues), 2)),
+                        points=pts,
+                        bbox=tok.bbox,
+                    ),
+                )
+            )
+
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    inds: List[TamperingIndicator] = []
+    for idx_off, (_w, ind) in enumerate(candidates[:4]):
+        ind.id = f"IND-{start_idx + idx_off:02d}"
+        inds.append(ind)
     return inds

@@ -50,7 +50,7 @@ def build_rapidocr_engine():
     base_low_mem: Dict[str, Any] = {
         "Global.use_cls": False,
         "Det.limit_type": "max",
-        "Det.limit_side_len": 560,
+        "Det.limit_side_len": 760,
         "Rec.rec_batch_num": 1,
         "EngineConfig.onnxruntime.intra_op_num_threads": 1,
         "EngineConfig.onnxruntime.inter_op_num_threads": 1,
@@ -299,7 +299,9 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
     pages_needing_ocr: List[Any] = []
     used_pymupdf = False
     for p in doc.pages:
-        page_has_text = doc.is_pdf and len((p.embedded_text or "").strip()) >= 40
+        emb = (p.embedded_text or "").strip()
+        word_cnt = len(re.findall(r"[A-Za-z0-9]{2,}", emb))
+        page_has_text = doc.is_pdf and len(emb) >= 40 and word_cnt >= 10
         if page_has_text:
             used_pymupdf = True
             text_chunks.append(p.embedded_text)
@@ -320,10 +322,10 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
     if used_pymupdf:
         engines.append("PyMuPDF Embedded Text")
 
-    # On multi-page scanned PDFs, inspect up to first 3 scanned pages by default to protect CPU budget
-    if doc.is_pdf and not force_ocr and len(pages_needing_ocr) > 3:
+    # On multi-page scanned PDFs, cap OCR at first 3 pages to protect 512MB RAM & CPU budget
+    if doc.is_pdf and len(pages_needing_ocr) > 3:
         pages_needing_ocr = pages_needing_ocr[:3]
-        warnings.append("Multi-page scanned PDF OCR capped at first 3 pages; enable High-Res Deep OCR for all pages.")
+        warnings.append("Multi-page PDF OCR capped at first 3 pages to protect server memory & speed.")
 
     if pages_needing_ocr:
         rapid_ok = False
@@ -335,9 +337,21 @@ def extract_document_fields(doc: LoadedDocument, force_ocr: bool = False) -> Ext
             for p, page_has_digital in pages_needing_ocr:
                 img = p.image_rgb
                 orig_h, orig_w = img.shape[:2]
-                max_dim = 560 if force_ocr else 500
+                max_dim = 760 if force_ocr else 680
                 bgr_in, scale = _prepare_ocr_bgr(img, max_dim)
                 items = _run_rapidocr_items(engine, bgr_in)
+                if not items and float(np.std(bgr_in)) > 8.0:
+                    # Retry once with subtle white border + mild contrast boost if Det returned empty on dense tables
+                    pad = 16
+                    padded = cv2.copyMakeBorder(bgr_in, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=(255, 255, 255))
+                    gray_p = cv2.cvtColor(padded, cv2.COLOR_BGR2GRAY)
+                    clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8)).apply(gray_p)
+                    retry_items = _run_rapidocr_items(engine, cv2.cvtColor(clahe, cv2.COLOR_GRAY2BGR))
+                    items = [
+                        ([[max(0.0, pt[0] - pad), max(0.0, pt[1] - pad)] for pt in bx], tx, sc)
+                        for bx, tx, sc in retry_items
+                        if bx
+                    ]
                 page_tokens = _items_to_tokens(items, p.page_number, scale)
 
                 # Rescue rare 90/270-degree sideways phone photos when upright OCR reads almost nothing
