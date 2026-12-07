@@ -1,6 +1,6 @@
-"""Configuration constants, thresholds, document types, and disclaimers for DocuShield AI."""
+"""Configuration constants, thresholds, document types, and disclaimers for DocLocker."""
 
-APP_TITLE = "DocuShield AI – Defensive Document Forensics"
+APP_TITLE = "DocLocker – Defensive Document Forensics"
 APP_VERSION = "2.1.0"
 
 DOCUMENT_TYPES = [
@@ -19,7 +19,7 @@ MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
 MAX_PDF_PAGES = 10
 
 SHORT_DISCLAIMER = (
-    "Disclaimer: DocuShield AI highlights heuristic visual, structural, and rule-based anomalies for human review. "
+    "Disclaimer: DocLocker highlights heuristic visual, structural, and rule-based anomalies for human review. "
     "Findings indicate likelihood rather than conclusive legal proof of forgery."
 )
 

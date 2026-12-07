@@ -62,7 +62,7 @@ _FAVICON_SVG = (
 )
 
 st.set_page_config(
-    page_title="DocuShield AI | Document Verification & Forensics",
+    page_title="DocLocker | Document Verification & Forensics",
     page_icon=_FAVICON_SVG,
     layout="wide",
     initial_sidebar_state="expanded",
@@ -257,7 +257,7 @@ def main() -> None:
                     {shield_svg}
                 </div>
                 <div>
-                    <div style="font-size:15px; font-weight:700; color:var(--text); letter-spacing:-0.01em;">DocuShield AI</div>
+                    <div style="font-size:15px; font-weight:700; color:var(--text); letter-spacing:-0.01em;">DocLocker</div>
                     <div style="font-size:11px; color:var(--muted);">Detect. Verify. Protect.</div>
                 </div>
             </div>

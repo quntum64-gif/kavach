@@ -164,7 +164,7 @@ def generate_pdf_report(
     pdf.ln(3)
     pdf.set_font("Helvetica", "B", 8.5)
     pdf.set_text_color(100, 116, 139)
-    pdf.cell(0, 5, _safe_latin1("DocuShield AI - Powered by Quantum Coders"), align="C")
+    pdf.cell(0, 5, _safe_latin1("DocLocker - Powered by Quantum Coders"), align="C")
 
     raw_out = pdf.output()
     return bytes(raw_out)

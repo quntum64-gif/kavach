@@ -462,7 +462,7 @@ def sign_in_demo_user() -> Optional[Dict[str, Any]]:
         return None
     return {
         "uid": "demo-readonly-user",
-        "email": "demo@docushield.local",
+        "email": "demo@doclocker.local",
         "display_name": "Demo Analyst",
         "provider": "demo_readonly",
         "is_demo": True,

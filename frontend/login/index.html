@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>DocuShield AI — Sign In</title>
+<title>DocLocker — Sign In</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
@@ -520,7 +520,7 @@ html,body{
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
             </div>
             <div>
-              <div class="brand-name">DocuShield AI</div>
+              <div class="brand-name">DocLocker</div>
               <div class="brand-tag">Defensive Forensics Console</div>
             </div>
           </div>
@@ -822,7 +822,7 @@ html,body{
     pwMeter.classList.toggle("show",isUp&&passwordInput.value.length>0);
     passwordInput.setAttribute("autocomplete",isUp?"new-password":"current-password");
     formTitle.textContent=isUp?"Create your account":"Welcome back";
-    formSub.textContent=isUp?"Provision your DocuShield AI forensic workspace.":"Sign in to inspect scans, audit logs, and PDF reports.";
+    formSub.textContent=isUp?"Provision your DocLocker forensic workspace.":"Sign in to inspect scans, audit logs, and PDF reports.";
     submitLabel.textContent=isUp?"Create account":"Sign in";
     [nameErr,emailErr,pwErr].forEach(function(e){e.classList.remove("show");});
     feedbackBanner.classList.remove("show");

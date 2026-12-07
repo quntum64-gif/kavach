@@ -117,7 +117,7 @@ def render(
             st.download_button(
                 "Export CSV",
                 data=csv_buf.getvalue().encode("utf-8"),
-                file_name="docushield_verification_history.csv",
+                file_name="doclocker_verification_history.csv",
                 mime="text/csv",
                 **STRETCH_KW,
             )

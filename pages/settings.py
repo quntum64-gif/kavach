@@ -194,7 +194,7 @@ def render(
             ex1.download_button(
                 "Export History (CSV)",
                 data=_records_to_csv_bytes(records),
-                file_name="docushield_scan_history.csv",
+                file_name="doclocker_scan_history.csv",
                 mime="text/csv",
                 disabled=len(records) == 0,
                 **STRETCH_KW,
@@ -203,7 +203,7 @@ def render(
             ex2.download_button(
                 "Export History (JSON)",
                 data=json.dumps(records, indent=2, default=str).encode("utf-8"),
-                file_name="docushield_scan_history.json",
+                file_name="doclocker_scan_history.json",
                 mime="application/json",
                 disabled=len(records) == 0,
                 **STRETCH_KW,
