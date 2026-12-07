@@ -32,6 +32,7 @@ class LoadedPage:
     drawings: List[Dict[str, Any]] = field(default_factory=list)
     annotations: List[Dict[str, Any]] = field(default_factory=list)
     image_rects: List[Tuple[int, int, int, int]] = field(default_factory=list)
+    appended_stream_tokens: List[str] = field(default_factory=list)
 
 
 @dataclass
@@ -55,9 +56,9 @@ def _load_image(validation: ValidationResult, file_bytes: bytes) -> LoadedDocume
         with Image.open(io.BytesIO(file_bytes)) as img:
             img = ImageOps.exif_transpose(img)
             rgb = img.convert("RGB")
-            # Cap oversized camera/phone scans to 680px max side for fast, sharp forensics
-            if max(rgb.size) > 680:
-                rgb.thumbnail((680, 680), Image.Resampling.BILINEAR)
+            # Cap oversized camera/phone scans to 920px max side to preserve crisp small digits & table forensics
+            if max(rgb.size) > 920:
+                rgb.thumbnail((920, 920), Image.Resampling.BILINEAR)
             arr = np.array(rgb, dtype=np.uint8)
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise DocumentLoadError(f"Malformed or corrupted image file: {exc}") from exc
@@ -199,6 +200,22 @@ def _load_pdf(validation: ValidationResult, file_bytes: bytes) -> LoadedDocument
             except Exception:
                 pass
 
+            appended_stream_tokens: List[str] = []
+            try:
+                xrefs = page.get_contents() or []
+                if len(xrefs) >= 2:
+                    import re as _re_dl
+
+                    for extra_xref in xrefs[1:]:
+                        raw_s = doc.xref_stream(extra_xref) or b""
+                        if b"Tj" in raw_s or b"TJ" in raw_s:
+                            for m_lit in _re_dl.findall(rb"\(([^()]{1,40})\)", raw_s):
+                                s_dec = m_lit.decode("latin-1", errors="ignore").strip()
+                                if s_dec and any(ch.isdigit() for ch in s_dec):
+                                    appended_stream_tokens.append(s_dec)
+            except Exception:
+                pass
+
             pages.append(
                 LoadedPage(
                     page_number=idx + 1,
@@ -210,6 +227,7 @@ def _load_pdf(validation: ValidationResult, file_bytes: bytes) -> LoadedDocument
                     drawings=drawings,
                     annotations=annots,
                     image_rects=image_rects,
+                    appended_stream_tokens=appended_stream_tokens,
                 )
             )
     finally:
