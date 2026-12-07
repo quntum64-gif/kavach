@@ -127,12 +127,15 @@ def _load_pdf(validation: ValidationResult, file_bytes: bytes) -> LoadedDocument
                         if not txt:
                             continue
                         bx0, by0, bx1, by1 = sp.get("bbox", (0, 0, 0, 0))
+                        origin = sp.get("origin") or (bx0, by1)
                         spans.append(
                             {
                                 "text": txt,
                                 "font": sp.get("font", ""),
                                 "size": round(float(sp.get("size", 0.0)), 2),
                                 "color": sp.get("color", 0),
+                                "flags": int(sp.get("flags", 0) or 0),
+                                "origin_y": round(float(origin[1]) * zoom, 2),
                                 "bbox": (
                                     int(bx0 * zoom),
                                     int(by0 * zoom),

@@ -108,7 +108,7 @@ def append_ocr_alignment_indicators(
     """Append OCR bounding-box alignment anomalies onto an existing visual TamperingReport."""
     counter = len(report.indicators) + 1
     for page in doc.pages:
-        if not (doc.is_pdf and page.text_spans):
+        if not (doc.is_pdf and len(page.text_spans) >= 15):
             page_tokens = [t for t in ocr_tokens if t.page == page.page_number]
             align_inds = _analyze_ocr_alignment(page, page_tokens, start_idx=counter)
             for ind in align_inds:
@@ -479,6 +479,12 @@ def _analyze_local_noise(page: LoadedPage, is_pdf: bool, start_idx: int) -> List
     for idx_b in range(bh * bw):
         if g_std[idx_b] < 4.0:
             continue
+        blk = g_blocks[idx_b]
+        # Skip crisp high-contrast printed text cells on white paper (black ink + bright white background)
+        ink_ratio = float(np.mean(blk < 100))
+        paper_ratio = float(np.mean(blk > 225))
+        if ink_ratio > 0.06 and paper_ratio > 0.45:
+            continue
         by, bx = divmod(idx_b, bw)
         x0, y0 = bx * grid, by * grid
         block_stats.append((float(l_med[idx_b]), (x0, y0, x0 + grid, y0 + grid)))
@@ -590,12 +596,16 @@ def _analyze_copy_move_orb(page: LoadedPage, start_idx: int) -> List[TamperingIn
 
 
 def _analyze_pdf_font_anomalies(page: LoadedPage, start_idx: int) -> List[TamperingIndicator]:
-    """Check for mixed fonts, sizes, colors, or stacked overlaps on numeric rows in digital PDFs."""
+    """Check numeric spans in digital PDFs row-wise and column-wise for font, size, color, baseline, and overlap edits."""
     spans = page.text_spans
     if len(spans) < 2:
         return []
 
-    # Group spans by approximate Y-baseline (within 8px)
+    inds: List[TamperingIndicator] = []
+    flagged_boxes: List[Tuple[int, int, int, int]] = []
+    idx = start_idx
+
+    # 1. Row-wise checks (stacked text, baseline Y shift, size/font mismatch, ink color diff)
     rows: List[List[Dict[str, Any]]] = []
     for sp in sorted(spans, key=lambda s: s["bbox"][1]):
         cy = (sp["bbox"][1] + sp["bbox"][3]) / 2.0
@@ -609,25 +619,16 @@ def _analyze_pdf_font_anomalies(page: LoadedPage, start_idx: int) -> List[Tamper
         if not placed:
             rows.append([sp])
 
-    inds: List[TamperingIndicator] = []
-    idx = start_idx
     for r in rows:
         if len(r) < 2:
             continue
         num_spans = [s for s in r if any(ch.isdigit() for ch in (s.get("text") or ""))]
         if not num_spans:
             continue
-        fonts = {re.sub(r"^[A-Z]{6}\+", "", s["font"]) for s in r if s.get("font")}
-        sizes = [s["size"] for s in r if s.get("size", 0) > 0]
-        colors = {s.get("color", 0) for s in r}
-        x1 = min(s["bbox"][0] for s in r)
-        y1 = min(s["bbox"][1] for s in r)
-        x2 = max(s["bbox"][2] for s in r)
-        y2 = max(s["bbox"][3] for s in r)
 
-        # Check overlapping/stacked spans around numeric values (text pasted over existing PDF text)
+        # Stacked/overlapping spans on numeric text
         stacked_box = None
-        for i_a, sa in enumerate(num_spans):
+        for sa in num_spans:
             ax1, ay1, ax2, ay2 = sa["bbox"]
             for sb in r:
                 if sb is sa:
@@ -637,7 +638,7 @@ def _analyze_pdf_font_anomalies(page: LoadedPage, start_idx: int) -> List[Tamper
                 oy = max(0, min(ay2, by2) - max(ay1, by1))
                 area_a = max(1, (ax2 - ax1) * (ay2 - ay1))
                 if (ox * oy) / float(area_a) >= 0.35:
-                    stacked_box = (min(ax1, bx1), min(ay1, by1), max(ax2, bx2), max(ay2, by2))
+                    stacked_box = sa["bbox"]
                     break
             if stacked_box is not None:
                 break
@@ -656,46 +657,168 @@ def _analyze_pdf_font_anomalies(page: LoadedPage, start_idx: int) -> List[Tamper
                     bbox=stacked_box,
                 )
             )
+            flagged_boxes.append(stacked_box)
             idx += 1
-        elif len(fonts) >= 2 and sizes and ((max(sizes) - min(sizes) >= 1.0) or len(num_spans) >= 1):
-            is_big_diff = (max(sizes) - min(sizes)) >= 1.5
-            inds.append(
-                TamperingIndicator(
-                    id=f"IND-{idx:02d}",
-                    page=page.page_number,
-                    category="Typography Inconsistency",
-                    title="Mixed Font Family / Size on Numeric Row",
-                    description=f"Numeric row mixes fonts ({', '.join(sorted(fonts))}) and sizes ({min(sizes)}–{max(sizes)} pt).",
-                    severity="Medium" if is_big_diff else "Low",
-                    evidence_strength=0.76 if is_big_diff else 0.64,
-                    points=14 if is_big_diff else 9,
-                    bbox=num_spans[0]["bbox"] if len(num_spans) == 1 else (x1, y1, x2, y2),
-                )
-            )
-            idx += 1
-        elif len(colors) >= 2 and len({s.get("color", 0) for s in num_spans}) >= 1 and len(r) >= 2:
-            # Flag only if the numeric span color differs from majority row color
-            row_colors = [s.get("color", 0) for s in r]
-            majority_col = max(set(row_colors), key=row_colors.count)
-            diff_num = next((s for s in num_spans if s.get("color", 0) != majority_col), None)
-            if diff_num is not None:
+            if idx - start_idx >= 6:
+                return inds
+
+        # Baseline Y-origin shift on numeric spans vs other spans on the same row
+        row_oy = [float(s.get("origin_y", (s["bbox"][1] + s["bbox"][3]) / 2.0)) for s in r]
+        med_oy = float(np.median(row_oy))
+        for ns in num_spans:
+            if any(_boxes_overlap(ns["bbox"], fb) for fb in flagged_boxes):
+                continue
+            noy = float(ns.get("origin_y", (ns["bbox"][1] + ns["bbox"][3]) / 2.0))
+            if abs(noy - med_oy) >= 1.8:
                 inds.append(
                     TamperingIndicator(
                         id=f"IND-{idx:02d}",
                         page=page.page_number,
                         category="Typography Inconsistency",
-                        title="Edited Number Ink Color Mismatch",
-                        description=f"Numeric value '{diff_num['text']}' uses a different ink color than neighboring text on the row.",
-                        severity="Medium",
-                        evidence_strength=0.70,
-                        points=11,
-                        bbox=diff_num["bbox"],
+                        title="Edited Number Baseline Shift (PDF)",
+                        description=f"Number '{ns['text']}' baseline shifts by {abs(noy - med_oy):.1f}pt from the row.",
+                        severity="High",
+                        evidence_strength=0.82,
+                        points=15,
+                        bbox=ns["bbox"],
                     )
                 )
+                flagged_boxes.append(ns["bbox"])
                 idx += 1
+                if idx - start_idx >= 6:
+                    return inds
 
-        if idx - start_idx >= 5:
-            break
+        # Ink color mismatch on numeric span vs majority row color
+        row_colors = [s.get("color", 0) for s in r]
+        if len(set(row_colors)) >= 2:
+            maj_col = max(set(row_colors), key=row_colors.count)
+            for ns in num_spans:
+                if ns.get("color", 0) != maj_col and not any(_boxes_overlap(ns["bbox"], fb) for fb in flagged_boxes):
+                    inds.append(
+                        TamperingIndicator(
+                            id=f"IND-{idx:02d}",
+                            page=page.page_number,
+                            category="Typography Inconsistency",
+                            title="Edited Number Ink Color Mismatch",
+                            description=f"Numeric value '{ns['text']}' uses a different ink color than neighboring text on the row.",
+                            severity="Medium",
+                            evidence_strength=0.72,
+                            points=11,
+                            bbox=ns["bbox"],
+                        )
+                    )
+                    flagged_boxes.append(ns["bbox"])
+                    idx += 1
+                    break
+
+        # Numeric-to-numeric font/size mismatch on the same row (keeps label bold vs value regular safe)
+        if len(num_spans) >= 2:
+            raw_fonts = [s.get("font", "") for s in num_spans if s.get("font")]
+            sizes = [float(s.get("size", 0)) for s in num_spans if s.get("size", 0) > 0]
+            if raw_fonts and sizes:
+                maj_font = max(set(raw_fonts), key=raw_fonts.count)
+                med_sz = float(np.median(sizes))
+                for ns in num_spans:
+                    if any(_boxes_overlap(ns["bbox"], fb) for fb in flagged_boxes):
+                        continue
+                    f_diff = bool(ns.get("font") and ns.get("font") != maj_font)
+                    s_diff = abs(float(ns.get("size", med_sz)) - med_sz) >= 0.45
+                    if f_diff or s_diff:
+                        inds.append(
+                            TamperingIndicator(
+                                id=f"IND-{idx:02d}",
+                                page=page.page_number,
+                                category="Typography Inconsistency",
+                                title="Edited Number Font / Size Mismatch (PDF)",
+                                description=(
+                                    f"Numeric value '{ns['text']}' uses font '{ns.get('font')}' ({ns.get('size')}pt) "
+                                    f"differing from peer numbers on the row ({maj_font}, {med_sz}pt)."
+                                ),
+                                severity="High" if (f_diff and s_diff) else "Medium",
+                                evidence_strength=0.84 if (f_diff and s_diff) else 0.75,
+                                points=16 if (f_diff and s_diff) else 12,
+                                bbox=ns["bbox"],
+                            )
+                        )
+                        flagged_boxes.append(ns["bbox"])
+                        idx += 1
+                        break
+
+        if idx - start_idx >= 6:
+            return inds
+
+    # 2. Column-wise checks across table columns (catches numbers edited cleanly with different font subset / size / X-offset)
+    short_num_spans = [
+        s
+        for s in spans
+        if any(ch.isdigit() for ch in (s.get("text") or ""))
+        and len((s.get("text") or "").strip()) <= 16
+        and re.fullmatch(r"[\d,.\-/₹RsINRpPfF\s]+", (s.get("text") or "").strip())
+    ]
+    cols: List[List[Dict[str, Any]]] = []
+    for sp in sorted(short_num_spans, key=lambda s: (s["bbox"][0] + s["bbox"][2]) * 0.5):
+        cx = (sp["bbox"][0] + sp["bbox"][2]) * 0.5
+        placed = False
+        for c in cols:
+            col_cx = float(np.median([(x["bbox"][0] + x["bbox"][2]) * 0.5 for x in c]))
+            if abs(cx - col_cx) <= 22:
+                c.append(sp)
+                placed = True
+                break
+        if not placed:
+            cols.append([sp])
+
+    for col in cols:
+        if len(col) < 3 or (idx - start_idx) >= 6:
+            continue
+        c_fonts = [s.get("font", "") for s in col if s.get("font")]
+        c_sizes = [float(s.get("size", 0)) for s in col if s.get("size", 0) > 0]
+        c_colors = [s.get("color", 0) for s in col]
+        c_cxs = [(s["bbox"][0] + s["bbox"][2]) * 0.5 for s in col]
+        c_x2s = [float(s["bbox"][2]) for s in col]
+        if not c_fonts or not c_sizes:
+            continue
+        maj_font = max(set(c_fonts), key=c_fonts.count)
+        med_sz = float(np.median(c_sizes))
+        maj_col = max(set(c_colors), key=c_colors.count)
+        med_cx = float(np.median(c_cxs))
+        med_x2 = float(np.median(c_x2s))
+        cx_mad = float(np.median([abs(x - med_cx) for x in c_cxs]))
+        x2_mad = float(np.median([abs(x - med_x2) for x in c_x2s]))
+
+        for sp in col:
+            if (idx - start_idx) >= 6:
+                break
+            if any(_boxes_overlap(sp["bbox"], fb) for fb in flagged_boxes):
+                continue
+            reasons: List[str] = []
+            if sp.get("font") and sp.get("font") != maj_font:
+                reasons.append(f"font '{sp.get('font')}' vs column '{maj_font}'")
+            if abs(float(sp.get("size", med_sz)) - med_sz) >= 0.4:
+                reasons.append(f"size {sp.get('size')}pt vs column {med_sz}pt")
+            if sp.get("color", 0) != maj_col:
+                reasons.append("different ink color")
+            sp_cx = (sp["bbox"][0] + sp["bbox"][2]) * 0.5
+            sp_x2 = float(sp["bbox"][2])
+            if (cx_mad <= 2.0 and abs(sp_cx - med_cx) >= 5.0) and (x2_mad <= 2.0 and abs(sp_x2 - med_x2) >= 5.0):
+                reasons.append(f"horizontal column shift ({abs(sp_cx - med_cx):.1f}px)")
+
+            if reasons:
+                inds.append(
+                    TamperingIndicator(
+                        id=f"IND-{idx:02d}",
+                        page=page.page_number,
+                        category="Typography Inconsistency",
+                        title="Edited Number in Table Column (PDF)",
+                        description=f"Value '{sp['text']}' differs from its column: {'; '.join(reasons)}.",
+                        severity="High" if len(reasons) >= 2 or "font" in reasons[0] else "Medium",
+                        evidence_strength=0.86 if len(reasons) >= 2 else 0.76,
+                        points=16 if len(reasons) >= 2 else 12,
+                        bbox=sp["bbox"],
+                    )
+                )
+                flagged_boxes.append(sp["bbox"])
+                idx += 1
 
     return inds
 
@@ -841,6 +964,77 @@ def _analyze_ocr_alignment(page: LoadedPage, tokens: List[OCRToken], start_idx: 
                                 "Edited Number Edge / Sharpness Mismatch",
                                 tok,
                                 f"Numeric value '{tok.text}' stroke sharpness ({tok_lap:.1f}) diverges from page median ({med_lap:.1f}).",
+                            )
+                        )
+
+            # 3. Vertical column-wise consistency on short numeric OCR tokens (height, X-shift, ink darkness)
+            short_num_toks = [
+                t
+                for t in num_tokens
+                if len((t.text or "").strip()) <= 14
+                and re.fullmatch(r"[\d,.\-/₹RsINRpPfF\s]+", (t.text or "").strip())
+            ]
+            cols: List[List[OCRToken]] = []
+            for t in sorted(short_num_toks, key=lambda item: (item.bbox[0] + item.bbox[2]) * 0.5):
+                cx = (t.bbox[0] + t.bbox[2]) * 0.5
+                placed = False
+                for col in cols:
+                    col_cx = float(np.median([(x.bbox[0] + x.bbox[2]) * 0.5 for x in col]))
+                    if abs(cx - col_cx) <= 20:
+                        col.append(t)
+                        placed = True
+                        break
+                if not placed:
+                    cols.append([t])
+
+            for col in cols:
+                if len(col) < 3:
+                    continue
+                c_hs = [max(1, x.bbox[3] - x.bbox[1]) for x in col]
+                c_cxs = [(x.bbox[0] + x.bbox[2]) * 0.5 for x in col]
+                c_x2s = [float(x.bbox[2]) for x in col]
+                med_ch = float(np.median(c_hs))
+                med_ccx = float(np.median(c_cxs))
+                med_cx2 = float(np.median(c_x2s))
+                ccx_mad = float(np.median([abs(v - med_ccx) for v in c_cxs]))
+                cx2_mad = float(np.median([abs(v - med_cx2) for v in c_x2s]))
+
+                c_inks: List[Tuple[OCRToken, float]] = []
+                for x in col:
+                    x1 = max(0, min(w_img - 1, x.bbox[0]))
+                    y1 = max(0, min(h_img - 1, x.bbox[1]))
+                    x2 = max(x1 + 1, min(w_img, x.bbox[2]))
+                    y2 = max(y1 + 1, min(h_img, x.bbox[3]))
+                    patch = gray[y1:y2, x1:x2]
+                    dark = patch[patch < 150]
+                    if dark.size > 0:
+                        c_inks.append((x, float(np.mean(dark))))
+                med_ink = float(np.median([v for _, v in c_inks])) if len(c_inks) >= 3 else -1.0
+                ink_mad = float(np.median([abs(v - med_ink) for _, v in c_inks])) if len(c_inks) >= 3 else 0.0
+                ink_map = {id(t): v for t, v in c_inks}
+
+                for t in col:
+                    if any(_boxes_overlap(t.bbox, fb) for fb in flagged_boxes):
+                        continue
+                    th = max(1, t.bbox[3] - t.bbox[1])
+                    tcx = (t.bbox[0] + t.bbox[2]) * 0.5
+                    tx2 = float(t.bbox[2])
+                    col_reasons: List[str] = []
+                    if med_ch >= 10 and abs(th - med_ch) / med_ch >= 0.24:
+                        col_reasons.append(f"height ({th}px vs column {med_ch:.0f}px)")
+                    if (ccx_mad <= 2.2 and abs(tcx - med_ccx) >= 5.5) and (cx2_mad <= 2.2 and abs(tx2 - med_cx2) >= 5.5):
+                        col_reasons.append(f"horizontal column shift ({abs(tcx - med_ccx):.1f}px)")
+                    if med_ink >= 0 and id(t) in ink_map and ink_mad <= 8.0:
+                        ink_diff = abs(ink_map[id(t)] - med_ink)
+                        if ink_diff >= 24.0:
+                            col_reasons.append(f"ink darkness shift ({ink_map[id(t)]:.0f} vs {med_ink:.0f})")
+                    if col_reasons:
+                        candidates.append(
+                            (
+                                2.8 + len(col_reasons),
+                                "Edited Number in Table Column",
+                                t,
+                                f"Numeric value '{t.text}' differs from its column: {'; '.join(col_reasons)}.",
                             )
                         )
 

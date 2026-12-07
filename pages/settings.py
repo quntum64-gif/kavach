@@ -256,3 +256,8 @@ def render(
             st.markdown(f"- **Allowed Formats:** `{', '.join(sorted(ALLOWED_EXTENSIONS)).upper()}`")
             st.markdown(f"- **Upload Caps:** `{MAX_FILE_SIZE_MB} MB / {MAX_PDF_PAGES} pages max`")
         st.caption(fb_service.status.message)
+
+    render_html(
+        "<div style='font-size:12px; color:var(--muted); text-align:center; margin-top:22px; padding:8px 0; letter-spacing:0.03em;'>"
+        "Powered by <span style='color:var(--primary-text); font-weight:600;'>Quantum Coders</span></div>"
+    )

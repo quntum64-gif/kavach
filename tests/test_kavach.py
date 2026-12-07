@@ -276,7 +276,7 @@ def test_whole_document_numeric_edit_detection_on_image_and_pdf():
     assert len(rep_img.indicators) >= 1
     assert any("9500" in ind.description for ind in rep_img.indicators)
 
-    # 2. Digital PDF: numeric span with mismatched ink color on the same row
+    # 2. Digital PDF: numeric span with mismatched ink color or font/baseline in column
     pdf_page = LoadedPage(
         page_number=1,
         image_rgb=np.full((800, 600, 3), 255, dtype=np.uint8),
@@ -284,11 +284,31 @@ def test_whole_document_numeric_edit_detection_on_image_and_pdf():
         height=800,
         embedded_text="Invoice Subtotal 1000.00 Grand Total 9999.00",
         text_spans=[
-            {"text": "Grand Total", "font": "Helvetica", "size": 11.0, "color": 0x111111, "bbox": (50, 200, 150, 215)},
-            {"text": "9999.00", "font": "Helvetica", "size": 11.0, "color": 0x0000FF, "bbox": (260, 200, 330, 215)},
+            {"text": "Grand Total", "font": "AAA+Helvetica", "size": 11.0, "color": 0x111111, "origin_y": 212.0, "bbox": (50, 200, 150, 215)},
+            {"text": "9999.00", "font": "AAA+Helvetica", "size": 11.0, "color": 0x0000FF, "origin_y": 212.0, "bbox": (260, 200, 330, 215)},
+            {"text": "20", "font": "AAA+Times", "size": 11.0, "color": 0x111111, "origin_y": 260.0, "bbox": (400, 248, 420, 263)},
+            {"text": "25", "font": "AAA+Times", "size": 11.0, "color": 0x111111, "origin_y": 290.0, "bbox": (400, 278, 420, 293)},
+            {"text": "94", "font": "BBB+Arial", "size": 11.0, "color": 0x111111, "origin_y": 320.0, "bbox": (400, 308, 420, 323)},
         ],
     )
     val_pdf = ValidationResult("edited_num.pdf", "pdf", "application/pdf", 2048)
     doc_pdf = LoadedDocument(validation=val_pdf, raw_bytes=b"%PDF-1.7", is_pdf=True, pages=[pdf_page], pdf_metadata={})
     rep_pdf = detect_visual_tampering(doc_pdf)
-    assert any(ind.title == "Edited Number Ink Color Mismatch" for ind in rep_pdf.indicators)
+    assert any(ind.title == "Edited Number Ink Color Mismatch" and ind.bbox == (260, 200, 330, 215) for ind in rep_pdf.indicators)
+    assert any(ind.title == "Edited Number in Table Column (PDF)" and ind.bbox == (400, 308, 420, 323) for ind in rep_pdf.indicators)
+
+    # 3. Crisp printed black-on-white multi-line text must NOT trigger Noise Floor Anomaly false positives
+    import cv2
+
+    clean_sheet = np.full((512, 512, 3), 255, dtype=np.uint8)
+    cv2.putText(clean_sheet, "ANALYSIS & DESIGN OF", (130, 215), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (15, 15, 15), 2)
+    cv2.putText(clean_sheet, "ALGORITHMS LAB", (130, 240), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (15, 15, 15), 2)
+    clean_pg = LoadedPage(page_number=1, image_rgb=clean_sheet, width=512, height=512)
+    clean_doc = LoadedDocument(
+        validation=ValidationResult("clean_sheet.png", "png", "image/png", 4096),
+        raw_bytes=b"png",
+        is_pdf=False,
+        pages=[clean_pg],
+    )
+    clean_rep = detect_visual_tampering(clean_doc)
+    assert not any(ind.category == "Noise Floor Anomaly" for ind in clean_rep.indicators)
