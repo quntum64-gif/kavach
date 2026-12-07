@@ -252,3 +252,43 @@ def test_pdf_embedded_raster_overlay_detection():
     doc = LoadedDocument(validation=val, raw_bytes=b"%PDF-1.7", is_pdf=True, pages=[page], pdf_metadata={})
     rep = detect_visual_tampering(doc)
     assert any(ind.title == "Embedded Raster Patch Over PDF Text" for ind in rep.indicators)
+
+
+def test_whole_document_numeric_edit_detection_on_image_and_pdf():
+    from core.ocr_extractor import OCRToken
+    from core.tampering_detector import TamperingReport, append_ocr_alignment_indicators, detect_visual_tampering
+
+    # 1. Raster image: numeric token shifted vertically & spliced at a higher compression residual
+    rng = np.random.default_rng(7)
+    base_img = np.clip(242 + rng.normal(0, 2, (400, 600, 3)), 0, 255).astype(np.uint8)
+    # Paint a spliced bright-sharp JPEG block over the edited number region (300..380, 110..145)
+    base_img[110:145, 300:380] = 255
+    base_img[118:136, 310:370] = 15  # crisp high-frequency edited digits block
+    page_img = LoadedPage(page_number=1, image_rgb=base_img, width=600, height=400)
+    val_img = ValidationResult("edited_num.png", "png", "image/png", 4096)
+    doc_img = LoadedDocument(validation=val_img, raw_bytes=b"png", is_pdf=False, pages=[page_img])
+    toks = [
+        OCRToken(page=1, text="Total", confidence=0.99, bbox=(40, 120, 120, 142)),
+        OCRToken(page=1, text="Amount", confidence=0.99, bbox=(130, 120, 220, 142)),
+        OCRToken(page=1, text="9500", confidence=0.97, bbox=(302, 108, 378, 144)),  # vertically shifted + taller + spliced
+    ]
+    rep_img = append_ocr_alignment_indicators(doc_img, TamperingReport(), toks)
+    assert len(rep_img.indicators) >= 1
+    assert any("9500" in ind.description for ind in rep_img.indicators)
+
+    # 2. Digital PDF: numeric span with mismatched ink color on the same row
+    pdf_page = LoadedPage(
+        page_number=1,
+        image_rgb=np.full((800, 600, 3), 255, dtype=np.uint8),
+        width=600,
+        height=800,
+        embedded_text="Invoice Subtotal 1000.00 Grand Total 9999.00",
+        text_spans=[
+            {"text": "Grand Total", "font": "Helvetica", "size": 11.0, "color": 0x111111, "bbox": (50, 200, 150, 215)},
+            {"text": "9999.00", "font": "Helvetica", "size": 11.0, "color": 0x0000FF, "bbox": (260, 200, 330, 215)},
+        ],
+    )
+    val_pdf = ValidationResult("edited_num.pdf", "pdf", "application/pdf", 2048)
+    doc_pdf = LoadedDocument(validation=val_pdf, raw_bytes=b"%PDF-1.7", is_pdf=True, pages=[pdf_page], pdf_metadata={})
+    rep_pdf = detect_visual_tampering(doc_pdf)
+    assert any(ind.title == "Edited Number Ink Color Mismatch" for ind in rep_pdf.indicators)

@@ -378,6 +378,45 @@ def analyze_document(
                 )
             )
 
+    # Document-wide numeric integrity summary across all extracted digits/numbers on all pages
+    num_tokens_count = sum(1 for tok in fields.ocr_tokens if any(ch.isdigit() for ch in (tok.text or "")))
+    if num_tokens_count == 0 and fields.raw_text:
+        num_tokens_count = len(re.findall(r"\b\d[\d,./:-]*\b", fields.raw_text))
+    num_edit_inds = [
+        ind
+        for ind in tampering.indicators
+        if any(
+            kw in (ind.category or "").lower() or kw in (ind.title or "").lower()
+            for kw in ("numeric", "edited number", "typography")
+        )
+    ]
+    if num_edit_inds:
+        has_high_num = any(ind.severity == "High" for ind in num_edit_inds)
+        checks.append(
+            ConsistencyCheckResult(
+                check_name="Document-Wide Numeric Integrity Scan",
+                status="fail",
+                scope="Numeric Forensics",
+                severity="High" if has_high_num else "Medium",
+                details=(
+                    f"Inspected {num_tokens_count} numeric value(s) across {len(loaded_doc.pages)} page(s); "
+                    f"detected {len(num_edit_inds)} potential number edit anomaly(s)."
+                ),
+                points=0,  # Points already counted in tampering.indicators to avoid double-counting
+            )
+        )
+    elif num_tokens_count > 0:
+        checks.append(
+            ConsistencyCheckResult(
+                check_name="Document-Wide Numeric Integrity Scan",
+                status="pass",
+                scope="Numeric Forensics",
+                severity="Low",
+                details=f"Inspected all {num_tokens_count} numeric value(s) across {len(loaded_doc.pages)} page(s); no font, baseline, or compression edits detected.",
+                points=0,
+            )
+        )
+
     if quality_warnings:
         checks.append(
             ConsistencyCheckResult(

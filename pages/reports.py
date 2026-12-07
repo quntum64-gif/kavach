@@ -94,7 +94,11 @@ def render_report_body(
         with st.container(border=True):
             p_head, p_tog = st.columns([1.2, 1.0], vertical_alignment="center")
             p_head.markdown("<div class='ds-section-title'>Document Preview</div>", unsafe_allow_html=True)
-            show_ela = p_tog.toggle("ELA Heatmap", value=False, key=f"{key_prefix}_ela_{out.document_id}")
+            show_ela = p_tog.toggle(
+                "ELA Heatmap",
+                value=bool(st.session_state.get("pref_default_ela", False)),
+                key=f"{key_prefix}_ela_{out.document_id}",
+            )
 
             pages = sorted(out.annotated_pages_rgb.keys())
             sel_pg = 1

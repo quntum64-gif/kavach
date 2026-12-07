@@ -63,7 +63,35 @@ def _get_firestore_db():
     return None
 
 
+def clear_user_session_state() -> None:
+    """Clear authenticated session keys cleanly on Logout / Sign Out."""
+    for _k in (
+        "user",
+        "last_activity_ts",
+        "_login_feedback",
+        "_last_login_nonce",
+        "_active_owner_uid",
+        "session_results",
+        "last_analysis",
+        "last_input_payload",
+        "selected_report_doc_id",
+        "_fb_records_session",
+        "_fb_records_session_owner",
+        "_fb_records_session_gen",
+        "_merged_records_cache",
+        "_warm_loaded",
+        "global_search",
+    ):
+        st.session_state.pop(_k, None)
+
+
 def get_session_timeout_seconds() -> int:
+    try:
+        pref_mins = st.session_state.get("pref_session_timeout_mins")
+        if pref_mins is not None:
+            return max(5, int(pref_mins)) * 60
+    except Exception:
+        pass
     raw = read_config_secret("SESSION_TIMEOUT_MINUTES", "30")
     try:
         mins = max(1, int(raw))

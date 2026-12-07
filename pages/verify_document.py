@@ -132,7 +132,7 @@ def render(
             with c_opt1:
                 force_ocr = st.checkbox(
                     "High-Res Deep OCR (slower — PDFs only)",
-                    value=False,
+                    value=bool(st.session_state.get("pref_default_deep_ocr", False)),
                     key="ds_force_ocr",
                     help="Only needed for scanned PDFs with tiny text. Images already run fast OCR automatically.",
                 )

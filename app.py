@@ -188,7 +188,12 @@ def main() -> None:
     user = st.session_state["user"]
 
     is_demo = bool(user.get("is_demo", False))
-    analyst_id = str(user.get("display_name") or st.session_state.get("analyst_id") or "Analyst")
+    analyst_id = str(
+        st.session_state.get("pref_display_name")
+        or user.get("display_name")
+        or st.session_state.get("analyst_id")
+        or "Analyst"
+    )
     st.session_state["analyst_id"] = analyst_id
     owner_uid = str(user.get("uid") or user.get("email") or analyst_id).strip()
 
@@ -324,7 +329,7 @@ def main() -> None:
 
             sync_fb = st.checkbox(
                 "Sync to Firestore",
-                value=fb_service.is_connected,
+                value=bool(st.session_state.get("pref_default_sync_fb", True)) and fb_service.is_connected,
                 disabled=not fb_service.is_connected,
                 key="sb_sync_fb",
             )
@@ -351,24 +356,9 @@ def main() -> None:
         except TypeError:
             logout_clicked = st.button("Logout", key="sb_logout_btn", **STRETCH_KW)
         if logout_clicked:
-            for _k in (
-                "user",
-                "last_activity_ts",
-                "_login_feedback",
-                "_last_login_nonce",
-                "_active_owner_uid",
-                "session_results",
-                "last_analysis",
-                "last_input_payload",
-                "selected_report_doc_id",
-                "_fb_records_session",
-                "_fb_records_session_owner",
-                "_fb_records_session_gen",
-                "_merged_records_cache",
-                "_warm_loaded",
-                "global_search",
-            ):
-                st.session_state.pop(_k, None)
+            from services.auth import clear_user_session_state
+
+            clear_user_session_state()
             st.rerun()
 
         render_html(
