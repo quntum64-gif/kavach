@@ -35,7 +35,8 @@ class RiskAssessment:
     color_hex: str
     summary: str
     factors: List[RiskFactor] = field(default_factory=list)
-    verdict: str = "Likely Authentic"  # "Likely Authentic", "Needs Review", "Likely Suspicious"
+    verdict: str = "Likely Authentic"  # "Likely Authentic", "Needs Review", "Likely Suspicious", "Cannot Determine"
+    confidence: int = 85  # 0 to 100
 
 
 _NOISY_PIXEL_CATEGORIES = frozenset(
@@ -51,6 +52,7 @@ def compute_risk_score(
     indicators: List[TamperingIndicator],
     checks: List[ConsistencyCheckResult],
     source_classification: str = "",
+    insufficient_evidence: bool = False,
 ) -> RiskAssessment:
     """Aggregate heuristic points from tampering indicators and consistency failures with multi-signal calibration."""
     has_rule_fail = any(c.status == "fail" for c in checks)
@@ -115,10 +117,22 @@ def compute_risk_score(
         raw_total = min(raw_total, 16)
     score = max(0, min(100, int(round(raw_total))))
 
+    if insufficient_evidence and score == 0:
+        return RiskAssessment(
+            score=0,
+            level="Low Risk",
+            color_hex="#60A5FA",
+            summary="Cannot Determine: insufficient readable text or visual tampering evidence extracted; manual verification recommended.",
+            factors=factors,
+            verdict="Cannot Determine",
+            confidence=25,
+        )
+
     if score <= RISK_LOW_MAX:
         level = "Low Risk"
         verdict = "Likely Authentic"
         color_hex = "#22C55E"
+        confidence = min(98, max(70, 96 - score))
         summary = (
             "Likely authentic: no significant tampering or structural anomalies detected. Standard verification still applies."
         )
@@ -126,6 +140,7 @@ def compute_risk_score(
         level = "Medium Risk"
         verdict = "Needs Review"
         color_hex = "#F59E0B"
+        confidence = min(90, max(55, 50 + score // 2))
         summary = (
             "Needs manual review: moderate visual, metadata, or field consistency anomalies were detected."
         )
@@ -133,6 +148,7 @@ def compute_risk_score(
         level = "High Risk"
         verdict = "Likely Suspicious"
         color_hex = "#EF4444"
+        confidence = min(99, max(78, 30 + int(score * 0.7)))
         summary = (
             "Likely suspicious: multiple high-weight forensic or arithmetic anomalies detected. Escalate before approval."
         )
@@ -144,4 +160,5 @@ def compute_risk_score(
         summary=summary,
         factors=factors,
         verdict=verdict,
+        confidence=confidence,
     )

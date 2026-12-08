@@ -461,3 +461,48 @@ def test_vtu_pass_fail_rules_dates_and_screenshot_risk_calibration():
     # Failed rule prevents downgrade -> stays Medium/High Risk
     risk_forged = compute_risk_score(noisy_ela, res_bad.checks, source_classification="Screenshot / Re-compressed Image")
     assert risk_forged.score >= 31
+
+
+def test_universal_checks_unknown_doc_chronology_and_multi_signal_corroboration():
+    from core.consistency_checker import run_universal_content_checks
+    from core.ocr_extractor import ExtractedFields
+    from core.risk_scorer import compute_risk_score
+    from core.tampering_detector import TamperingIndicator, _corroborate_multi_signal_regions
+    from core.visualizer import render_annotated_pages
+
+    # 1. Unknown document (e.g. generic letter/contract/medical note) falls back cleanly
+    generic_text = "To Whom It May Concern\nProject Confirmation Letter\nDate of Issue: 2025-05-01"
+    clf_gen = detector_registry.classify(generic_text, _make_dummy_ctx(generic_text, "Auto-detect").doc)
+    assert clf_gen.predicted_type == "General / Unknown Document"
+    assert clf_gen.is_unsure is True
+
+    # 2. Date chronology mismatch (DOB after Issue Date) + arithmetic mismatch caught universally
+    bad_fields = ExtractedFields(
+        raw_text="Medical Certificate\nBirth Date: 2024-06-15\nIssue Date: 2022-01-10\nFee breakdown: 500 + 200 = 900"
+    )
+    univ_bad = run_universal_content_checks(bad_fields, None, [])
+    assert any(c.check_name == "Universal Date & Chronology Check" and c.status == "fail" for c in univ_bad)
+    assert any(c.check_name == "Universal Arithmetic Consistency" and c.status == "fail" for c in univ_bad)
+
+    # 3. Single weak ELA indicator => Low, no box drawn; overlapping 2nd signal => High!
+    pg = LoadedPage(page_number=1, image_rgb=np.full((300, 300, 3), 255, dtype=np.uint8), width=300, height=300)
+    doc = LoadedDocument(ValidationResult("a.png", "png", "image/png", 1024), b"png", False, [pg])
+    lone_ela = [
+        TamperingIndicator("IND-01", 1, "Compression Anomaly (ELA)", "ELA", "Weak ELA", "High", 0.8, 18, (50, 50, 120, 120))
+    ]
+    _corroborate_multi_signal_regions(lone_ela)
+    assert lone_ela[0].severity == "Low" and lone_ela[0].points == 6
+    # Canvas should remain untouched white (no red/yellow box drawn for single weak signal)
+    rendered = render_annotated_pages(doc, lone_ela)[1]
+    assert int(np.min(rendered)) == 255
+
+    two_signals = [
+        TamperingIndicator("IND-01", 1, "Compression Anomaly (ELA)", "ELA", "ELA", "Medium", 0.7, 10, (50, 50, 120, 120)),
+        TamperingIndicator("IND-02", 1, "Numeric Field Forensics", "Edited", "Ink/whiteout", "High", 0.85, 20, (60, 60, 100, 90)),
+    ]
+    _corroborate_multi_signal_regions(two_signals)
+    assert two_signals[0].severity == "High" and two_signals[0].points >= 22
+
+    # 4. Insufficient evidence => Cannot Determine
+    cant_det = compute_risk_score([], [], insufficient_evidence=True)
+    assert cant_det.verdict == "Cannot Determine" and cant_det.confidence <= 30

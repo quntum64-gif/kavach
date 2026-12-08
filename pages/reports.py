@@ -161,11 +161,15 @@ def render_report_body(
         from core.config import DOCUMENT_TYPES
 
         conf_pct = int(round(out.classification_confidence * 100))
+        verdict_conf = int(getattr(out.risk, "confidence", conf_pct) or conf_pct)
+        src_cls = str((out.tampering.metadata_summary or {}).get("source_classification") or "Document")
         c_cls_l, c_cls_m, c_cls_r = st.columns([1.8, 1.2, 0.75], vertical_alignment="center")
         c_cls_l.markdown(
             f"<div style='font-size:12.5px; color:var(--muted);'>"
             f"Type: <strong style='color:var(--text);'>{html.escape(out.document_type)}</strong> "
-            f"<span class='ds-pill primary' style='margin-left:4px;'>{conf_pct}%</span></div>",
+            f"<span class='ds-pill primary' style='margin-left:4px;'>{conf_pct}%</span> "
+            f"<span class='ds-pill' style='margin-left:4px;'>{html.escape(src_cls)}</span> "
+            f"<span class='ds-pill' style='margin-left:4px;'>Verdict Conf: {verdict_conf}%</span></div>",
             unsafe_allow_html=True,
         )
         override_opts = [t for t in DOCUMENT_TYPES if t != "Auto-detect"]
@@ -200,16 +204,30 @@ def render_report_body(
             render_html(
                 "<div class='ds-section-title' style='margin-bottom:10px;'>Why this score</div>"
             )
-            for chk in out.consistency_checks:
-                st_low = (chk.status or "").strip().lower()
-                if st_low == "pass":
-                    ic_k, tone, col_h = "check-circle-2", "success", "#34D399"
-                elif st_low in ("skipped", "info"):
-                    ic_k, tone, col_h = "minus-circle", "info", "#60A5FA"
-                elif st_low in ("warning", "warn"):
-                    ic_k, tone, col_h = "alert-triangle", "warning", "#F5B94C"
-                else:
-                    ic_k, tone, col_h = "x-circle", "danger", "#FB7185"
+            passed_chks = [c for c in out.consistency_checks if (c.status or "").strip().lower() == "pass"]
+            skipped_chks = [c for c in out.consistency_checks if (c.status or "").strip().lower() in ("skipped", "info")]
+            flagged_chks = [c for c in out.consistency_checks if (c.status or "").strip().lower() not in ("pass", "skipped", "info")]
+
+            for ind in out.tampering.indicators:
+                tone = "danger" if ind.severity == "High" else ("warning" if ind.severity == "Medium" else "info")
+                col_h = "#FB7185" if ind.severity == "High" else ("#F5B94C" if ind.severity == "Medium" else "#60A5FA")
+                ic = lucide_svg("alert-triangle", 15, col_h)
+                render_html(
+                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:10px 12px; margin-bottom:8px; border-radius:10px; background:var(--surface-2); border:1px solid var(--border);'>"
+                    f"<div style='padding-top:2px;'>{ic}</div>"
+                    f"<div style='flex:1; min-width:0;'>"
+                    f"<div style='display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;'>"
+                    f"<span style='font-size:13px; font-weight:600; color:var(--text);'>[{html.escape(ind.id)} &bull; Page {ind.page}] {html.escape(ind.title)}</span>"
+                    f"<span class='ds-pill {tone}'>{html.escape(ind.severity)} &bull; +{ind.points}</span></div>"
+                    f"<div style='font-size:12px; color:var(--muted); margin-top:3px;'>{html.escape(ind.description)}</div>"
+                    f"</div></div>"
+                )
+            for chk in flagged_chks:
+                ic_k, tone, col_h = (
+                    ("alert-triangle", "warning", "#F5B94C")
+                    if (chk.status or "").strip().lower() in ("warning", "warn")
+                    else ("x-circle", "danger", "#FB7185")
+                )
                 ic = lucide_svg(ic_k, 15, col_h)
                 render_html(
                     f"<div style='display:flex; gap:10px; align-items:flex-start; padding:10px 12px; margin-bottom:8px; border-radius:10px; background:var(--surface-2); border:1px solid var(--border);'>"
@@ -221,20 +239,30 @@ def render_report_body(
                     f"<div style='font-size:12px; color:var(--muted); margin-top:3px;'>{html.escape(chk.details)}</div>"
                     f"</div></div>"
                 )
-            for ind in out.tampering.indicators:
-                tone = "danger" if ind.severity == "High" else "warning"
-                col_h = "#FB7185" if ind.severity == "High" else "#F5B94C"
-                ic = lucide_svg("alert-triangle", 15, col_h)
+            for chk in passed_chks:
+                ic = lucide_svg("check-circle-2", 15, "#34D399")
                 render_html(
                     f"<div style='display:flex; gap:10px; align-items:flex-start; padding:10px 12px; margin-bottom:8px; border-radius:10px; background:var(--surface-2); border:1px solid var(--border);'>"
                     f"<div style='padding-top:2px;'>{ic}</div>"
                     f"<div style='flex:1; min-width:0;'>"
                     f"<div style='display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;'>"
-                    f"<span style='font-size:13px; font-weight:600; color:var(--text);'>[Page {ind.page}] {html.escape(ind.title)}</span>"
-                    f"<span class='ds-pill {tone}'>{html.escape(ind.severity)} &bull; +{ind.points}</span></div>"
-                    f"<div style='font-size:12px; color:var(--muted); margin-top:3px;'>{html.escape(ind.description)}</div>"
+                    f"<span style='font-size:13px; font-weight:600; color:var(--text);'>{html.escape(chk.check_name)}</span>"
+                    f"<span class='ds-pill success'>Passed &bull; +0</span></div>"
+                    f"<div style='font-size:12px; color:var(--muted); margin-top:3px;'>{html.escape(chk.details)}</div>"
                     f"</div></div>"
                 )
+            if skipped_chks:
+                with st.expander(f"Checks skipped / external info ({len(skipped_chks)})", expanded=False):
+                    for chk in skipped_chks:
+                        ic = lucide_svg("minus-circle", 15, "#60A5FA")
+                        render_html(
+                            f"<div style='display:flex; gap:10px; align-items:flex-start; padding:8px 10px; margin-bottom:6px; border-radius:8px; background:var(--surface-2); border:1px solid var(--border);'>"
+                            f"<div style='padding-top:2px;'>{ic}</div>"
+                            f"<div style='flex:1; min-width:0;'>"
+                            f"<div style='font-size:12.5px; font-weight:600; color:var(--text);'>{html.escape(chk.check_name)}</div>"
+                            f"<div style='font-size:12px; color:var(--muted); margin-top:2px;'>{html.escape(chk.details)}</div>"
+                            f"</div></div>"
+                        )
 
         with st.container(border=True):
             render_html(
@@ -242,8 +270,8 @@ def render_report_body(
             )
             render_extracted_details_grid(out.detector_fields, out.missing_fields)
 
-        # Action Bar: Download PDF | Export JSON | Re-scan | Delete
-        b1, b2, b3, b4 = st.columns(4, gap="small")
+        # Action Bar: Download PDF | Export JSON | Re-scan | False Alarm | Delete
+        b1, b2, b3, b4, b5 = st.columns(5, gap="small")
         with b1:
             st.download_button(
                 "Download PDF",
@@ -258,12 +286,37 @@ def render_report_body(
             json_payload = json.dumps(
                 {
                     "document_id": out.document_id,
-                    "document_type": out.document_type,
-                    "risk_score": out.risk.score,
+                    "file_type": src_cls,
+                    "doc_type": out.document_type,
                     "verdict": out.verdict,
+                    "confidence": verdict_conf,
+                    "risk_score": out.risk.score,
+                    "findings": [
+                        {
+                            "region_id": ind.id,
+                            "page": ind.page,
+                            "bbox": list(ind.bbox) if ind.bbox else None,
+                            "signal_type": ind.category,
+                            "severity": ind.severity,
+                            "score": ind.points,
+                            "reason": ind.description,
+                        }
+                        for ind in out.tampering.indicators
+                    ]
+                    + [
+                        {
+                            "region_id": c.check_name,
+                            "signal_type": c.scope,
+                            "severity": c.severity,
+                            "score": c.points,
+                            "reason": c.details,
+                        }
+                        for c in flagged_chks
+                    ],
+                    "checks_passed": [c.check_name for c in passed_chks],
+                    "checks_skipped": [{"check": c.check_name, "reason": c.details} for c in skipped_chks],
                     "extracted_fields": out.detector_fields,
                     "missing_fields": out.missing_fields,
-                    "checks": [c.to_dict() if hasattr(c, "to_dict") else vars(c) for c in out.consistency_checks],
                 },
                 indent=2,
             ).encode("utf-8")
@@ -282,6 +335,28 @@ def render_report_body(
                 st.session_state["nav_page"] = "Verify Document"
                 st.rerun()
         with b4:
+            if st.button("False Alarm", **STRETCH_KW, key=f"{key_prefix}_fa_{out.document_id}"):
+                fa_log = st.session_state.setdefault("false_alarm_log", [])
+                fa_entry = {
+                    "document_id": out.document_id,
+                    "doc_type": out.document_type,
+                    "file_type": src_cls,
+                    "score": out.risk.score,
+                }
+                if fa_entry not in fa_log:
+                    fa_log.append(fa_entry)
+                if fb_service and fb_service.is_connected:
+                    from services.firestore import log_audit_event
+
+                    log_audit_event(
+                        fb_service,
+                        action="mark_false_alarm",
+                        actor=analyst_id,
+                        target_id=out.document_id,
+                        details=fa_entry,
+                    )
+                st.toast("Marked as False Alarm for quality tracking ✓")
+        with b5:
             if st.button("Delete", **STRETCH_KW, key=f"{key_prefix}_del_{out.document_id}"):
                 from services.firestore import delete_user_records
 

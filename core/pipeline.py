@@ -15,7 +15,11 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
-from core.consistency_checker import ConsistencyCheckResult, run_consistency_checks
+from core.consistency_checker import (
+    ConsistencyCheckResult,
+    run_consistency_checks,
+    run_universal_content_checks,
+)
 try:
     from core.detectors import DetectorContext, detector_registry
 except (ModuleNotFoundError, ImportError):
@@ -347,11 +351,24 @@ def analyze_document(
         missing_fields = det_res.missing_fields
     else:
         checks = run_consistency_checks(fields, resolved_type, duplicate_records=dup_invoices)
+        checks.append(
+            ConsistencyCheckResult(
+                check_name="Type-Specific Template Checks",
+                status="skipped",
+                scope="Document Classification",
+                severity="Low",
+                details=f"Type-specific rules skipped for '{resolved_type}'; universal content & visual forensics executed.",
+                points=0,
+            )
+        )
         detector_fields = {
             k: v for k, v in fields.to_safe_dict().items()
             if v not in (None, "", [], 0) and k not in ("ocr_engine_used", "line_item_count")
         }
         missing_fields = []
+
+    # Layer 2 Universal Cross-Document Content Checks (work on ANY document type)
+    checks.extend(run_universal_content_checks(fields, loaded_doc, checks))
 
     # Universal Specimen / Invalid Watermark Keyword Check (catches 'SAMPLE - NOT VALID', 'SPECIMEN', 'VOID', etc.)
     raw_up = (fields.raw_text or "").strip()
@@ -390,10 +407,12 @@ def analyze_document(
             )
         )
 
+    insufficient_evidence = bool(len((fields.raw_text or "").strip()) < 15 and len(tampering.indicators) == 0)
     risk = compute_risk_score(
         tampering.indicators,
         checks,
         source_classification=str(tampering.metadata_summary.get("source_classification") or ""),
+        insufficient_evidence=insufficient_evidence,
     )
     _attach_rule_tamper_bboxes(checks, fields.ocr_tokens, tampering.indicators)
     annotated_pages = render_annotated_pages(loaded_doc, tampering.indicators)

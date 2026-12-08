@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+import re
+from typing import Any, Dict, List, Optional, Tuple
 
 from core.config import VALID_GST_RATES, VALID_GST_STATE_CODES
 from core.ocr_extractor import ExtractedFields
@@ -325,3 +326,201 @@ def run_consistency_checks(
         )
 
     return results
+
+
+def run_universal_content_checks(
+    fields: Any,
+    doc: Any,
+    existing_checks: List[ConsistencyCheckResult],
+) -> List[ConsistencyCheckResult]:
+    """Layer 2 universal checks across any document type: arithmetic, date chronology, repeated IDs, QR match."""
+    extra: List[ConsistencyCheckResult] = []
+    raw_text = (getattr(fields, "raw_text", None) or "").strip()
+    existing_names = {c.check_name for c in existing_checks}
+
+    # 1. Universal line/parts arithmetic ("Subtotal + Tax = Total" or "A + B = C") when no domain arithmetic ran
+    has_arith = any(
+        any(k in (c.check_name + " " + c.scope) for k in ("Arithmetic", "Balance", "Line-Item", "Tax", "Salary"))
+        for c in existing_checks
+    )
+    if not has_arith and raw_text:
+        eq_pass = 0
+        eq_fails: List[str] = []
+        for line in raw_text.splitlines():
+            m_eq = re.search(
+                r"\b(\d+(?:\.\d{1,2})?)\s*\+\s*(\d+(?:\.\d{1,2})?)\s*=\s*(\d+(?:\.\d{1,2})?)\b",
+                line,
+            )
+            if m_eq:
+                a, b, c_val = float(m_eq.group(1)), float(m_eq.group(2)), float(m_eq.group(3))
+                if abs((a + b) - c_val) <= 0.5:
+                    eq_pass += 1
+                else:
+                    eq_fails.append(f"{a:g}+{b:g}!={c_val:g}")
+        if eq_fails:
+            extra.append(
+                ConsistencyCheckResult(
+                    check_name="Universal Arithmetic Consistency",
+                    status="fail",
+                    scope="Universal Content",
+                    severity="High",
+                    details=f"Parts do not add up to total ({', '.join(eq_fails[:3])}).",
+                    points=45,
+                )
+            )
+        elif eq_pass > 0:
+            extra.append(
+                ConsistencyCheckResult(
+                    check_name="Universal Arithmetic Consistency",
+                    status="pass",
+                    scope="Universal Content",
+                    severity="Low",
+                    details=f"Verified {eq_pass} additive numeric equation(s) in document text ✓.",
+                    points=0,
+                )
+            )
+
+    # 2. Universal Date Validity & Chronological Ordering (e.g. DOB < Issue <= Expiry, non-future issue dates)
+    if "Universal Date & Chronology Check" not in existing_names and raw_text:
+        date_hits = re.findall(r"\b(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4})\b", raw_text)
+        parsed_dates: List[Tuple[str, datetime]] = []
+        for raw_d in date_hits[:12]:
+            dt_d = _parse_date_flexible(raw_d)
+            if dt_d is not None:
+                parsed_dates.append((raw_d, dt_d))
+
+        now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
+        chron_fails: List[str] = []
+
+        # Labeled date roles for chronology
+        dob_m = re.search(r"(?:dob|date\s*of\s*birth|birth\s*date)[:\s-]*(\d{1,4}[-/]\d{1,2}[-/]\d{2,4})", raw_text, re.I)
+        iss_m = re.search(r"(?:issue\s*date|issued\s*on|announced|date\s*of\s*issue)[:\s-]*(\d{1,4}[-/]\d{1,2}[-/]\d{2,4})", raw_text, re.I)
+        exp_m = re.search(r"(?:expiry|valid\s*(?:upto|until|till)|due\s*date)[:\s-]*(\d{1,4}[-/]\d{1,2}[-/]\d{2,4})", raw_text, re.I)
+
+        dob_dt = _parse_date_flexible(dob_m.group(1)) if dob_m else None
+        iss_dt = _parse_date_flexible(iss_m.group(1)) if iss_m else None
+        exp_dt = _parse_date_flexible(exp_m.group(1)) if exp_m else None
+
+        if dob_dt and iss_dt and dob_dt >= iss_dt:
+            chron_fails.append(f"Birth date ({dob_m.group(1)}) is not before issue date ({iss_m.group(1)})")
+        if iss_dt and exp_dt and iss_dt > exp_dt:
+            chron_fails.append(f"Issue date ({iss_m.group(1)}) is after expiry date ({exp_m.group(1)})")
+
+        # Check non-expiry dates against far-future bounds (> 30 days ahead)
+        exp_raw = exp_m.group(1) if exp_m else ""
+        future_bad = [rd for rd, dt_v in parsed_dates if rd != exp_raw and (dt_v - now_dt).days > 30 and dt_v.year <= now_dt.year + 15]
+        if future_bad and not exp_m:
+            # Only flag clearly labeled issue/exam future dates or >1 year future dates to avoid valid contract maturity dates
+            far_future = [rd for rd, dt_v in parsed_dates if (dt_v - now_dt).days > 365]
+            if iss_dt and (iss_dt - now_dt).days > 7:
+                chron_fails.append(f"Issue date ({iss_m.group(1)}) is in the future")
+            elif far_future:
+                chron_fails.append(f"Implausible far-future date ({far_future[0]})")
+
+        if chron_fails:
+            extra.append(
+                ConsistencyCheckResult(
+                    check_name="Universal Date & Chronology Check",
+                    status="fail",
+                    scope="Universal Content",
+                    severity="High",
+                    details="; ".join(chron_fails[:2]),
+                    points=35,
+                )
+            )
+        elif parsed_dates:
+            extra.append(
+                ConsistencyCheckResult(
+                    check_name="Universal Date & Chronology Check",
+                    status="pass",
+                    scope="Universal Content",
+                    severity="Low",
+                    details=f"Validated {len(parsed_dates)} calendar date(s) with consistent chronology ✓.",
+                    points=0,
+                )
+            )
+        else:
+            extra.append(
+                ConsistencyCheckResult(
+                    check_name="Universal Date & Chronology Check",
+                    status="skipped",
+                    scope="Universal Content",
+                    severity="Low",
+                    details="Skipped: no parseable calendar dates extracted.",
+                    points=0,
+                )
+            )
+
+    # 3. Repeated ID / Cross-Page Consistency (PAN / USN / Invoice ID across lines/pages)
+    if doc is not None and getattr(doc, "pages", None) and len(doc.pages) >= 2:
+        p1_txt = getattr(doc.pages[0], "embedded_text", "") or ""
+        p2_txt = getattr(doc.pages[1], "embedded_text", "") or ""
+        pan_p1 = re.findall(r"\b([A-Z]{5}\d{4}[A-Z])\b", p1_txt)
+        pan_p2 = re.findall(r"\b([A-Z]{5}\d{4}[A-Z])\b", p2_txt)
+        if pan_p1 and pan_p2:
+            if set(pan_p1) & set(pan_p2):
+                extra.append(
+                    ConsistencyCheckResult(
+                        check_name="Cross-Page Identifier Consistency",
+                        status="pass",
+                        scope="Cross-Page",
+                        severity="Low",
+                        details="Primary identifier matches across multi-page document pages ✓.",
+                        points=0,
+                    )
+                )
+            else:
+                extra.append(
+                    ConsistencyCheckResult(
+                        check_name="Cross-Page Identifier Consistency",
+                        status="fail",
+                        scope="Cross-Page",
+                        severity="High",
+                        details=f"Page 1 ID ({pan_p1[0]}) differs from Page 2 ID ({pan_p2[0]}).",
+                        points=38,
+                    )
+                )
+
+    # 4. Universal QR / Barcode Cross-Verification & External Verification Status (Layer 6)
+    has_qr_existing = any("QR" in c.check_name for c in existing_checks)
+    if not has_qr_existing and doc is not None and getattr(doc, "pages", None):
+        try:
+            from utils.image_quality import decode_qr_barcodes
+
+            qr_vals = decode_qr_barcodes(doc.pages[0].image_rgb)
+        except Exception:
+            qr_vals = []
+        if qr_vals:
+            qr_join = " ".join(qr_vals)
+            # Check if QR tokens (5+ chars) overlap printed text or contain conflicting IDs
+            qr_ids = re.findall(r"\b([A-Z0-9]{6,16})\b", qr_join.upper())
+            printed_up = raw_text.upper()
+            matched_ids = [tok for tok in qr_ids if tok in printed_up]
+            if matched_ids or len(qr_join.strip()) >= 8:
+                extra.append(
+                    ConsistencyCheckResult(
+                        check_name="Universal QR / Barcode Verification",
+                        status="pass" if matched_ids else "info",
+                        scope="External / QR Check",
+                        severity="Low",
+                        details=(
+                            f"QR payload matches printed document reference ('{matched_ids[0]}') ✓."
+                            if matched_ids
+                            else f"Decoded {len(qr_vals)} QR/barcode payload(s); external issuer portal unavailable — manual cross-check recommended."
+                        ),
+                        points=0,
+                    )
+                )
+        else:
+            extra.append(
+                ConsistencyCheckResult(
+                    check_name="External Portal / QR Verification",
+                    status="skipped",
+                    scope="External / QR Check",
+                    severity="Low",
+                    details="Skipped: no readable QR code on page and live issuer portal is offline — manual verification recommended.",
+                    points=0,
+                )
+            )
+
+    return extra

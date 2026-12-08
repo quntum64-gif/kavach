@@ -281,6 +281,14 @@ class DetectorRegistry:
         best_type, best_score = ranked[0]
         runner_up = ranked[1][0] if len(ranked) > 1 else best_type
         second_score = ranked[1][1] if len(ranked) > 1 else 0.0
+        if best_score < 1.5:
+            return ClassificationResult(
+                predicted_type="General / Unknown Document",
+                confidence=0.35,
+                is_unsure=True,
+                runner_up=best_type,
+                scores=scores,
+            )
         total_score = sum(s for _, s in ranked) + 1e-6
         confidence = min(0.99, round(best_score / total_score, 2)) if best_score > 0 else 0.25
         margin = best_score - second_score

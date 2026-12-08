@@ -62,6 +62,46 @@ EDITING_SOFTWARE_KEYWORDS = (
 )
 
 
+def _is_non_document_edge_region(bbox: Tuple[int, int, int, int], w: int, h: int) -> bool:
+    """Exclude browser chrome, phone status bars, and outer page margins from forensic flagging."""
+    x1, y1, x2, y2 = bbox
+    bw, bh = max(1, x2 - x1), max(1, y2 - y1)
+    if (y2 <= int(h * 0.032) or y1 >= int(h * 0.968)) and bw < int(w * 0.65):
+        return True
+    if (x2 <= int(w * 0.025) or x1 >= int(w * 0.975)) and bh < int(h * 0.55):
+        return True
+    return False
+
+
+def _corroborate_multi_signal_regions(indicators: List[TamperingIndicator]) -> None:
+    """Layer 5 rule: require 2+ independent signals for MID/HIGH on noisy ELA/noise regions; single weak => LOW."""
+    weak_cats = {"Compression Anomaly (ELA)", "Noise Floor Anomaly"}
+    for idx, ind in enumerate(indicators):
+        if ind.category not in weak_cats or ind.bbox is None:
+            continue
+        ax1, ay1, ax2, ay2 = ind.bbox
+        has_corroboration = False
+        for jdx, other in enumerate(indicators):
+            if idx == jdx or other.page != ind.page or other.category == ind.category:
+                continue
+            if other.bbox is None:
+                continue
+            bx1, by1, bx2, by2 = other.bbox
+            if max(ax1, bx1) < min(ax2, bx2) and max(ay1, by1) < min(ay2, by2):
+                has_corroboration = True
+                break
+        if has_corroboration:
+            ind.severity = "High"
+            ind.points = max(ind.points, 22)
+            if "corroborated" not in ind.description.lower():
+                ind.description = f"{ind.description} (corroborated by overlapping independent signal)."
+        else:
+            ind.severity = "Low"
+            ind.points = min(ind.points, 6)
+            if "weak pixel" not in ind.description.lower():
+                ind.description = f"{ind.description} (single weak pixel signal; uncorroborated)."
+
+
 def _classify_source_type(doc: LoadedDocument) -> str:
     """Classify input document as Digital Vector PDF, Scanned PDF, Camera Photo, or Screenshot/Re-compressed Image."""
     if doc.is_pdf:
@@ -172,6 +212,7 @@ def append_ocr_alignment_indicators(
                 existing_boxes.add(key)
             counter += 1
 
+    _corroborate_multi_signal_regions(report.indicators)
     return report
 
 
@@ -447,6 +488,8 @@ def _analyze_ela(page: LoadedPage, is_pdf: bool, start_idx: int) -> Tuple[np.nda
 
     valid_contours.sort(key=lambda item: item[0], reverse=True)
     for roi_mean, bbox in valid_contours[:5]:
+        if _is_non_document_edge_region(bbox, w, h):
+            continue
         z_score = (roi_mean - mean_val) / (std_val + 1e-6)
         if z_score >= 2.5:
             strength = min(0.94, round(0.45 + z_score * 0.09, 2))
@@ -851,7 +894,7 @@ def _analyze_numeric_token_forensics(
         patch_g = gray[y1c:y2c, x1c:x2c]
         patch_rgb = rgb[y1c:y2c, x1c:x2c].astype(np.float32)
         patch_ela = ela_gray[y1c:y2c, x1c:x2c]
-        if patch_g.size < 20:
+        if patch_g.size < 20 or _is_non_document_edge_region(tok.bbox, w_img, h_img):
             continue
 
         # Darkest 18% represent ink strokes; >=72nd percentile represents cell background under the digit

@@ -27,7 +27,13 @@ def render_annotated_pages(
     for page in doc.pages:
         canvas = page.image_rgb.copy()
         overlay = canvas.copy()
-        page_inds = [ind for ind in indicators if ind.page == page.page_number and ind.bbox is not None]
+        page_inds = [
+            ind
+            for ind in indicators
+            if ind.page == page.page_number
+            and ind.bbox is not None
+            and not (ind.severity == "Low" and ind.points < 8)
+        ]
 
         for ind in page_inds:
             x1, y1, x2, y2 = ind.bbox
