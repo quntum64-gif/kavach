@@ -506,3 +506,84 @@ def test_universal_checks_unknown_doc_chronology_and_multi_signal_corroboration(
     # 4. Insufficient evidence => Cannot Determine
     cant_det = compute_risk_score([], [], insufficient_evidence=True)
     assert cant_det.verdict == "Cannot Determine" and cant_det.confidence <= 30
+
+
+def test_duplicate_and_pdf_subset_tamper_detection(monkeypatch):
+    import io
+    from PIL import Image, ImageDraw
+    import core.pipeline as pipe
+    from core.ocr_extractor import ExtractedFields
+    from core.tampering_detector import detect_visual_tampering
+
+    # 1. PDF modified with a second font-subset prefix (AAAAAA+Times vs ZZZZZZ+Times) + ModDate + %%EOF >= 2 -> >= 31
+    pg_sub = LoadedPage(
+        page_number=1,
+        image_rgb=np.full((700, 550, 3), 255, dtype=np.uint8),
+        width=550,
+        height=700,
+        embedded_text="Marksheet Internal 94",
+        text_spans=[
+            {"text": "BYOK459", "font": "AAAAAA+Times", "size": 10.5, "color": 0x111111, "bbox": (40, 300, 100, 314)},
+            {"text": "YOGA", "font": "AAAAAA+Times", "size": 10.5, "color": 0x111111, "bbox": (120, 300, 170, 314)},
+            {"text": "94", "font": "ZZZZZZ+Times", "size": 10.5, "color": 0x111111, "bbox": (298, 298, 316, 315)},
+            {"text": "0", "font": "AAAAAA+Times", "size": 10.5, "color": 0x111111, "bbox": (360, 300, 372, 314)},
+        ],
+    )
+    doc_sub = LoadedDocument(
+        validation=ValidationResult("vishwa_duplicate.pdf", "pdf", "application/pdf", 2048),
+        raw_bytes=b"%PDF-1.7",
+        is_pdf=True,
+        pages=[pg_sub],
+        pdf_metadata={"creationDate": "D:20260723", "modDate": "D:20261207", "eof_marker_count": 2},
+    )
+    rep_sub = detect_visual_tampering(doc_sub)
+    from core.risk_scorer import compute_risk_score
+
+    risk_sub = compute_risk_score(rep_sub.indicators, [])
+    assert risk_sub.score >= 31
+    assert any(ind.bbox == (298, 298, 316, 315) for ind in rep_sub.indicators)
+
+    # 2. Uploading original image then modified near-duplicate triggers Near-Duplicate Altered Document Replay (>= 44 pts)
+    pipe._RECENT_HASH_HISTORY.clear()
+    monkeypatch.setattr(
+        pipe,
+        "run_ocr_extraction",
+        lambda doc, force_ocr=False: ExtractedFields(raw_text="VTU PROVISIONAL RESULTS\nUSN: 2AG24AD060"),
+    )
+    img1 = Image.new("RGB", (400, 300), "white")
+    d1 = ImageDraw.Draw(img1)
+    d1.rectangle((20, 20, 380, 280), outline="black", width=2)
+    for ry in range(50, 260, 35):
+        d1.line((20, ry, 380, ry), fill="gray", width=1)
+        d1.text((40, ry + 8), f"SUBJECT {ry}   20   26   46   P", fill="black")
+    b1 = io.BytesIO()
+    img1.save(b1, format="PNG")
+
+    out1 = pipe.analyze_document(
+        "vishwa_original.png",
+        b1.getvalue(),
+        "Marksheet / Academic Transcript",
+        persist_to_firebase=False,
+        owner_uid="dup-test-user",
+        skip_pdf=True,
+    )
+
+    # Create a near-duplicate altered image (1 mark overwritten in one cell, same overall layout)
+    img2 = img1.copy()
+    d2 = ImageDraw.Draw(img2)
+    d2.rectangle((185, 196, 212, 212), fill="white")
+    d2.text((186, 198), "94", fill="black")
+    b2 = io.BytesIO()
+    img2.save(b2, format="PNG")
+
+    out2 = pipe.analyze_document(
+        "vishwa_duplicate.png",
+        b2.getvalue(),
+        "Marksheet / Academic Transcript",
+        persist_to_firebase=False,
+        owner_uid="dup-test-user",
+        skip_pdf=True,
+    )
+    assert out1.sha256_hash != out2.sha256_hash
+    assert any(c.check_name == "Near-Duplicate Altered Document Replay" and c.status == "fail" for c in out2.consistency_checks)
+    assert out2.risk.score >= 31

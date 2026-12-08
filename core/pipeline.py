@@ -72,12 +72,13 @@ from services.firestore import (
     upsert_cached_record,
 )
 from services.ocr import run_ocr_extraction
-from utils.hashing import compute_perceptual_dhash, compute_sha256
+from utils.hashing import compute_perceptual_dhash, compute_sha256, hamming_distance
 from utils.image_quality import assess_image_quality
 
 
 _SHA256_TYPE_CACHE: Dict[str, str] = {}
 _EXTRACTION_CACHE: Dict[Tuple[str, bool], Tuple[LoadedDocument, ExtractedFields, TamperingReport, List[str], str]] = {}
+_RECENT_HASH_HISTORY: List[Dict[str, Any]] = []
 _OCR_EXECUTOR = ThreadPoolExecutor(max_workers=1)
 _OCR_IN_FLIGHT = threading.Event()
 
@@ -370,6 +371,70 @@ def analyze_document(
     # Layer 2 Universal Cross-Document Content Checks (work on ANY document type)
     checks.extend(run_universal_content_checks(fields, loaded_doc, checks))
 
+    # Universal Near-Duplicate Altered Copy & Duplicate File Replay Check across ALL document types
+    owner_scope = str(owner_uid or analyst_id or "").strip()
+    seen_candidates: List[Dict[str, Any]] = list(similar_hashes or [])
+    if cached_match:
+        seen_candidates.append(cached_match)
+    if owner_scope:
+        for mem_rec in _RECENT_HASH_HISTORY:
+            if mem_rec.get("owner_scope") == owner_scope:
+                seen_candidates.append(mem_rec)
+
+    altered_dups: List[Dict[str, Any]] = []
+    replayed_dups: List[Dict[str, Any]] = []
+    seen_doc_ids = set()
+    for rec in seen_candidates:
+        r_id = str(rec.get("document_id") or "")
+        if r_id and r_id in seen_doc_ids:
+            continue
+        if r_id:
+            seen_doc_ids.add(r_id)
+        r_sha = str(rec.get("sha256_hash") or "")
+        r_dhash = str(rec.get("perceptual_dhash") or "")
+        r_fn = str(rec.get("filename") or "")
+        r_score = int(rec.get("risk_score") or 0)
+        if r_sha and r_sha != sha256_hash and r_dhash and perceptual_dhash:
+            dist = hamming_distance(perceptual_dhash, r_dhash)
+            if dist <= 10:
+                altered_dups.append({"document_id": r_id, "filename": r_fn, "dist": dist})
+        elif r_sha and r_sha == sha256_hash and (
+            (r_fn and r_fn != validation.sanitized_filename) or r_score >= 31
+        ):
+            replayed_dups.append({"document_id": r_id, "filename": r_fn, "risk_score": r_score})
+
+    if altered_dups and not any("Similar Screenshot" in c.check_name or "Near-Duplicate" in c.check_name for c in checks):
+        top_dup = altered_dups[0]
+        checks.append(
+            ConsistencyCheckResult(
+                check_name="Near-Duplicate Altered Document Replay",
+                status="fail",
+                scope="Duplicate Forensics",
+                severity="High",
+                details=(
+                    f"Visual layout closely matches prior scan '{top_dup['document_id']}' "
+                    f"({top_dup['filename'] or 'archived'}, dHash distance {top_dup['dist']}) "
+                    f"with altered file bytes (modified duplicate)."
+                ),
+                points=44,
+            )
+        )
+    elif replayed_dups and not any("Duplicate" in c.check_name for c in checks):
+        top_rep = replayed_dups[0]
+        checks.append(
+            ConsistencyCheckResult(
+                check_name="Duplicate Document Replay Alert",
+                status="fail",
+                scope="Duplicate Forensics",
+                severity="High",
+                details=(
+                    f"Exact file hash matches prior record '{top_rep['document_id']}' "
+                    f"({top_rep['filename'] or 'archived'}; prior score {top_rep['risk_score']}/100)."
+                ),
+                points=35,
+            )
+        )
+
     # Universal Specimen / Invalid Watermark Keyword Check (catches 'SAMPLE - NOT VALID', 'SPECIMEN', 'VOID', etc.)
     raw_up = (fields.raw_text or "").strip()
     if raw_up:
@@ -548,6 +613,27 @@ def analyze_document(
             fb_msg = "Syncing analysis record to Cloud Firestore in background."
         else:
             fb_saved, fb_msg = _do_persist_sync()
+
+    if owner_scope:
+        _RECENT_HASH_HISTORY[:] = [
+            item
+            for item in _RECENT_HASH_HISTORY
+            if not (item.get("owner_scope") == owner_scope and item.get("sha256_hash") == sha256_hash and item.get("filename") == validation.sanitized_filename)
+        ]
+        _RECENT_HASH_HISTORY.insert(
+            0,
+            {
+                "owner_scope": owner_scope,
+                "document_id": document_id,
+                "filename": validation.sanitized_filename,
+                "sha256_hash": sha256_hash,
+                "perceptual_dhash": perceptual_dhash,
+                "risk_score": risk.score,
+                "verdict": risk.verdict,
+            },
+        )
+        if len(_RECENT_HASH_HISTORY) > 128:
+            del _RECENT_HASH_HISTORY[128:]
 
     return AnalysisOutput(
         document_id=document_id,

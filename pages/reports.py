@@ -350,9 +350,9 @@ def render_report_body(
 
                     log_audit_event(
                         fb_service,
-                        action="mark_false_alarm",
-                        actor=analyst_id,
-                        target_id=out.document_id,
+                        document_id=out.document_id,
+                        event_type="mark_false_alarm",
+                        analyst_id=analyst_id,
                         details=fa_entry,
                     )
                 st.toast("Marked as False Alarm for quality tracking ✓")

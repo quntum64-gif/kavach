@@ -59,6 +59,16 @@ EDITING_SOFTWARE_KEYWORDS = (
     "avepdf",
     "pdffiller",
     "dochub",
+    "microsoft word",
+    "libreoffice",
+    "phantompdf",
+    "pdfelement",
+    "wondershare",
+    "pypdf",
+    "qpdf",
+    "reportlab",
+    "fpdf",
+    "pdfkit",
 )
 
 
@@ -275,9 +285,9 @@ def _analyze_pdf_structure(doc: LoadedDocument, start_idx: int) -> List[Tamperin
                     category="PDF Metadata",
                     title="Interactive PDF/Image Editor Signature",
                     description=f"Metadata Producer/Creator references editing tool ('{producer or creator}').",
-                    severity="Medium",
-                    evidence_strength=0.72,
-                    points=14,
+                    severity="High",
+                    evidence_strength=0.78,
+                    points=22,
                     bbox=None,
                 )
             )
@@ -294,9 +304,9 @@ def _analyze_pdf_structure(doc: LoadedDocument, start_idx: int) -> List[Tamperin
                 category="PDF Metadata",
                 title="CreationDate vs. ModDate Discrepancy",
                 description=f"PDF was modified after initial creation (Created: {c_date}, Modified: {m_date}).",
-                severity="Low",
-                evidence_strength=0.60,
-                points=8,
+                severity="Medium",
+                evidence_strength=0.68,
+                points=16,
                 bbox=None,
             )
         )
@@ -311,9 +321,9 @@ def _analyze_pdf_structure(doc: LoadedDocument, start_idx: int) -> List[Tamperin
                 category="PDF Structure",
                 title="Incremental PDF Save Updates Detected",
                 description=f"Found {eof_count} '%%EOF' trailers, indicating the PDF was re-saved or appended after creation.",
-                severity="Medium" if eof_count >= 3 else "Low",
-                evidence_strength=0.68,
-                points=12 if eof_count >= 3 else 7,
+                severity="High" if eof_count >= 3 else "Medium",
+                evidence_strength=0.78 if eof_count >= 3 else 0.72,
+                points=28 if eof_count >= 3 else 18,
                 bbox=None,
             )
         )
@@ -749,27 +759,35 @@ def _analyze_pdf_font_anomalies(page: LoadedPage, start_idx: int) -> List[Tamper
     for r in rows:
         if len(r) < 3:
             continue
-        fonts = [re.sub(r"^[A-Z]{6}\+", "", str(s.get("font") or "")) for s in r if s.get("font")]
+        raw_fonts = [str(s.get("font") or "") for s in r if s.get("font")]
+        fonts = [re.sub(r"^[A-Z]{6}\+", "", f) for f in raw_fonts]
         sizes = [float(s["size"]) for s in r if float(s.get("size") or 0) > 0]
         colors = [int(s.get("color", 0)) for s in r]
+        cys = [(float(s["bbox"][1]) + float(s["bbox"][3])) * 0.5 for s in r]
         if not fonts or not sizes:
             continue
+        maj_raw_font = Counter(raw_fonts).most_common(1)[0][0]
         maj_font = Counter(fonts).most_common(1)[0][0]
         med_size = float(np.median(sizes))
         maj_color = Counter(colors).most_common(1)[0][0]
+        med_cy = float(np.median(cys))
 
         for sp in r:
             txt = (sp.get("text") or "").strip()
             if not re.search(r"\d", txt):
                 continue
-            sp_font = re.sub(r"^[A-Z]{6}\+", "", str(sp.get("font") or ""))
+            sp_raw_font = str(sp.get("font") or "")
+            sp_font = re.sub(r"^[A-Z]{6}\+", "", sp_raw_font)
             sp_size = float(sp.get("size") or med_size)
             sp_color = int(sp.get("color", maj_color))
+            sp_cy = (float(sp["bbox"][1]) + float(sp["bbox"][3])) * 0.5
 
+            subset_diff = bool(sp_raw_font and maj_raw_font and sp_raw_font != maj_raw_font)
             font_diff = bool(sp_font and maj_font and sp_font != maj_font)
-            size_diff = abs(sp_size - med_size) >= 0.8
-            color_diff = _int_rgb_dist(sp_color, maj_color) >= 35.0
-            if (font_diff and size_diff) or color_diff or (font_diff and len(r) >= 4) or abs(sp_size - med_size) >= 1.5:
+            size_diff = abs(sp_size - med_size) >= 0.75
+            color_diff = _int_rgb_dist(sp_color, maj_color) >= 30.0
+            y_diff = abs(sp_cy - med_cy) >= 2.5
+            if (subset_diff and len(r) >= 4) or (font_diff and (size_diff or len(r) >= 4)) or color_diff or abs(sp_size - med_size) >= 1.2 or (subset_diff and y_diff):
                 bx = tuple(sp["bbox"])
                 if bx in seen_boxes:
                     continue
@@ -777,10 +795,15 @@ def _analyze_pdf_font_anomalies(page: LoadedPage, start_idx: int) -> List[Tamper
                 reasons = []
                 if font_diff:
                     reasons.append(f"font '{sp_font}' vs '{maj_font}'")
+                elif subset_diff:
+                    reasons.append(f"PDF font subset '{sp_raw_font}' vs '{maj_raw_font}'")
                 if size_diff:
                     reasons.append(f"size {sp_size:.1f}pt vs {med_size:.1f}pt")
                 if color_diff:
                     reasons.append("ink color mismatch")
+                if y_diff:
+                    reasons.append("baseline shift")
+                is_strong = color_diff or (font_diff and size_diff) or (subset_diff and (size_diff or y_diff))
                 inds.append(
                     TamperingIndicator(
                         id=f"IND-{idx:02d}",
@@ -788,9 +811,9 @@ def _analyze_pdf_font_anomalies(page: LoadedPage, start_idx: int) -> List[Tamper
                         category="Typography / PDF Span Forensics",
                         title="Edited Number Font / Color Mismatch (PDF)",
                         description=f"Numeric field '{txt}' diverges from row baseline ({', '.join(reasons)}).",
-                        severity="High" if (color_diff or (font_diff and size_diff)) else "Medium",
-                        evidence_strength=0.84 if color_diff else 0.78,
-                        points=20 if (color_diff or (font_diff and size_diff)) else 16,
+                        severity="High" if is_strong else "Medium",
+                        evidence_strength=0.86 if is_strong else 0.78,
+                        points=24 if is_strong else 18,
                         bbox=bx,
                     )
                 )
@@ -929,10 +952,12 @@ def _analyze_numeric_token_forensics(
             bg_out_std = bg_in_std
             valid_ring = False
 
+        sharp_val = float(np.std(cv2.Laplacian(patch_g, cv2.CV_32F))) / max(10.0, bg_in - ink_lum)
         stats.append(
             {
                 "tok": tok,
                 "ela": float(np.mean(patch_ela)),
+                "sharp": sharp_val,
                 "ink_lum": ink_lum,
                 "ink_tint": ink_tint,
                 "contrast": bg_in - ink_lum,
@@ -954,6 +979,10 @@ def _analyze_numeric_token_forensics(
     ela_vals = np.array([s["ela"] for s in stats])
     med_ela = float(np.median(ela_vals))
     mad_ela = float(np.median(np.abs(ela_vals - med_ela))) + 0.35
+
+    sharp_vals = np.array([s["sharp"] for s in stats if s["contrast"] >= 40.0])
+    med_sharp = float(np.median(sharp_vals)) if sharp_vals.size >= 4 else None
+    mad_sharp = (float(np.median(np.abs(sharp_vals - med_sharp))) + 0.05) if med_sharp is not None else 0.1
 
     ink_vals = np.array([s["ink_lum"] for s in stats if s["contrast"] >= 45.0])
     med_ink = float(np.median(ink_vals)) if ink_vals.size >= 4 else None
@@ -988,7 +1017,13 @@ def _analyze_numeric_token_forensics(
     for s in stats:
         tok = s["tok"]
         ela_z = (s["ela"] - med_ela) / mad_ela
-        ela_hit = ela_z >= 5.0 and s["ela"] >= max(10.0, med_ela * 2.2)
+        ela_hit = ela_z >= 4.5 and s["ela"] >= max(8.5, med_ela * 2.0)
+
+        sharp_hit = bool(
+            med_sharp is not None
+            and s["contrast"] >= 40.0
+            and abs(s["sharp"] - med_sharp) / mad_sharp >= 4.2
+        )
 
         whiteout_hit = bool(
             s["valid_ring"]
@@ -1002,7 +1037,7 @@ def _analyze_numeric_token_forensics(
         ink_hit = bool(
             med_ink is not None
             and s["contrast"] >= 45.0
-            and (abs(s["ink_lum"] - med_ink) >= 26.0 or (s["ink_tint"] - med_tint) >= 22.0)
+            and (abs(s["ink_lum"] - med_ink) >= 24.0 or (s["ink_tint"] - med_tint) >= 20.0)
         )
 
         align_hit = False
@@ -1015,6 +1050,8 @@ def _analyze_numeric_token_forensics(
         cues: List[str] = []
         if ela_hit:
             cues.append(f"ELA residual {s['ela']:.1f} vs median {med_ela:.1f}")
+        if sharp_hit:
+            cues.append("stroke sharpness/anti-aliasing mismatch")
         if whiteout_hit:
             cues.append("whiteout/smoothed background patch")
         if ink_hit:
@@ -1023,10 +1060,10 @@ def _analyze_numeric_token_forensics(
             cues.append("column alignment/height shift")
 
         # Require strong ELA/whiteout evidence OR >=2 independent numeric cues so natural seal rings don't false-trigger
-        if (ela_hit and ela_z >= 5.6 and s["ela"] >= 13.0) or (whiteout_hit and s["bg_diff"] >= 12.0) or len(cues) >= 2:
-            score_w = (2.0 if ela_hit else 0.0) + (1.8 if whiteout_hit else 0.0) + (1.2 if ink_hit else 0.0) + (1.1 if align_hit else 0.0)
-            sev = "High" if (len(cues) >= 2 or ela_z >= 5.5) else "Medium"
-            pts = 20 if sev == "High" else 16
+        if (ela_hit and ela_z >= 5.2 and s["ela"] >= 12.0) or (whiteout_hit and s["bg_diff"] >= 12.0) or len(cues) >= 2:
+            score_w = (2.0 if ela_hit else 0.0) + (1.8 if whiteout_hit else 0.0) + (1.4 if sharp_hit else 0.0) + (1.2 if ink_hit else 0.0) + (1.1 if align_hit else 0.0)
+            sev = "High" if (len(cues) >= 2 or ela_z >= 5.2) else "Medium"
+            pts = 26 if sev == "High" else 18
             candidates.append(
                 (
                     score_w,
