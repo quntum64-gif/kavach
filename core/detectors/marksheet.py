@@ -92,6 +92,9 @@ class MarksheetDetector(BaseDocumentDetector):
         row_fails: List[str] = []
         subject_row_totals: List[int] = []
         row_num_strs: List[str] = []
+        row_dates: List[str] = []
+        subject_codes: List[str] = []
+        result_rows: List[Tuple[int, int, int, str, str]] = []
         printed_footer_tot: Optional[int] = None
         row_source_tokens = list(ctx.fields.ocr_tokens or [])
         if not row_source_tokens and ctx.doc.pages and ctx.doc.pages[0].text_spans:
@@ -122,11 +125,19 @@ class MarksheetDetector(BaseDocumentDetector):
                 low_row = row_text.lower()
                 if any(hdr in low_row for hdr in ("max marks", "marks obtained", "external", "internal")):
                     continue
+                d_match = re.search(r"\b(20\d{2}[-/]\d{1,2}[-/]\d{1,2})\b", row_text)
+                if d_match:
+                    row_dates.append(d_match.group(1))
+                sc_match = re.search(r"\b([A-Z]{2,6}\d{2,4}[A-Z]?)\b", row_text)
+                if sc_match and not sc_match.group(1).startswith("2AG"):
+                    subject_codes.append(sc_match.group(1))
                 # Strip full or line-wrapped dates (e.g. '2026-07-23' or '2026-07- 23') before counting marks
                 cleaned_row = re.sub(r"\b\d{4}[-/]\d{1,2}(?:[-/]\d{1,2}|[-/]\s+\d{1,2})?\b", " ", row_text)
                 # Strip subject codes like BCS401, BYOK459, BDSL456B so digits inside codes aren't counted
                 cleaned_row = re.sub(r"\b[A-Za-z]{2,8}\d{2,4}[A-Za-z]?\b", " ", cleaned_row)
                 nums = [int(n) for n in re.findall(r"\b(\d{1,3})\b", cleaned_row) if int(n) <= 999]
+                res_m = re.search(r"\b(P|F|A|W|PASS|FAIL)\b", cleaned_row)
+                res_grade = (res_m.group(1)[0].upper() if res_m else "")
                 if "total" in low_row and nums:
                     printed_footer_tot = nums[-1]
                     continue
@@ -144,10 +155,70 @@ class MarksheetDetector(BaseDocumentDetector):
                     if a <= 150 and b <= 150 and c <= 250 and (c >= 10 or a + b >= 10):
                         subject_row_totals.append(c)
                         row_num_strs.extend([str(a), str(b), str(c)])
+                        if res_grade in ("P", "F"):
+                            result_rows.append((a, b, c, res_grade, sc_match.group(1) if sc_match else f"Row {len(result_rows)+1}"))
                         if a + b == c:
                             row_pass += 1
                         else:
                             row_fails.append(f"{a}+{b}!={c}")
+
+        # Result grade (P/F) vs minimum external & total pass criteria (e.g. External < 18 marked F even if Total >= 50)
+        if len(result_rows) >= 3:
+            res_anomalies: List[str] = []
+            has_low_ext_fail = any(res == "F" and 0 < ext < 18 for _i, ext, _t, res, _sc in result_rows)
+            for int_m, ext_m, tot_m, res_g, label_s in result_rows:
+                if res_g == "P" and ext_m > 0 and ((has_low_ext_fail and ext_m < 18) or ext_m < 12 or tot_m < 35):
+                    res_anomalies.append(f"{label_s} marked P with Ext={ext_m}, Tot={tot_m}")
+                elif res_g == "F" and ext_m >= 28 and int_m >= 25 and tot_m >= 60:
+                    res_anomalies.append(f"{label_s} marked F despite Ext={ext_m}, Tot={tot_m}")
+            if res_anomalies:
+                checks.append(
+                    ConsistencyCheckResult(
+                        check_name="Result Grade vs Minimum Marks Consistency",
+                        status="fail",
+                        scope="Academic Rules",
+                        severity="High",
+                        details=f"Pass/Fail grade conflicts with minimum marks policy ({'; '.join(res_anomalies[:3])}).",
+                        points=26,
+                    )
+                )
+            else:
+                checks.append(
+                    ConsistencyCheckResult(
+                        check_name="Result Grade vs Minimum Marks Consistency",
+                        status="pass",
+                        scope="Academic Rules",
+                        severity="Low",
+                        details=f"All {len(result_rows)} extracted P/F result grades obey minimum external & total pass criteria ✓.",
+                        points=0,
+                    )
+                )
+
+        # Announced / Updated date uniformity across table rows
+        if len(row_dates) >= 3:
+            uniq_dates = sorted(set(row_dates))
+            if len(uniq_dates) == 1:
+                checks.append(
+                    ConsistencyCheckResult(
+                        check_name="Row Announced Date Uniformity",
+                        status="pass",
+                        scope="Academic Metadata",
+                        severity="Low",
+                        details=f"Announced date '{uniq_dates[0]}' is identical across all {len(row_dates)} rows ✓.",
+                        points=0,
+                    )
+                )
+            else:
+                checks.append(
+                    ConsistencyCheckResult(
+                        check_name="Row Announced Date Uniformity",
+                        status="warning",
+                        scope="Academic Metadata",
+                        severity="Medium",
+                        details=f"Multiple announced dates found across rows ({', '.join(uniq_dates[:4])}).",
+                        points=12,
+                    )
+                )
 
         if row_fails:
             checks.append(
@@ -336,13 +407,19 @@ class MarksheetDetector(BaseDocumentDetector):
         )
         parsed_fields["roll_number"] = roll_match.group(1) if roll_match else None
         if roll_match:
+            roll_val = roll_match.group(1).strip()
+            usn_ok = bool(re.fullmatch(r"[1-4][A-Z]{2}\d{2}[A-Z]{2,4}\d{2,4}", roll_val, re.IGNORECASE))
             checks.append(
                 ConsistencyCheckResult(
                     check_name="Roll / Registration Format",
                     status="pass",
                     scope="Academic Metadata",
                     severity="Low",
-                    details=f"Valid Roll/Registration ID extracted: {roll_match.group(1)}.",
+                    details=(
+                        f"USN '{roll_val}' matches university seat code format ✓."
+                        if usn_ok
+                        else f"Valid Roll/Registration ID extracted: {roll_val}."
+                    ),
                     points=0,
                 )
             )

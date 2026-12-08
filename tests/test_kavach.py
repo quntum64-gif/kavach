@@ -382,3 +382,82 @@ def test_clean_marksheet_with_seal_and_table_rows_zero_false_positives():
     )
     rep = detect_tampering(doc, toks)
     assert rep.indicators == []
+    assert rep.metadata_summary.get("source_classification") == "Screenshot / Re-compressed Image"
+
+
+def test_vtu_pass_fail_rules_dates_and_screenshot_risk_calibration():
+    from core.consistency_checker import ConsistencyCheckResult
+    from core.ocr_extractor import OCRToken
+    from core.risk_scorer import compute_risk_score
+    from core.tampering_detector import TamperingIndicator
+
+    # 1. Valid VTU rows: External=13 -> F (even when Total=51), uniform dates, valid USN
+    rows_valid = [
+        ("BMATS101 MATHEMATICS 41 35 76 P 2025-03-13", 190),
+        ("BPHYS102 PHYSICS 37 28 65 P 2025-03-13", 230),
+        ("BPOPS103 PROGRAMMING 38 13 51 F 2025-03-13", 270),
+        ("BICOK107 CONSTITUTION 48 15 63 F 2025-03-13", 310),
+    ]
+    toks_valid = []
+    txt_lines = ["VTU PROVISIONAL RESULTS", "University Seat Number : 2AG24AD007"]
+    for line, y in rows_valid:
+        txt_lines.append(line)
+        for i_w, w in enumerate(line.split()):
+            toks_valid.append(OCRToken(page=1, text=w, confidence=0.98, bbox=(30 + i_w * 55, y, 75 + i_w * 55, y + 14)))
+
+    ctx_ok = _make_dummy_ctx("\n".join(txt_lines), "Marksheet / Academic Transcript")
+    ctx_ok.fields.ocr_tokens = toks_valid
+    det = detector_registry.get("Marksheet / Academic Transcript")
+    res_ok = det.validate(ctx_ok)
+    assert any(c.check_name == "Result Grade vs Minimum Marks Consistency" and c.status == "pass" for c in res_ok.checks)
+    assert any(c.check_name == "Row Announced Date Uniformity" and c.status == "pass" for c in res_ok.checks)
+
+    # Noisy pixel-only ELA on verified screenshot must be downgraded cleanly to Low Risk
+    noisy_ela = [
+        TamperingIndicator(
+            id="IND-01",
+            page=1,
+            category="Compression Anomaly (ELA)",
+            title="Edited / Re-compressed Region (ELA)",
+            description="ELA spike on screenshot",
+            severity="High",
+            evidence_strength=0.85,
+            points=18,
+            bbox=(100, 100, 180, 150),
+        ),
+        TamperingIndicator(
+            id="IND-02",
+            page=1,
+            category="Noise Floor Anomaly",
+            title="Local Sensor/Compression Noise Discrepancy",
+            description="Noise variance",
+            severity="Medium",
+            evidence_strength=0.72,
+            points=11,
+            bbox=(120, 200, 184, 264),
+        ),
+    ]
+    risk_clean_ss = compute_risk_score(noisy_ela, res_ok.checks, source_classification="Screenshot / Re-compressed Image")
+    assert risk_clean_ss.level == "Low Risk"
+    assert risk_clean_ss.score <= 16
+
+    # 2. Forged VTU row: External=13 marked P while sibling External=15 is F -> FAIL!
+    rows_forged = [
+        ("BMATS101 MATHEMATICS 41 35 76 P 2025-03-13", 190),
+        ("BPHYS102 PHYSICS 37 28 65 P 2025-03-13", 230),
+        ("BPOPS103 PROGRAMMING 38 13 51 P 2025-03-13", 270),
+        ("BICOK107 CONSTITUTION 48 15 63 F 2025-03-13", 310),
+    ]
+    toks_bad = []
+    txt_bad = ["VTU PROVISIONAL RESULTS", "University Seat Number : 2AG24AD007"]
+    for line, y in rows_forged:
+        txt_bad.append(line)
+        for i_w, w in enumerate(line.split()):
+            toks_bad.append(OCRToken(page=1, text=w, confidence=0.98, bbox=(30 + i_w * 55, y, 75 + i_w * 55, y + 14)))
+    ctx_bad = _make_dummy_ctx("\n".join(txt_bad), "Marksheet / Academic Transcript")
+    ctx_bad.fields.ocr_tokens = toks_bad
+    res_bad = det.validate(ctx_bad)
+    assert any(c.check_name == "Result Grade vs Minimum Marks Consistency" and c.status == "fail" for c in res_bad.checks)
+    # Failed rule prevents downgrade -> stays Medium/High Risk
+    risk_forged = compute_risk_score(noisy_ela, res_bad.checks, source_classification="Screenshot / Re-compressed Image")
+    assert risk_forged.score >= 31

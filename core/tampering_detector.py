@@ -62,6 +62,28 @@ EDITING_SOFTWARE_KEYWORDS = (
 )
 
 
+def _classify_source_type(doc: LoadedDocument) -> str:
+    """Classify input document as Digital Vector PDF, Scanned PDF, Camera Photo, or Screenshot/Re-compressed Image."""
+    if doc.is_pdf:
+        has_vector = any(len(getattr(p, "text_spans", []) or []) >= 15 for p in doc.pages)
+        return "Digital Vector PDF" if has_vector else "Scanned / Image-Wrapped PDF"
+    try:
+        pil = Image.open(io.BytesIO(doc.raw_bytes))
+        exif = pil.getexif()
+        has_camera = False
+        if exif:
+            for tag_id in exif:
+                name = ExifTags.TAGS.get(tag_id, "")
+                if name in ("Make", "Model", "ExposureTime", "FNumber"):
+                    has_camera = True
+                    break
+        if has_camera:
+            return "Camera Photo / Raster Scan"
+    except Exception:
+        pass
+    return "Screenshot / Re-compressed Image"
+
+
 def detect_visual_tampering(doc: LoadedDocument) -> TamperingReport:
     """Run metadata, ELA, local noise, copy-move ORB, and PDF font checks without OCR tokens."""
     indicators: List[TamperingIndicator] = []
@@ -102,6 +124,7 @@ def detect_visual_tampering(doc: LoadedDocument) -> TamperingReport:
         "height": doc.pages[0].height,
         "size_bytes": doc.validation.size_bytes,
     }
+    meta_summary["source_classification"] = _classify_source_type(doc)
     return TamperingReport(
         indicators=indicators,
         ela_previews_rgb=ela_previews,

@@ -390,7 +390,11 @@ def analyze_document(
             )
         )
 
-    risk = compute_risk_score(tampering.indicators, checks)
+    risk = compute_risk_score(
+        tampering.indicators,
+        checks,
+        source_classification=str(tampering.metadata_summary.get("source_classification") or ""),
+    )
     _attach_rule_tamper_bboxes(checks, fields.ocr_tokens, tampering.indicators)
     annotated_pages = render_annotated_pages(loaded_doc, tampering.indicators)
     gc.collect()
