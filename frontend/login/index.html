@@ -619,7 +619,7 @@ html,body{
 
         <div class="card-footer">
           <span>Powered by Quantum Coders</span>
-          <span id="verSpan">v2.0</span>
+          <span id="verSpan">2.1.0</span>
         </div>
       </div>
     </div>
@@ -639,7 +639,9 @@ html,body{
   function sendVal(v){
     postMsg("streamlit:setComponentValue",{value:v});
   }
-  postMsg("streamlit:componentReady",{apiVersion:1});
+  var hasRendered=false;
+  var reqSeq=0;
+  var loadingTimer=0;
 
   var reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var isTouch=window.matchMedia&&window.matchMedia("(hover: none), (pointer: coarse)").matches;
@@ -873,8 +875,16 @@ html,body{
   }
 
   function setLoading(on){
+    if(loadingTimer){clearTimeout(loadingTimer);loadingTimer=0;}
     submitBtn.disabled=on;
     submitBtn.classList.toggle("is-loading",on);
+    if(on){
+      loadingTimer=setTimeout(function(){
+        submitBtn.disabled=false;
+        submitBtn.classList.remove("is-loading");
+        showFeedback("error","Server took too long to respond (waking up or reconnecting). Please try once more.");
+      },14000);
+    }
   }
 
   document.getElementById("authForm").addEventListener("submit",function(ev){
@@ -884,22 +894,29 @@ html,body{
     var em=emailInput.value.trim();
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){emailErr.classList.add("show");ok=false;}else emailErr.classList.remove("show");
     var pw=passwordInput.value;
-    if(pw.length<6){pwErr.classList.add("show");ok=false;}else pwErr.classList.remove("show");
+    var minPw=mode==="signup"?8:6;
+    if(pw.length<minPw){
+      pwErr.textContent="Password must be at least "+minPw+" characters.";
+      pwErr.classList.add("show");ok=false;
+    }else pwErr.classList.remove("show");
     if(!ok){triggerErrorEffects();return;}
     setLoading(true);
+    reqSeq++;
     sendVal({
       mode:mode,name:nameInput.value.trim(),email:em,password:pw,
-      remember:!!rememberChk.checked,theme:getTheme(),nonce:"auth_"+Date.now()
+      remember:!!rememberChk.checked,theme:getTheme(),nonce:"auth_"+Date.now()+"_"+reqSeq
     });
   });
 
   demoBtn.addEventListener("click",function(){
     setLoading(true);
-    sendVal({mode:"demo",theme:getTheme(),nonce:"demo_"+Date.now()});
+    reqSeq++;
+    sendVal({mode:"demo",theme:getTheme(),nonce:"demo_"+Date.now()+"_"+reqSeq});
   });
   googleBtn.addEventListener("click",function(){
     setLoading(true);
-    sendVal({mode:"google",theme:getTheme(),nonce:"ggl_"+Date.now()});
+    reqSeq++;
+    sendVal({mode:"google",theme:getTheme(),nonce:"ggl_"+Date.now()+"_"+reqSeq});
   });
 
   function triggerErrorEffects(){
@@ -919,14 +936,20 @@ html,body{
     });
     setTimeout(function(){cardShell.classList.add("is-leaving");},420);
     setTimeout(function(){
-      sendVal({mode:"complete_transition",theme:getTheme(),nonce:"ok_"+Date.now()});
+      reqSeq++;
+      sendVal({mode:"complete_transition",theme:getTheme(),nonce:"ok_"+Date.now()+"_"+reqSeq});
     },780);
+    setTimeout(function(){
+      reqSeq++;
+      sendVal({mode:"complete_transition",theme:getTheme(),nonce:"ok_retry_"+Date.now()+"_"+reqSeq});
+    },2600);
   }
 
   /* Streamlit Component Render Event */
   window.addEventListener("message",function(event){
     var d=event.data;
     if(!d||d.type!=="streamlit:render")return;
+    hasRendered=true;
     var a=d.args||{};
     if(a.version)verSpan.textContent=a.version;
     if(a.ui_theme==="light"||a.ui_theme==="dark"){
@@ -959,6 +982,14 @@ html,body{
     sendHeight();
   });
   window.addEventListener("resize",sendHeight);
+  /* Signal componentReady ONLY after message listener is registered, and retry briefly until streamlit:render arrives */
+  postMsg("streamlit:componentReady",{apiVersion:1});
+  var readyRetries=0;
+  var readyTimer=setInterval(function(){
+    readyRetries++;
+    if(hasRendered||readyRetries>=8){clearInterval(readyTimer);return;}
+    postMsg("streamlit:componentReady",{apiVersion:1});
+  },350);
   setTimeout(sendHeight,60);
 })();
 </script>

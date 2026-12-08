@@ -402,7 +402,11 @@ def sign_in_email_password(email: str, password: str) -> AuthOutcome:
     db = _get_firestore_db()
     if db is not None:
         try:
-            doc_ref = db.collection("auth_accounts").document(_firestore_doc_id(clean_email)).get()
+            acct_ref = db.collection("auth_accounts").document(_firestore_doc_id(clean_email))
+            try:
+                doc_ref = acct_ref.get(timeout=8.0)
+            except TypeError:
+                doc_ref = acct_ref.get()
             if doc_ref.exists:
                 data = doc_ref.to_dict() or {}
                 if _verify_password_pbkdf2(password, str(data.get("salt", "")), str(data.get("password_hash", ""))):
@@ -482,7 +486,11 @@ def create_account_email_password(email: str, password: str, display_name: str =
         doc_key = _firestore_doc_id(clean_email)
         try:
             acct_ref = db.collection("auth_accounts").document(doc_key)
-            if acct_ref.get().exists:
+            try:
+                acct_snap = acct_ref.get(timeout=8.0)
+            except TypeError:
+                acct_snap = acct_ref.get()
+            if acct_snap.exists:
                 return AuthOutcome(False, message="An account with this email already exists. Try signing in.")
 
             uid = doc_key
@@ -503,20 +511,24 @@ def create_account_email_password(email: str, password: str, display_name: str =
 
             salt_hex, hash_hex = _hash_password_pbkdf2(password)
             now_iso = datetime.now(timezone.utc).isoformat()
-            acct_ref.set(
-                {
-                    "uid": uid,
-                    "email": clean_email,
-                    "display_name": final_name,
-                    "salt": salt_hex,
-                    "password_hash": hash_hex,
-                    "created_at": now_iso,
-                }
-            )
-            db.collection("users").document(uid).set(
-                {"analyst_id": final_name, "email": clean_email, "created_at": now_iso},
-                merge=True,
-            )
+            acct_payload = {
+                "uid": uid,
+                "email": clean_email,
+                "display_name": final_name,
+                "salt": salt_hex,
+                "password_hash": hash_hex,
+                "created_at": now_iso,
+            }
+            try:
+                acct_ref.set(acct_payload, timeout=8.0)
+            except TypeError:
+                acct_ref.set(acct_payload)
+            users_ref = db.collection("users").document(uid)
+            users_payload = {"analyst_id": final_name, "email": clean_email, "created_at": now_iso}
+            try:
+                users_ref.set(users_payload, merge=True, timeout=8.0)
+            except TypeError:
+                users_ref.set(users_payload, merge=True)
             clear_failed_attempts()
             return AuthOutcome(
                 success=True,
