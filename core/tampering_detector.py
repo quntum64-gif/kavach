@@ -460,7 +460,7 @@ def _analyze_diagonal_watermark(page: LoadedPage, start_idx: int) -> List[Tamper
     r = roi[:, :, 0].astype(np.int16)
     g = roi[:, :, 1].astype(np.int16)
     b = roi[:, :, 2].astype(np.int16)
-    red_mask = (r > 125) & ((r - np.maximum(g, b)) > 50)
+    red_mask = (r > 130) & ((r - np.maximum(g, b)) > 72)
 
     red_px = int(np.sum(red_mask))
     roi_area = float(roi.shape[0] * roi.shape[1])
@@ -473,17 +473,19 @@ def _analyze_diagonal_watermark(page: LoadedPage, start_idx: int) -> List[Tamper
     bw, bh = max(1, bx2 - bx1), max(1, by2 - by1)
     fill_density = red_px / float(bw * bh)
 
-    # Diagonal stamp/watermark text spans >=35% of page width and >=12% of page height with sparse letter fill
+    # Diagonal stamp/watermark text spans >=35% of page width and >=12% of page height with true diagonal correlation
     if bw >= int(w * 0.35) and bh >= int(h * 0.12) and fill_density <= 0.42:
         is_diagonal = False
         try:
             if len(xs) >= 40:
                 corr = abs(float(np.corrcoef(xs[::4], ys[::4])[0, 1]))
-                is_diagonal = corr >= 0.25
+                is_diagonal = corr >= 0.35
         except Exception:
-            is_diagonal = True
+            is_diagonal = False
 
-        pts = 66 if is_diagonal else 54
+        if not is_diagonal:
+            return []
+
         return [
             TamperingIndicator(
                 id=f"IND-{start_idx:02d}",
@@ -495,8 +497,8 @@ def _analyze_diagonal_watermark(page: LoadedPage, start_idx: int) -> List[Tamper
                     "indicative of a 'SAMPLE / NOT VALID / SPECIMEN' stamp."
                 ),
                 severity="High",
-                evidence_strength=0.92 if is_diagonal else 0.85,
-                points=pts,
+                evidence_strength=0.92,
+                points=66,
                 bbox=(bx1, by1, bx2, by2),
             )
         ]
@@ -587,15 +589,15 @@ def _analyze_copy_move_orb(page: LoadedPage, start_idx: int) -> List[TamperingIn
     displacements: List[Tuple[int, int, Tuple[float, float], Tuple[float, float]]] = []
     for m_list in matches:
         for m in m_list:
-            if m.queryIdx == m.trainIdx or m.distance > 22:
+            if m.queryIdx == m.trainIdx or m.distance > 15:
                 continue
             pt1 = (kps[m.queryIdx].pt[0] / scale, kps[m.queryIdx].pt[1] / scale)
             pt2 = (kps[m.trainIdx].pt[0] / scale, kps[m.trainIdx].pt[1] / scale)
             dx = pt2[0] - pt1[0]
             dy = pt2[1] - pt1[1]
             dist = np.hypot(dx, dy)
-            # Ignore nearby typography repetition (< 45px)
-            if dist < 45:
+            # Ignore nearby typography repetition (< 45px) and purely axial table row/column repetitions
+            if dist < 45 or abs(dx) <= 18 or abs(dy) <= 14:
                 continue
             # Quantize displacement vector to 8px bins
             bin_x = int(round(dx / 8.0))
@@ -618,7 +620,7 @@ def _analyze_copy_move_orb(page: LoadedPage, start_idx: int) -> List[TamperingIn
     ys = [int(p[1]) for p in pts]
     bbox = (max(0, min(xs) - 12), max(0, min(ys) - 12), min(page.width, max(xs) + 12), min(page.height, max(ys) + 12))
     bw, bh = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    if bw < 20 or bh < 20 or (bw * bh) > page.width * page.height * 0.35:
+    if bw < 20 or bh < 20 or bw > page.width * 0.45 or bh > page.height * 0.35 or (bw * bh) > page.width * page.height * 0.14:
         return []
 
     return [
@@ -844,9 +846,17 @@ def _analyze_numeric_token_forensics(
         outer_mask = np.ones((oy2 - oy1, ox2 - ox1), dtype=bool)
         outer_mask[y1c - oy1 : y2c - oy1, x1c - ox1 : x2c - ox1] = False
         outer_vals = gray[oy1:oy2, ox1:ox2][outer_mask]
-        outer_vals = outer_vals[outer_vals >= float(np.percentile(outer_vals, 50))] if outer_vals.size > 0 else np.array([bg_in])
-        bg_out = float(np.median(outer_vals)) if outer_vals.size > 0 else bg_in
-        bg_out_std = float(np.std(outer_vals)) if outer_vals.size >= 4 else bg_in_std
+        # Exclude dark border/watermark strokes (<205) so table borders & central seals aren't treated as dark paper
+        light_outer = outer_vals[outer_vals >= 205.0] if outer_vals.size > 0 else np.array([], dtype=np.float32)
+        if light_outer.size >= 6:
+            outer_top = light_outer[light_outer >= float(np.percentile(light_outer, 45))]
+            bg_out = float(np.median(outer_top))
+            bg_out_std = float(np.std(outer_top))
+            valid_ring = True
+        else:
+            bg_out = bg_in
+            bg_out_std = bg_in_std
+            valid_ring = False
 
         stats.append(
             {
@@ -855,9 +865,12 @@ def _analyze_numeric_token_forensics(
                 "ink_lum": ink_lum,
                 "ink_tint": ink_tint,
                 "contrast": bg_in - ink_lum,
-                "bg_diff": bg_in - bg_out,
-                "smooth_ratio": bg_in_std / max(0.5, bg_out_std),
+                "bg_in": bg_in,
+                "bg_out": bg_out,
+                "bg_diff": (bg_in - bg_out) if valid_ring else 0.0,
+                "smooth_ratio": (bg_in_std / max(0.5, bg_out_std)) if valid_ring else 1.0,
                 "bg_out_std": bg_out_std,
+                "valid_ring": valid_ring,
                 "cx": (tok.bbox[0] + tok.bbox[2]) * 0.5,
                 "cy": (tok.bbox[1] + tok.bbox[3]) * 0.5,
                 "h": float(tok.bbox[3] - tok.bbox[1]),
@@ -904,10 +917,16 @@ def _analyze_numeric_token_forensics(
     for s in stats:
         tok = s["tok"]
         ela_z = (s["ela"] - med_ela) / mad_ela
-        ela_hit = ela_z >= 4.0 and s["ela"] >= max(6.5, med_ela * 1.75)
+        ela_hit = ela_z >= 5.0 and s["ela"] >= max(10.0, med_ela * 2.2)
 
-        whiteout_hit = (s["bg_diff"] >= 7.5 and s["smooth_ratio"] <= 0.50) or (
-            s["bg_out_std"] >= 3.5 and s["smooth_ratio"] <= 0.34 and s["bg_diff"] >= 3.0
+        whiteout_hit = bool(
+            s["valid_ring"]
+            and s["bg_in"] >= 245.0
+            and s["bg_out"] >= 210.0
+            and (
+                (s["bg_diff"] >= 12.0 and s["smooth_ratio"] <= 0.44)
+                or (s["bg_out_std"] >= 4.0 and s["smooth_ratio"] <= 0.28 and s["bg_diff"] >= 6.0)
+            )
         )
         ink_hit = bool(
             med_ink is not None
@@ -932,8 +951,8 @@ def _analyze_numeric_token_forensics(
         if align_hit:
             cues.append("column alignment/height shift")
 
-        # Trigger on strong ELA/whiteout alone OR >=2 independent numeric cues
-        if (ela_hit and ela_z >= 4.4) or (whiteout_hit and s["bg_diff"] >= 7.5) or len(cues) >= 2:
+        # Require strong ELA/whiteout evidence OR >=2 independent numeric cues so natural seal rings don't false-trigger
+        if (ela_hit and ela_z >= 5.6 and s["ela"] >= 13.0) or (whiteout_hit and s["bg_diff"] >= 12.0) or len(cues) >= 2:
             score_w = (2.0 if ela_hit else 0.0) + (1.8 if whiteout_hit else 0.0) + (1.2 if ink_hit else 0.0) + (1.1 if align_hit else 0.0)
             sev = "High" if (len(cues) >= 2 or ela_z >= 5.5) else "Medium"
             pts = 20 if sev == "High" else 16

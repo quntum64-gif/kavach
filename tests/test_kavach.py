@@ -333,3 +333,41 @@ def test_signed_session_token_roundtrip(monkeypatch):
     # Tampered signature must fail cleanly
     tampered = tok[:-4] + ("abcd" if not tok.endswith("abcd") else "efgh")
     assert auth.verify_session_token(tampered) is None
+
+
+def test_clean_marksheet_with_seal_and_table_rows_zero_false_positives():
+    import cv2
+    from core.ocr_extractor import OCRToken
+    from core.tampering_detector import detect_tampering
+
+    # Simulate an authentic printed VTU marksheet with central circular seal, horizontal table borders, and repeated dates
+    img = np.full((600, 500, 3), 252, dtype=np.uint8)
+    # Central circular pinkish/grey watermark seal
+    cv2.circle(img, (265, 310), 125, (232, 222, 224), 4)
+    cv2.circle(img, (265, 310), 95, (234, 226, 228), 2)
+
+    toks = []
+    for r_idx, (m1, m2, tot) in enumerate([(41, 35, 76), (37, 28, 65), (38, 13, 51), (44, 28, 72), (48, 15, 63), (28, 36, 64)]):
+        y = 190 + r_idx * 45
+        cv2.line(img, (30, y + 12), (470, y + 12), (185, 185, 185), 1)
+        cv2.putText(img, str(m1), (210, y), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (30, 30, 30), 1)
+        cv2.putText(img, str(m2), (275, y), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (30, 30, 30), 1)
+        cv2.putText(img, str(tot), (335, y), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (30, 30, 30), 1)
+        cv2.putText(img, "2025-03-13", (395, y), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (30, 30, 30), 1)
+        toks.extend(
+            [
+                OCRToken(page=1, text=str(m1), confidence=0.98, bbox=(208, y - 14, 232, y + 4)),
+                OCRToken(page=1, text=str(m2), confidence=0.98, bbox=(273, y - 14, 297, y + 4)),
+                OCRToken(page=1, text=str(tot), confidence=0.98, bbox=(333, y - 14, 357, y + 4)),
+            ]
+        )
+
+    pg = LoadedPage(page_number=1, image_rgb=img, width=500, height=600)
+    doc = LoadedDocument(
+        validation=ValidationResult("orig_marksheet.png", "png", "image/png", 4096),
+        raw_bytes=b"png",
+        is_pdf=False,
+        pages=[pg],
+    )
+    rep = detect_tampering(doc, toks)
+    assert rep.indicators == []
