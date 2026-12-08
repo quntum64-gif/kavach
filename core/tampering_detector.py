@@ -513,38 +513,43 @@ def _analyze_local_noise(page: LoadedPage, is_pdf: bool, start_idx: int) -> List
     gray = cv2.cvtColor(page.image_rgb, cv2.COLOR_RGB2GRAY)
     lap = np.abs(cv2.Laplacian(gray, cv2.CV_32F))
 
+    # Mask out printed text strokes, table borders, and 3px JPEG ringing halos so only smooth background grain is measured
+    med_bg = cv2.medianBlur(gray, 5)
+    edge_raw = (np.abs(gray.astype(np.int16) - med_bg.astype(np.int16)) > 12).astype(np.uint8)
+    edge_mask = cv2.dilate(edge_raw, np.ones((7, 7), np.uint8))
+
     h, w = gray.shape
     grid = 64
     bh, bw = h // grid, w // grid
     if bh < 2 or bw < 2:
         return []
 
-    g_blocks = gray[: bh * grid, : bw * grid].reshape(bh, grid, bw, grid).transpose(0, 2, 1, 3).reshape(bh * bw, grid * grid)
     l_blocks = lap[: bh * grid, : bw * grid].reshape(bh, grid, bw, grid).transpose(0, 2, 1, 3).reshape(bh * bw, grid * grid)
-    g_std = np.std(g_blocks, axis=1)
-    l_med = np.median(l_blocks, axis=1)
+    e_blocks = edge_mask[: bh * grid, : bw * grid].reshape(bh, grid, bw, grid).transpose(0, 2, 1, 3).reshape(bh * bw, grid * grid)
 
     block_stats: List[Tuple[float, Tuple[int, int, int, int]]] = []
+    min_smooth = (grid * grid) // 2
     for idx_b in range(bh * bw):
-        if g_std[idx_b] < 4.0:
+        smooth_vals = l_blocks[idx_b][e_blocks[idx_b] == 0]
+        if smooth_vals.size < min_smooth:
             continue
         by, bx = divmod(idx_b, bw)
         x0, y0 = bx * grid, by * grid
-        block_stats.append((float(l_med[idx_b]), (x0, y0, x0 + grid, y0 + grid)))
+        block_stats.append((float(np.median(smooth_vals)), (x0, y0, x0 + grid, y0 + grid)))
 
     if len(block_stats) < 8:
         return []
 
     vals = np.array([b[0] for b in block_stats])
     med = float(np.median(vals))
-    mad = float(np.median(np.abs(vals - med))) + 1e-6
+    mad = max(0.4, float(np.median(np.abs(vals - med))))
 
     inds: List[TamperingIndicator] = []
     idx = start_idx
     outliers = [
         (abs(v - med) / mad, v, bbox)
         for v, bbox in block_stats
-        if abs(v - med) / mad >= 6.5 and v > med * 2.2
+        if (abs(v - med) / mad) >= 7.0 and v > max(med * 2.5, 4.5)
     ]
     outliers.sort(key=lambda item: item[0], reverse=True)
 

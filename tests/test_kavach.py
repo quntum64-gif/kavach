@@ -346,10 +346,21 @@ def test_clean_marksheet_with_seal_and_table_rows_zero_false_positives():
     cv2.circle(img, (265, 310), 125, (232, 222, 224), 4)
     cv2.circle(img, (265, 310), 95, (234, 226, 228), 2)
 
+    rows = [
+        ("PRINCIPLES OF", "PROGRAMMING", 38, 13, 51),
+        ("COMMUNICATIVE", "ENGLISH", 44, 28, 72),
+        ("INDIAN", "CONSTITUTION", 48, 15, 63),
+        ("SCIENTIFIC", "HEALTH", 28, 36, 64),
+        ("CIVIL ENGG", "BASICS", 35, 18, 53),
+        ("RENEWABLE", "ENERGY", 35, 23, 58),
+    ]
     toks = []
-    for r_idx, (m1, m2, tot) in enumerate([(41, 35, 76), (37, 28, 65), (38, 13, 51), (44, 28, 72), (48, 15, 63), (28, 36, 64)]):
+    for r_idx, (sub1, sub2, m1, m2, tot) in enumerate(rows):
         y = 190 + r_idx * 45
         cv2.line(img, (30, y + 12), (470, y + 12), (185, 185, 185), 1)
+        cv2.putText(img, f"BENG10{r_idx}", (40, y), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (25, 25, 25), 1)
+        cv2.putText(img, sub1, (105, y - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.36, (25, 25, 25), 1)
+        cv2.putText(img, sub2, (105, y + 8), cv2.FONT_HERSHEY_SIMPLEX, 0.36, (25, 25, 25), 1)
         cv2.putText(img, str(m1), (210, y), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (30, 30, 30), 1)
         cv2.putText(img, str(m2), (275, y), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (30, 30, 30), 1)
         cv2.putText(img, str(tot), (335, y), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (30, 30, 30), 1)
