@@ -53,14 +53,15 @@ def render(
     render_topbar("Verify Document", fb_service.is_connected, analyst_id, records, "vf", admin_configured)
 
     render_html(
-        "<h1 class='ds-page-title'>Verify Document</h1>"
+        "<div class='ds-eyebrow'>Multi-Layer Scan Pipeline</div>"
+        "<h1 class='ds-page-title'>Verify <span class='ds-gold-accent'>Document</span></h1>"
         "<p class='ds-subtitle'>Select a document template or use Auto-detect to run multi-layer pixel and rule forensics.</p>"
     )
     st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
 
     # 1. Document Type Picker as Icon Cards (Auto-detect + 6 document types)
     render_html(
-        "<div style='font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:0.04em; color:var(--muted); margin-bottom:8px;'>"
+        "<div class='ds-eyebrow' style='margin-bottom:8px;'>"
         "1. Document Type</div>"
     )
     selected_type = st.session_state.get("selected_doc_type", DOCUMENT_TYPES[0])
@@ -77,14 +78,15 @@ def render(
     for idx, dtype in enumerate(DOCUMENT_TYPES):
         icon_name, desc = _DOC_TYPE_META.get(dtype, ("file-text", "Standard document checks"))
         is_sel = dtype == selected_type
-        border_col = "var(--primary)" if is_sel else "var(--border)"
-        bg_col = "var(--primary-soft)" if is_sel else "var(--surface)"
+        border_col = "#0F7B6C" if is_sel else "#E2DDD2"
+        bg_col = "#FFFFFF" if is_sel else "#F8F6F1"
+        ico_col = "#0F7B6C" if is_sel else "#9A6C14"
         with slots[idx]:
             render_html(
-                f"<div style='padding:12px 14px; border-radius:12px; border:1px solid {border_col}; background:{bg_col}; margin-bottom:6px; min-height:76px;'>"
-                f"<div style='display:flex; align-items:center; gap:7px; font-size:13px; font-weight:600; color:var(--text);'>"
-                f"{lucide_svg(icon_name, 14, '#0EA5E9' if is_sel else '#8FA3BF')} {html.escape(dtype)}</div>"
-                f"<div style='font-size:11px; color:var(--muted); margin-top:4px; line-height:1.35;'>{html.escape(desc)}</div>"
+                f"<div style='padding:13px 15px; border-radius:18px; border:1.5px solid {border_col}; background:{bg_col}; margin-bottom:6px; min-height:78px; box-shadow:0 4px 14px rgba(6,24,46,0.12);'>"
+                f"<div style='display:flex; align-items:center; gap:7px; font-size:13px; font-weight:700; color:#10243E;'>"
+                f"{lucide_svg(icon_name, 15, ico_col)} {html.escape(dtype)}</div>"
+                f"<div style='font-size:11.5px; color:#5B6B7C; margin-top:4px; line-height:1.35;'>{html.escape(desc)}</div>"
                 "</div>"
             )
             st.button(

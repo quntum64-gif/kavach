@@ -251,16 +251,16 @@ def main() -> None:
         st.session_state["_merged_records_cache"] = (cache_sig, all_records)
 
     with st.sidebar:
-        shield_svg = lucide_svg("shield-check", size=18, color="#FFFFFF")
+        shield_svg = lucide_svg("shield-check", size=18, color="#E3B55B")
         render_html(
             f"""
-            <div style="display:flex; align-items:center; gap:10px; padding:4px 4px 16px 4px;">
-                <div style="width:32px; height:32px; border-radius:9px; background:#0EA5E9; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+            <div style="display:flex; align-items:center; gap:11px; padding:4px 4px 16px 4px;">
+                <div style="width:36px; height:36px; border-radius:10px; background:#0B2545; border:1px solid rgba(227,181,91,0.45); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
                     {shield_svg}
                 </div>
                 <div>
-                    <div style="font-size:15px; font-weight:700; color:var(--text); letter-spacing:-0.01em;">DocLocker</div>
-                    <div style="font-size:11px; color:var(--muted);">Detect. Verify. Protect.</div>
+                    <div style="font-family:var(--font-display); font-size:18px; font-weight:700; color:#FFFFFF; letter-spacing:-0.01em; line-height:1.1;">DocLocker</div>
+                    <div style="font-size:10px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:#E3B55B; margin-top:2px;">Defensive Forensics</div>
                 </div>
             </div>
             """
@@ -304,9 +304,9 @@ def main() -> None:
 
         if is_demo:
             render_html(
-                f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:10px; background:var(--surface); border:1px solid var(--border); margin-bottom:8px;'>"
-                f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--info);'>{lucide_svg('database', 13, 'currentColor')} Demo Mode</span>"
-                f"<span style='font-size:11px; color:var(--muted);'>Read-only</span></div>"
+                f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:12px; background:rgba(19,49,92,0.72); border:1px solid rgba(227,181,91,0.28); margin-bottom:8px;'>"
+                f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:#E3B55B;'>{lucide_svg('database', 13, 'currentColor')} Demo Mode</span>"
+                f"<span style='font-size:11px; color:#CBD5E1;'>Read-only</span></div>"
             )
             sync_fb = False
             upload_storage = False
@@ -314,15 +314,15 @@ def main() -> None:
             if fb_service.is_connected:
                 proj = html.escape(fb_service.status.project_id or "Cloud")
                 render_html(
-                    f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:10px; background:var(--surface); border:1px solid var(--border); margin-bottom:10px;'>"
-                    f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--success);'>{lucide_svg('database', 13, 'currentColor')} Firestore</span>"
-                    f"<span style='font-size:11px; color:var(--muted);'>{proj}</span></div>"
+                    f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:12px; background:rgba(19,49,92,0.72); border:1px solid rgba(15,123,108,0.45); margin-bottom:10px;'>"
+                    f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:#34D399;'>{lucide_svg('database', 13, 'currentColor')} Firestore</span>"
+                    f"<span style='font-size:11px; color:#CBD5E1;'>{proj}</span></div>"
                 )
             else:
                 render_html(
-                    f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:10px; background:var(--surface); border:1px solid var(--border); margin-bottom:8px;'>"
-                    f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--warning);'>{lucide_svg('database', 13, 'currentColor')} Local Session</span>"
-                    f"<span style='font-size:11px; color:var(--muted);'>Offline</span></div>"
+                    f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:12px; background:rgba(19,49,92,0.72); border:1px solid rgba(227,181,91,0.35); margin-bottom:8px;'>"
+                    f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:#E3B55B;'>{lucide_svg('database', 13, 'currentColor')} Local Session</span>"
+                    f"<span style='font-size:11px; color:#CBD5E1;'>Offline</span></div>"
                 )
                 if st.button("Reconnect Firestore", key="sb_reconnect", **STRETCH_KW):
                     st.cache_resource.clear()
@@ -344,14 +344,14 @@ def main() -> None:
 
         st.divider()
 
-        user_svg = lucide_svg("user", size=14, color="var(--primary)")
+        user_svg = lucide_svg("user", size=14, color="#E3B55B")
         role_lbl = "Read-only Demo" if is_demo else (user.get("email") or "Authenticated")
         render_html(
-            f"<div style='display:flex; align-items:center; gap:10px; padding:10px; border-radius:10px; background:var(--surface); border:1px solid var(--border); margin-bottom:8px;'>"
-            f"<div style='width:28px; height:28px; border-radius:7px; background:var(--primary-soft); display:flex; align-items:center; justify-content:center; flex-shrink:0;'>{user_svg}</div>"
+            f"<div style='display:flex; align-items:center; gap:10px; padding:10px; border-radius:12px; background:rgba(19,49,92,0.72); border:1px solid rgba(227,181,91,0.22); margin-bottom:8px;'>"
+            f"<div style='width:30px; height:30px; border-radius:8px; background:#0B2545; border:1px solid rgba(227,181,91,0.35); display:flex; align-items:center; justify-content:center; flex-shrink:0;'>{user_svg}</div>"
             f"<div style='min-width:0; flex:1;'>"
-            f"<div style='font-size:13px; font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;'>{html.escape(analyst_id)}</div>"
-            f"<div style='font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;'>{html.escape(str(role_lbl))}</div></div></div>"
+            f"<div style='font-size:13px; font-weight:600; color:#FFFFFF; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;'>{html.escape(analyst_id)}</div>"
+            f"<div style='font-size:11px; color:#CBD5E1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;'>{html.escape(str(role_lbl))}</div></div></div>"
         )
         try:
             logout_clicked = st.button("Logout", icon=":material/logout:", key="sb_logout_btn", **STRETCH_KW)
@@ -364,8 +364,8 @@ def main() -> None:
             st.rerun()
 
         render_html(
-            "<div style='font-size:11px; color:var(--muted); text-align:center; margin-top:14px; letter-spacing:0.03em;'>"
-            "Powered by <span style='color:var(--primary-text); font-weight:600;'>Quantum Coders</span></div>"
+            "<div style='font-size:11px; color:#CBD5E1; text-align:center; margin-top:14px; letter-spacing:0.04em;'>"
+            "Powered by <span style='color:#E3B55B; font-weight:700;'>Quantum Coders</span></div>"
         )
 
     # Lazy Page Routing (only import the active page)

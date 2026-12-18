@@ -10,9 +10,9 @@ headless = true
 port = 8501
 
 [theme]
-base = "dark"
-primaryColor = "#0EA5E9"
-backgroundColor = "#050A14"
-secondaryBackgroundColor = "#0D192B"
-textColor = "#EAF2FF"
+base = "light"
+primaryColor = "#0F7B6C"
+backgroundColor = "#0B2545"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#10243E"
 font = "sans serif"

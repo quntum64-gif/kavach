@@ -165,8 +165,8 @@ def render_report_body(
         src_cls = str((out.tampering.metadata_summary or {}).get("source_classification") or "Document")
         c_cls_l, c_cls_m, c_cls_r = st.columns([1.8, 1.2, 0.75], vertical_alignment="center")
         c_cls_l.markdown(
-            f"<div style='font-size:12.5px; color:var(--muted);'>"
-            f"Type: <strong style='color:var(--text);'>{html.escape(out.document_type)}</strong> "
+            f"<div style='font-size:12.5px; color:var(--canvas-muted);'>"
+            f"Type: <strong style='color:var(--canvas-text);'>{html.escape(out.document_type)}</strong> "
             f"<span class='ds-pill primary' style='margin-left:4px;'>{conf_pct}%</span> "
             f"<span class='ds-pill' style='margin-left:4px;'>{html.escape(src_cls)}</span> "
             f"<span class='ds-pill' style='margin-left:4px;'>Verdict Conf: {verdict_conf}%</span></div>",
@@ -210,10 +210,10 @@ def render_report_body(
 
             for ind in out.tampering.indicators:
                 tone = "danger" if ind.severity == "High" else ("warning" if ind.severity == "Medium" else "info")
-                col_h = "#FB7185" if ind.severity == "High" else ("#F5B94C" if ind.severity == "Medium" else "#60A5FA")
+                col_h = "#B42318" if ind.severity == "High" else ("#B47B14" if ind.severity == "Medium" else "#0B2545")
                 ic = lucide_svg("alert-triangle", 15, col_h)
                 render_html(
-                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:10px 12px; margin-bottom:8px; border-radius:10px; background:var(--surface-2); border:1px solid var(--border);'>"
+                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:11px 13px; margin-bottom:8px; border-radius:12px; background:var(--surface-2); border:1px solid var(--border);'>"
                     f"<div style='padding-top:2px;'>{ic}</div>"
                     f"<div style='flex:1; min-width:0;'>"
                     f"<div style='display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;'>"
@@ -224,13 +224,13 @@ def render_report_body(
                 )
             for chk in flagged_chks:
                 ic_k, tone, col_h = (
-                    ("alert-triangle", "warning", "#F5B94C")
+                    ("alert-triangle", "warning", "#B47B14")
                     if (chk.status or "").strip().lower() in ("warning", "warn")
-                    else ("x-circle", "danger", "#FB7185")
+                    else ("x-circle", "danger", "#B42318")
                 )
                 ic = lucide_svg(ic_k, 15, col_h)
                 render_html(
-                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:10px 12px; margin-bottom:8px; border-radius:10px; background:var(--surface-2); border:1px solid var(--border);'>"
+                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:11px 13px; margin-bottom:8px; border-radius:12px; background:var(--surface-2); border:1px solid var(--border);'>"
                     f"<div style='padding-top:2px;'>{ic}</div>"
                     f"<div style='flex:1; min-width:0;'>"
                     f"<div style='display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;'>"
@@ -240,9 +240,9 @@ def render_report_body(
                     f"</div></div>"
                 )
             for chk in passed_chks:
-                ic = lucide_svg("check-circle-2", 15, "#34D399")
+                ic = lucide_svg("check-circle-2", 15, "#0F7B6C")
                 render_html(
-                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:10px 12px; margin-bottom:8px; border-radius:10px; background:var(--surface-2); border:1px solid var(--border);'>"
+                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:11px 13px; margin-bottom:8px; border-radius:12px; background:var(--surface-2); border:1px solid var(--border);'>"
                     f"<div style='padding-top:2px;'>{ic}</div>"
                     f"<div style='flex:1; min-width:0;'>"
                     f"<div style='display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;'>"
@@ -254,7 +254,7 @@ def render_report_body(
             if skipped_chks:
                 with st.expander(f"Checks skipped / external info ({len(skipped_chks)})", expanded=False):
                     for chk in skipped_chks:
-                        ic = lucide_svg("minus-circle", 15, "#60A5FA")
+                        ic = lucide_svg("minus-circle", 15, "#5B6B7C")
                         render_html(
                             f"<div style='display:flex; gap:10px; align-items:flex-start; padding:8px 10px; margin-bottom:6px; border-radius:8px; background:var(--surface-2); border:1px solid var(--border);'>"
                             f"<div style='padding-top:2px;'>{ic}</div>"
@@ -396,7 +396,8 @@ def render(
     render_topbar("Reports", fb_service.is_connected, analyst_id, records, "rp", admin_configured)
 
     render_html(
-        "<h1 class='ds-page-title'>Forensic Reports</h1>"
+        "<div class='ds-eyebrow'>Evidence &amp; Explainability</div>"
+        "<h1 class='ds-page-title'>Forensic <span class='ds-gold-accent'>Reports</span></h1>"
         "<p class='ds-subtitle'>Inspect score evidence, tamper overlays, and verified extracted attributes.</p>"
     )
     st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)

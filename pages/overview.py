@@ -74,7 +74,7 @@ def _cached_activity_fig(compact_rows: Tuple[Tuple[str, int], ...], days: int, i
 
     pt = get_plotly_theme(is_dark)
     base_layout = _plotly_layout_base(is_dark)
-    fill_area = "rgba(14,165,233,0.14)" if is_dark else "rgba(2,132,199,0.12)"
+    fill_area = "rgba(15, 123, 108, 0.14)"
     x_labels, y_totals, y_susp = _cached_activity_series(compact_rows, days)
     fig_area = go.Figure()
     fig_area.add_trace(
@@ -124,7 +124,7 @@ def _cached_donut_fig(auth_c: int, rev_c: int, susp_c: int, total_cnt: int, is_d
                 sort=False,
                 marker={
                     "colors": [pt["success"], pt["warning"], pt["danger"]],
-                    "line": {"color": "#0D192B" if is_dark else "#FFFFFF", "width": 2},
+                    "line": {"color": "#FFFFFF", "width": 2},
                 },
                 textinfo="none",
                 hovertemplate="<b>%{label}</b><br>%{value} scans (%{percent})<extra></extra>",
@@ -519,7 +519,8 @@ def render(
     r1_l, r1_r = st.columns([3.4, 1.0], vertical_alignment="center")
     with r1_l:
         render_html(
-            "<h1 class='ds-page-title'>Document verification</h1>"
+            "<div class='ds-eyebrow'>Forensic Workspace</div>"
+            "<h1 class='ds-page-title'>Document <span class='ds-gold-accent'>verification</span></h1>"
             "<p class='ds-subtitle'>Track scans, tampering alerts and risk scores in one place.</p>"
         )
     with r1_r:
@@ -551,7 +552,7 @@ def render(
             f"{total} total" if total else "No scans",
             "info",
             "file-text",
-            "#22D3EE",
+            "#0B2545",
             [1, 2, 2, 3, max(1, total)],
         )
     with k2:
@@ -561,7 +562,7 @@ def render(
             f"{round((auth_cnt / total) * 100)}% · 0–30" if total else "Score 0–30",
             "success",
             "check-circle-2",
-            "#22C55E",
+            "#0F7B6C",
             [1, 2, 1, 3, max(0, auth_cnt)],
         )
     with k3:
@@ -571,7 +572,7 @@ def render(
             f"{round((rev_cnt / total) * 100)}% · 31–65" if total else "Score 31–65",
             "warning",
             "alert-triangle",
-            "#EAB308",
+            "#B47B14",
             [0, 1, 2, 1, max(0, rev_cnt)],
         )
     with k4:
@@ -581,7 +582,7 @@ def render(
             f"{round((susp_cnt / total) * 100)}% · 66–100" if total else "Score 66–100",
             "danger",
             "shield-alert",
-            "#EF4444",
+            "#B42318",
             [0, 0, 1, 0, max(0, susp_cnt)],
         )
     with k5:
@@ -591,7 +592,7 @@ def render(
             "Out of 100" if avg_score is not None else "No data",
             "primary" if (avg_score or 0) <= 30 else ("warning" if (avg_score or 0) <= 65 else "danger"),
             "activity",
-            "#0EA5E9",
+            "#9A6C14",
             [20, 18, 25, int(avg_score or 12)],
         )
 
