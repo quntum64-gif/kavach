@@ -239,7 +239,7 @@ def analyze_document(
             _OCR_IN_FLIGHT.set()
             cold_ocr = not is_rapidocr_ready()
             fut_ocr = _OCR_EXECUTOR.submit(run_ocr_extraction, loaded_doc, force_ocr)
-            ocr_deadline = 20.0 if cold_ocr else (14.0 if force_ocr else 9.0)
+            ocr_deadline = 14.0 if cold_ocr else (10.0 if force_ocr else 6.5)
             try:
                 fields = fut_ocr.result(timeout=ocr_deadline)
                 ocr_complete = True

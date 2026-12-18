@@ -1,4 +1,4 @@
-"""Public Home Page component controller (with top-left drawer routing, zero leaked dashboard data)."""
+"""Public Home Page component controller (simple Home/FAQ/Contact + 6-item Dashboard drawer)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
 
-from core.config import APP_VERSION, DOCUMENT_TYPES
+from core.config import APP_VERSION
 from ui.theme import render_html
 
 _HERE = Path(__file__).resolve().parent
@@ -26,8 +26,9 @@ _home_component = components.declare_component("doclocker_public_home", path=_HO
 _HASH_TO_PAGE = {
     "#overview": "Overview",
     "#verify": "Verify Document",
-    "#reports": "Reports",
-    "#history": "Verification History",
+    "#history": "Document History",
+    "#reports": "Forensic Reports",
+    "#audit": "Audit Log",
     "#settings": "Settings",
 }
 
@@ -70,7 +71,7 @@ def _inject_fullscreen_home_css() -> None:
 
 
 def render_home() -> None:
-    """Render standalone public landing page and handle hero, drawer, and template routing."""
+    """Render standalone public landing page and handle hero, drawer, and auth navigation."""
     _inject_fullscreen_home_css()
     user_obj = st.session_state.get("user")
     logged_in = bool(user_obj)
@@ -115,11 +116,8 @@ def render_home() -> None:
     if action == "nav":
         target = str(ev.get("target") or "Overview")
         h = str(ev.get("hash") or "#overview").lower()
-        doc_type = str(ev.get("doc_type") or "").strip()
         resolved = _HASH_TO_PAGE.get(h, target)
         st.session_state["nav_page"] = resolved
-        if doc_type and doc_type in DOCUMENT_TYPES:
-            st.session_state["selected_doc_type"] = doc_type
         if logged_in:
             st.session_state["view_mode"] = "dashboard"
             slug = h.lstrip("#")
@@ -131,9 +129,5 @@ def render_home() -> None:
         else:
             st.session_state["post_login_nav"] = resolved
             st.session_state["post_login_hash"] = h
-            if doc_type and doc_type in DOCUMENT_TYPES:
-                st.session_state["post_login_doc_type"] = doc_type
-            else:
-                st.session_state.pop("post_login_doc_type", None)
             st.session_state["view_mode"] = "login"
         st.rerun()

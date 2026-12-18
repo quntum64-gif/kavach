@@ -94,20 +94,25 @@ def _init_session_state() -> None:
 _VIEW_PARAM_TO_PAGE = {
     "overview": "Overview",
     "verify": "Verify Document",
-    "history": "Verification History",
-    "reports": "Reports",
+    "history": "Document History",
+    "reports": "Forensic Reports",
+    "audit": "Audit Log",
     "settings": "Settings",
 }
 _PAGE_TO_HASH = {v: f"#{k}" for k, v in _VIEW_PARAM_TO_PAGE.items()}
+_PAGE_TO_HASH["Verification History"] = "#history"
+_PAGE_TO_HASH["Reports"] = "#reports"
 
 
 def navigate_to_page(page_name: str, doc_type: str | None = None) -> None:
     """Update nav_page, selected_doc_type, and URL query/hash guard atomically so buttons never revert."""
-    st.session_state["nav_page"] = page_name
+    alias = {"Verification History": "Document History", "Reports": "Forensic Reports"}
+    canonical = alias.get(page_name, page_name)
+    st.session_state["nav_page"] = canonical
     st.session_state["view_mode"] = "dashboard"
     if doc_type:
         st.session_state["selected_doc_type"] = doc_type
-    slug = _PAGE_TO_HASH.get(page_name, "#overview").lstrip("#")
+    slug = _PAGE_TO_HASH.get(canonical, "#overview").lstrip("#")
     st.session_state["_last_qp_view"] = slug
     try:
         st.query_params["view"] = slug
@@ -343,8 +348,9 @@ def main() -> None:
         nav_specs = [
             ("Overview", ":material/dashboard:"),
             ("Verify Document", ":material/document_scanner:"),
-            ("Verification History", ":material/history:"),
-            ("Reports", ":material/description:"),
+            ("Document History", ":material/history:"),
+            ("Forensic Reports", ":material/description:"),
+            ("Audit Log", ":material/shield:"),
             ("Settings", ":material/settings:"),
         ]
         def _set_nav(target_page: str) -> None:
@@ -449,7 +455,7 @@ def main() -> None:
             "Powered by <span style='color:#FFFFFF; font-weight:700;'>Quantum Coders</span></div>"
         )
 
-    # Lazy Page Routing (only import the active page)
+    # Lazy Page Routing (6 clean dashboard views)
     page = st.session_state.get("nav_page", "Overview")
     if page == "Overview":
         from pages.overview import render as render_overview
@@ -459,14 +465,18 @@ def main() -> None:
         from pages.verify_document import render as render_verify
 
         render_verify(all_records, fb_service, sync_fb, upload_storage, analyst_id, True)
-    elif page == "Verification History":
+    elif page in ("Document History", "Verification History"):
         from pages.verification_history import render as render_history
 
         render_history(all_records, fb_service.is_connected and not is_demo, analyst_id, True)
-    elif page == "Reports":
+    elif page in ("Forensic Reports", "Reports"):
         from pages.reports import render as render_reports
 
         render_reports(all_records, fb_service, sync_fb, upload_storage, analyst_id, True)
+    elif page == "Audit Log":
+        from pages.audit_log import render as render_audit
+
+        render_audit(all_records, fb_service.is_connected and not is_demo, analyst_id, True)
     else:
         from pages.settings import render as render_settings
 

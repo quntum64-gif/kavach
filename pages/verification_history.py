@@ -32,12 +32,12 @@ def render(
     admin_configured: bool = False,
 ) -> None:
     """Render searchable, filterable verification audit trail with click-to-open report table."""
-    render_topbar("History", fb_connected, analyst_id, records, "vh", admin_configured)
+    render_topbar("Document History", fb_connected, analyst_id, records, "vh", admin_configured)
 
     render_html(
-        "<div class='ds-eyebrow'>Audit Archive</div>"
-        "<h1 class='ds-page-title'>Verification <span class='ds-accent-it'>History</span></h1>"
-        "<p class='ds-subtitle'>Complete audit trail of analyzed documents across Cloud Firestore and active session. Click any row to open its report.</p>"
+        "<div class='ds-eyebrow'>Document Archive</div>"
+        "<h1 class='ds-page-title'>Document <span class='ds-accent-it'>History</span></h1>"
+        "<p class='ds-subtitle'>Complete history of analyzed documents across Cloud Firestore and active session. Click any row to open its report.</p>"
     )
     st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
 

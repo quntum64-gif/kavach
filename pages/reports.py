@@ -132,6 +132,20 @@ def render_report_body(
                     **STRETCH_KW,
                     caption=cap,
                 )
+            if sel_pg in out.annotated_pages_rgb:
+                from PIL import Image as _PilImg
+
+                _png_buf = io.BytesIO()
+                _PilImg.fromarray(out.annotated_pages_rgb[sel_pg]).save(_png_buf, format="PNG")
+                st.download_button(
+                    f"Download Marked Image (Page {sel_pg} PNG)",
+                    data=_png_buf.getvalue(),
+                    file_name=f"{out.document_id}_page{sel_pg}_marked.png",
+                    mime="image/png",
+                    type="primary",
+                    **STRETCH_KW,
+                    key=f"{key_prefix}_dl_marked_png_{out.document_id}_{sel_pg}",
+                )
             if marked_inds or failed_checks:
                 loc_lines = "".join(
                     f"<span class='ds-pill {'danger' if ind.severity == 'High' else 'warning'}'>"
@@ -392,7 +406,7 @@ def render(
     admin_configured: bool = False,
 ) -> None:
     """Render designed Reports center with live session & archived Firestore views."""
-    render_topbar("Reports", fb_service.is_connected, analyst_id, records, "rp", admin_configured)
+    render_topbar("Forensic Reports", fb_connected=fb_service.is_connected, analyst_id=analyst_id, records=records, active_key="rp", admin_configured=admin_configured)
 
     render_html(
         "<div class='ds-eyebrow'>Evidence &amp; Explainability</div>"
@@ -459,10 +473,20 @@ def render(
                 try:
                     import base64
 
+                    _prev_raw = base64.b64decode(preview_b64)
                     st.image(
-                        base64.b64decode(preview_b64),
+                        _prev_raw,
                         **STRETCH_KW,
                         caption=f"{fname} — Marked Visual Evidence",
+                    )
+                    st.download_button(
+                        "Download Marked Image (JPG)",
+                        data=_prev_raw,
+                        file_name=f"{chosen_id}_marked.jpg",
+                        mime="image/jpeg",
+                        type="primary",
+                        **STRETCH_KW,
+                        key=f"rp_hist_img_{chosen_id}",
                     )
                 except Exception:
                     preview_b64 = ""

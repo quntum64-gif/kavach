@@ -19,7 +19,7 @@ from ui.components import (
 from ui.icons import doc_type_icon, lucide_svg
 from ui.theme import STRETCH_KW, get_plotly_theme, render_html
 
-_st_fragment = getattr(st, "fragment", lambda fn: fn)
+_st_fragment = lambda fn: fn  # Keep full-app reruns active so every button navigates cleanly
 
 
 def _parse_iso(ts: Any) -> datetime:
@@ -513,23 +513,23 @@ def render(
     is_dark: bool,
     admin_configured: bool = False,
 ) -> None:
-    """Render Swiss Slate First Dashboard (Overview) with Latest Result, All Verifiers & Analytics."""
+    """Render clean Overview Dashboard with Latest Scan Result, KPIs, Charts & History."""
     render_topbar("Overview", fb_connected, analyst_id, records, "ov", admin_configured)
 
     # Row 1: Page Title + Subtitle | Primary CTA
     r1_l, r1_r = st.columns([3.4, 1.0], vertical_alignment="center")
     with r1_l:
         render_html(
-            "<div class='ds-eyebrow'>First Dashboard · Forensic Workspace</div>"
+            "<div class='ds-eyebrow'>Dashboard · Overview</div>"
             "<h1 class='ds-page-title'>Document <span class='ds-accent-it'>verification</span></h1>"
-            "<p class='ds-subtitle'>Launch verification by document type, inspect latest scan results, and track risk analytics.</p>"
+            "<p class='ds-subtitle'>Track verification activity, inspect latest tampered highlights, and manage reports.</p>"
         )
     with r1_r:
         def _goto_verify_cb() -> None:
             _go("Verify Document")
 
         st.button(
-            "+ Scan document",
+            "+ Verify Document",
             type="primary",
             **STRETCH_KW,
             key="ov_top_cta",
@@ -538,11 +538,11 @@ def render(
 
     st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
 
-    # Latest Scan Result Highlight Card (shown immediately on First Dashboard after a scan)
+    # Latest Scan Result Highlight Card (with direct Open Report + Download Marked Image)
     latest_out = st.session_state.get("last_analysis")
     if latest_out is not None:
         with st.container(border=True):
-            l_info, l_acts = st.columns([2.8, 1.2], vertical_alignment="center")
+            l_info, l_acts = st.columns([2.6, 1.4], vertical_alignment="center")
             with l_info:
                 pill_html = render_verdict_pill(int(getattr(latest_out.risk, "score", 0) or 0))
                 render_html(
@@ -558,38 +558,38 @@ def render(
             with l_acts:
                 def _open_latest_rep() -> None:
                     st.session_state["selected_report_doc_id"] = latest_out.document_id
-                    _go("Reports")
+                    _go("Forensic Reports")
 
-                st.button("Open Full Report", type="primary", key="ov_open_latest_rep", **STRETCH_KW, on_click=_open_latest_rep)
-                st.button("Verify Another", key="ov_scan_another_btn", **STRETCH_KW, on_click=_go, args=("Verify Document",))
+                st.button("Open Report", type="primary", key="ov_open_latest_rep", **STRETCH_KW, on_click=_open_latest_rep)
+                b_l, b_r = st.columns(2, gap="small")
+                if getattr(latest_out, "annotated_pages_rgb", None):
+                    import io
+                    from PIL import Image
 
-        st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
+                    first_pg = latest_out.annotated_pages_rgb[sorted(latest_out.annotated_pages_rgb.keys())[0]]
+                    img_buf = io.BytesIO()
+                    Image.fromarray(first_pg).save(img_buf, format="PNG")
+                    b_l.download_button(
+                        "Marked PNG",
+                        data=img_buf.getvalue(),
+                        file_name=f"{latest_out.document_id}_marked.png",
+                        mime="image/png",
+                        **STRETCH_KW,
+                        key="ov_dl_latest_png",
+                    )
+                else:
+                    b_l.button("Verify New", key="ov_scan_another_btn", **STRETCH_KW, on_click=_go, args=("Verify Document",))
+                if getattr(latest_out, "pdf_report_bytes", b""):
+                    b_r.download_button(
+                        "PDF Report",
+                        data=latest_out.pdf_report_bytes,
+                        file_name=f"{latest_out.document_id}_report.pdf",
+                        mime="application/pdf",
+                        **STRETCH_KW,
+                        key="ov_dl_latest_pdf",
+                    )
 
-    # Quick Verify All Document Types Hub right on the First Dashboard
-    with st.container(border=True):
-        render_html(
-            "<div style='display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:10px;'>"
-            "<div><div class='ds-section-title'>Verify Any Document Type</div>"
-            "<div style='font-size:12px; color:var(--muted);'>Choose a template to open the forensic scanner pre-configured with domain rules</div></div>"
-            "</div>"
-        )
-        from core.config import DOCUMENT_TYPES
-
-        q_row1 = st.columns(4, gap="small")
-        q_row2 = st.columns(4, gap="small")
-        q_slots = q_row1 + q_row2
-        for idx, dtype in enumerate(DOCUMENT_TYPES[:8]):
-            short_lbl = dtype.split("(")[0].split("/")[0].strip()
-            q_slots[idx].button(
-                short_lbl,
-                key=f"ov_quick_dt_{idx}",
-                type="primary" if dtype == "Marksheet / Academic Transcript" else "secondary",
-                **STRETCH_KW,
-                on_click=_go,
-                args=("Verify Document", dtype),
-            )
-
-    st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
+        st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
 
     # Row 2: 5 Mutually Exclusive KPI Cards
     total = len(records)

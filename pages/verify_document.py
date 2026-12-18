@@ -13,22 +13,10 @@ from core.config import ALLOWED_EXTENSIONS, DOCUMENT_TYPES, MAX_FILE_SIZE_MB
 from core.firebase_service import FirebaseService
 from pages.reports import render_report_body
 from ui.components import render_empty_state, render_topbar
-from ui.icons import lucide_svg
 from ui.theme import STRETCH_KW, render_html
 
 if TYPE_CHECKING:
     from core.pipeline import AnalysisOutput
-
-_DOC_TYPE_META = {
-    "Auto-detect": ("sparkles", "Auto-classify before running checks"),
-    "Business Invoice": ("file-text", "GSTIN Mod-36 & line-item arithmetic"),
-    "Bank Statement": ("landmark", "Running balance & IFSC/PAN"),
-    "Payment / UPI Screenshot": ("smartphone", "VPA, 12-digit UTR, colors & replay"),
-    "Marksheet / Academic Transcript": ("graduation-cap", "Marks sum, pass rules & watermark mask"),
-    "Government ID (Aadhaar / PAN / DL)": ("id-card", "Verhoeff/PAN checksum, QR & photo"),
-    "Salary Slip / Payslip": ("wallet", "Gross - deductions = net pay"),
-    "Certificate / General Document": ("award", "Universal arithmetic, chronology & pixels"),
-}
 
 
 def _np_to_data_uri(img_rgb) -> str:
@@ -54,55 +42,19 @@ def render(
     render_topbar("Verify Document", fb_service.is_connected, analyst_id, records, "vf", admin_configured)
 
     render_html(
-        "<div class='ds-eyebrow'>Multi-Layer Scan Pipeline</div>"
+        "<div class='ds-eyebrow'>Document Verification</div>"
         "<h1 class='ds-page-title'>Verify <span class='ds-accent-it'>Document</span></h1>"
-        "<p class='ds-subtitle'>Select a document template or use Auto-detect to run multi-layer pixel and rule forensics.</p>"
+        "<p class='ds-subtitle'>Upload any PDF or image to scan rapidly, highlight tampered or edited areas, and download the marked image &amp; PDF report.</p>"
     )
-    st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
 
-    # 1. Document Type Picker as Icon Cards (Auto-detect + 6 document types)
-    render_html(
-        "<div class='ds-eyebrow' style='margin-bottom:8px;'>"
-        "1. Document Type</div>"
-    )
     selected_type = st.session_state.get("selected_doc_type", DOCUMENT_TYPES[0])
     if selected_type not in DOCUMENT_TYPES:
         selected_type = DOCUMENT_TYPES[0]
         st.session_state["selected_doc_type"] = selected_type
 
-    def _pick_dtype_cb(chosen: str) -> None:
-        st.session_state["selected_doc_type"] = chosen
-
-    row1 = st.columns(4, gap="small")
-    row2 = st.columns(4, gap="small")
-    slots = row1 + row2
-    for idx, dtype in enumerate(DOCUMENT_TYPES):
-        icon_name, desc = _DOC_TYPE_META.get(dtype, ("file-text", "Standard document checks"))
-        is_sel = dtype == selected_type
-        border_col = "#1D4ED8" if is_sel else "#E2E4E9"
-        bg_col = "#FFFFFF" if is_sel else "#F7F7F5"
-        ico_col = "#1D4ED8" if is_sel else "#4B5563"
-        with slots[idx]:
-            render_html(
-                f"<div style='padding:13px 15px; border-radius:12px; border:1.5px solid {border_col}; background:{bg_col}; margin-bottom:6px; min-height:78px; box-shadow:0 1px 3px rgba(17,24,39,0.05);'>"
-                f"<div style='display:flex; align-items:center; gap:7px; font-size:13px; font-weight:700; color:#111827;'>"
-                f"{lucide_svg(icon_name, 15, ico_col)} {html.escape(dtype)}</div>"
-                f"<div style='font-size:11.5px; color:#4B5563; margin-top:4px; line-height:1.35;'>{html.escape(desc)}</div>"
-                "</div>"
-            )
-            st.button(
-                "Selected" if is_sel else "Select",
-                key=f"dtype_btn_{dtype}",
-                type="primary" if is_sel else "secondary",
-                **STRETCH_KW,
-                on_click=_pick_dtype_cb,
-                args=(dtype,),
-            )
-
-    st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
-
-    # 2. Large Drag-and-Drop Card + Safe Synthetic Demo Suite
-    col_up, col_demo = st.columns([1.7, 1.0], gap="medium")
+    # Clean Upload Card + Compact Demo Samples (No cluttered 8-card grid)
+    col_up, col_demo = st.columns([1.85, 1.0], gap="medium")
     with col_up:
         with st.container(border=True):
             ext_chips = "".join(
@@ -111,10 +63,20 @@ def render(
             )
             render_html(
                 f"<div style='display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;'>"
-                f"<div class='ds-section-title'>2. Upload Document</div>"
+                f"<div class='ds-section-title'>Upload Document</div>"
                 f"<div style='font-size:12px; color:var(--muted);'>Max {MAX_FILE_SIZE_MB} MB</div>"
                 f"</div><div style='display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;'>{ext_chips}</div>"
             )
+            chosen_sel = st.selectbox(
+                "Document Type (Auto-detect works for marksheets, IDs, invoices, certificates & more)",
+                options=DOCUMENT_TYPES,
+                index=DOCUMENT_TYPES.index(selected_type),
+                key="vf_doc_type_select",
+            )
+            if chosen_sel != selected_type:
+                selected_type = chosen_sel
+                st.session_state["selected_doc_type"] = chosen_sel
+
             uploaded = st.file_uploader(
                 "Drop PDF or image file here",
                 type=sorted(ALLOWED_EXTENSIONS),

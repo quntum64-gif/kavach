@@ -12,7 +12,6 @@
 :root{
   --slate-950:#0F172A;
   --slate-900:#182230;
-  --slate-800:#243245;
   --cobalt-700:#1D4ED8;
   --cobalt-800:#1E40AF;
   --cobalt-soft:rgba(29,78,216,0.08);
@@ -47,15 +46,15 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   outline-offset:2px;
 }
 
-/* Sticky Top Navbar with Top-Left 3-Line Menu Trigger */
+/* Sticky Top Navbar: Top-Left 3-Line Menu + Brand + Home / FAQ / Contact Us + Login */
 .navbar{
   position:sticky;top:0;z-index:50;
-  background:rgba(247,247,245,0.95);
+  background:rgba(247,247,245,0.96);
   backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
   border-bottom:1px solid var(--border);
 }
 .nav-inner{
-  max-width:1240px;margin:0 auto;padding:12px 24px;
+  max-width:1200px;margin:0 auto;padding:12px 24px;
   display:flex;align-items:center;justify-content:space-between;gap:14px;
 }
 .nav-left{display:flex;align-items:center;gap:12px;min-width:0;}
@@ -63,9 +62,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   width:44px;height:44px;border-radius:10px;border:1px solid var(--border-strong);
   background:var(--white);color:var(--ink);display:grid;place-items:center;cursor:pointer;flex-shrink:0;
   box-shadow:var(--shadow-sm);
-  transition:border-color .16s ease,color .16s ease,background-color .16s ease,transform .16s ease;
+  transition:border-color .16s ease,color .16s ease,transform .16s ease;
 }
-.drawer-toggle:hover{border-color:var(--cobalt-700);color:var(--cobalt-700);background:#FFFFFF;transform:translateY(-1px);}
+.drawer-toggle:hover{border-color:var(--cobalt-700);color:var(--cobalt-700);transform:translateY(-1px);}
 
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);flex-shrink:0;}
 .brand-tile{
@@ -76,9 +75,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .brand-title{font-family:var(--font-serif);font-size:21px;font-weight:700;line-height:1.1;color:var(--ink);}
 .brand-sub{font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-top:2px;}
 
-.nav-links{display:flex;align-items:center;gap:4px;}
+.nav-links{display:flex;align-items:center;gap:6px;}
 .nav-link{
-  padding:8px 14px;border-radius:9px;font-size:13.5px;font-weight:600;
+  padding:8px 16px;border-radius:9px;font-size:13.5px;font-weight:600;
   color:var(--muted);text-decoration:none;min-height:40px;
   display:inline-flex;align-items:center;
   transition:background-color .16s ease,color .16s ease;
@@ -93,28 +92,29 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   font-size:13.5px;font-weight:600;cursor:pointer;border:1px solid transparent;text-decoration:none;
   transition:transform .16s cubic-bezier(.22,1,.36,1),background-color .16s ease,border-color .16s ease,box-shadow .16s ease;
 }
+.btn:disabled{opacity:.72;cursor:wait;}
 .btn-primary{
   background:var(--cobalt-700);color:var(--white);box-shadow:0 4px 12px rgba(29,78,216,0.22);
 }
-.btn-primary:hover{background:var(--cobalt-800);transform:translateY(-1px);box-shadow:0 8px 18px rgba(30,64,175,0.26);}
+.btn-primary:hover:not(:disabled){background:var(--cobalt-800);transform:translateY(-1px);}
 .btn-outline{
   background:var(--white);color:var(--ink);border-color:var(--border-strong);box-shadow:var(--shadow-sm);
 }
-.btn-outline:hover{border-color:var(--cobalt-700);background:var(--stone-100);transform:translateY(-1px);}
+.btn-outline:hover:not(:disabled){border-color:var(--cobalt-700);background:var(--stone-100);transform:translateY(-1px);}
 .user-chip{
   display:inline-flex;align-items:center;gap:8px;padding:8px 13px;border-radius:9999px;
   background:var(--white);border:1px solid var(--border);font-size:13px;font-weight:600;color:var(--ink);
 }
 .user-dot{width:8px;height:8px;border-radius:50%;background:var(--cobalt-700);}
 
-/* Left Slide-Out Dashboard Drawer */
+/* Top-Left Slide-Out Dashboard Drawer (Strictly 6 Clean Dashboard Items) */
 .drawer-backdrop{
   position:fixed;inset:0;z-index:80;background:rgba(15,23,42,0.42);
-  opacity:0;pointer-events:none;transition:opacity .22s ease;
+  opacity:0;pointer-events:none;transition:opacity .2s ease;
 }
 .drawer-backdrop.open{opacity:1;pointer-events:auto;}
 .dash-drawer{
-  position:fixed;top:0;left:0;bottom:0;width:min(330px,90vw);z-index:90;
+  position:fixed;top:0;left:0;bottom:0;width:min(310px,88vw);z-index:90;
   background:var(--slate-900);color:#F8FAFC;
   border-right:1px solid rgba(255,255,255,0.10);
   box-shadow:16px 0 40px rgba(15,23,42,0.28);
@@ -131,28 +131,42 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   background:rgba(255,255,255,0.06);color:#FFFFFF;display:grid;place-items:center;cursor:pointer;font-size:18px;
 }
 .drawer-close:hover{background:rgba(255,255,255,0.14);}
-.drawer-body{padding:16px 14px;flex:1;}
+.drawer-body{padding:16px 14px;flex:1;display:flex;flex-direction:column;gap:4px;}
 .drawer-sec-lbl{
   font-size:10.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;
-  color:#94A3B8;padding:10px 10px 6px;
+  color:#94A3B8;padding:8px 10px 6px;
 }
 .drawer-item{
   width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;
-  min-height:44px;padding:9px 12px;border-radius:9px;border:1px solid transparent;
-  background:transparent;color:#E2E8F0;font-size:13.5px;font-weight:500;cursor:pointer;text-align:left;
+  min-height:46px;padding:10px 14px;border-radius:10px;border:1px solid transparent;
+  background:transparent;color:#E2E8F0;font-size:14px;font-weight:500;cursor:pointer;text-align:left;
   transition:background-color .15s ease,color .15s ease;
 }
 .drawer-item:hover{background:rgba(255,255,255,0.09);color:#FFFFFF;}
 .drawer-item.is-primary{background:var(--cobalt-700);color:#FFFFFF;font-weight:600;margin-bottom:4px;}
 .drawer-item.is-primary:hover{background:var(--cobalt-800);}
 .drawer-foot{
-  padding:14px 16px;border-top:1px solid rgba(255,255,255,0.10);
+  padding:16px;border-top:1px solid rgba(255,255,255,0.10);
   display:flex;flex-direction:column;gap:8px;
 }
 
-/* Shared Section Spacing & Typography */
-.container{max-width:1240px;margin:0 auto;padding:0 24px;}
-.section{padding:68px 0;}
+/* Status Toast during Streamlit Transition */
+.nav-toast{
+  position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:100;
+  background:var(--slate-900);color:#FFFFFF;padding:10px 18px;border-radius:9999px;
+  font-size:13px;font-weight:600;display:none;align-items:center;gap:10px;
+  box-shadow:0 12px 28px rgba(15,23,42,0.28);
+}
+.nav-toast.show{display:inline-flex;}
+.nav-toast-spin{
+  width:14px;height:14px;border-radius:50%;border:2px solid #FFFFFF;border-top-color:transparent;
+  animation:spin .7s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg);}}
+
+/* Shared Section Spacing */
+.container{max-width:1200px;margin:0 auto;padding:0 24px;}
+.section{padding:64px 0;}
 .eyebrow{
   display:inline-flex;align-items:center;gap:8px;
   font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;
@@ -163,10 +177,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   font-family:var(--font-serif);font-size:clamp(28px,3.1vw,38px);font-weight:700;
   line-height:1.14;letter-spacing:-0.015em;color:var(--ink);
 }
-.sec-sub{font-size:15px;color:var(--muted);max-width:620px;margin-top:10px;}
+.sec-sub{font-size:15px;color:var(--muted);max-width:600px;margin-top:10px;}
 
 /* Hero Section */
-.hero{padding:60px 0 50px;}
+.hero{padding:64px 0 48px;}
 .hero-grid{display:grid;grid-template-columns:1.15fr 0.85fr;gap:48px;align-items:center;}
 .hero-title{
   font-family:var(--font-serif);font-size:clamp(36px,4.3vw,54px);font-weight:700;
@@ -177,32 +191,24 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .hero-ctas{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px;}
 .hero-ctas .btn{min-height:48px;padding:11px 22px;}
 
-/* Hero Right: Architectural Verification Stack */
-.hero-visual{position:relative;perspective:1100px;display:flex;justify-content:center;}
+/* Hero Right Preview Card */
+.hero-visual{position:relative;display:flex;justify-content:center;}
 .stack-scene{
-  position:relative;width:100%;max-width:440px;padding:26px;border-radius:18px;
+  width:100%;max-width:430px;padding:26px;border-radius:18px;
   background:linear-gradient(155deg,var(--slate-900) 0%,var(--slate-950) 100%);
-  box-shadow:var(--shadow-lg);color:var(--white);
-  border:1px solid rgba(255,255,255,0.08);
-  transition:transform .28s cubic-bezier(.22,1,.36,1);
-}
-.stack-scene:hover{transform:translateY(-3px);}
-.stack-card-back{
-  background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);
-  border-radius:12px;padding:12px 15px;margin-bottom:12px;
+  box-shadow:var(--shadow-lg);color:var(--white);border:1px solid rgba(255,255,255,0.08);
 }
 .stack-card-front{
   background:var(--white);color:var(--ink);border-radius:14px;padding:18px;
   box-shadow:0 14px 28px rgba(15,23,42,0.28);border:1px solid var(--border);
 }
 .stack-row{
-  display:flex;align-items:center;justify-content:space-between;padding:9px 0;
-  border-bottom:1px solid var(--border);font-size:13px;
+  display:flex;align-items:center;justify-content:space-between;padding:10px 0;
+  border-bottom:1px solid var(--border);font-size:13.5px;
 }
 .stack-row:last-child{border-bottom:none;padding-bottom:0;}
 .pill-badge{
-  display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:9999px;
-  font-size:11px;font-weight:600;
+  display:inline-flex;align-items:center;padding:3px 9px;border-radius:9999px;font-size:11px;font-weight:600;
 }
 .pill-ok{background:#ECFDF5;color:#15803D;}
 .pill-blue{background:#EFF6FF;color:#1D4ED8;}
@@ -213,51 +219,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .stat-card{
   background:var(--white);border:1px solid var(--border);border-radius:14px;
   padding:20px 22px;box-shadow:var(--shadow-sm);
-  transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease;
 }
-.stat-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-md);border-color:var(--border-strong);}
-.stat-val{font-family:var(--font-serif);font-size:29px;font-weight:700;color:var(--slate-900);line-height:1.1;}
+.stat-val{font-family:var(--font-serif);font-size:28px;font-weight:700;color:var(--slate-900);line-height:1.1;}
 .stat-lbl{font-size:12.5px;font-weight:600;color:var(--ink);margin-top:6px;}
 .stat-desc{font-size:12px;color:var(--muted);margin-top:3px;}
-
-/* 4-Step Pipeline Grid & Document Verifiers Grid */
-.steps-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:28px;}
-.verifiers-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:28px;}
-.card-elevated{
-  background:var(--white);border:1px solid var(--border);border-radius:14px;padding:22px;
-  box-shadow:var(--shadow-sm);display:flex;flex-direction:column;justify-content:space-between;
-  transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s ease,border-color .2s ease;
-}
-.card-elevated:hover{transform:translateY(-3px);box-shadow:var(--shadow-md);border-color:rgba(29,78,216,0.35);}
-.step-num{
-  display:inline-flex;align-items:center;justify-content:center;align-self:flex-start;
-  padding:4px 10px;border-radius:9999px;background:var(--stone-100);color:var(--muted);
-  font-size:10.5px;font-weight:700;letter-spacing:.08em;margin-bottom:12px;border:1px solid var(--border);
-}
-.ico-box{
-  width:40px;height:40px;border-radius:10px;background:var(--cobalt-soft);color:var(--cobalt-700);
-  display:grid;place-items:center;margin-bottom:12px;
-}
-.card-h{font-family:var(--font-serif);font-size:18px;font-weight:700;color:var(--ink);margin-bottom:6px;}
-.card-p{font-size:13px;color:var(--muted);line-height:1.55;}
-.card-link-btn{
-  margin-top:14px;display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:8px;
-  border:1px solid var(--border-strong);background:var(--stone-50);color:var(--ink);
-  font-size:12.5px;font-weight:600;cursor:pointer;align-self:flex-start;min-height:38px;
-  transition:background-color .15s ease,border-color .15s ease,color .15s ease;
-}
-.card-link-btn:hover{background:var(--cobalt-700);border-color:var(--cobalt-700);color:#FFFFFF;}
-
-/* Features Filter Pills + Grid */
-.filter-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px;}
-.filter-pill{
-  min-height:38px;padding:7px 15px;border-radius:9px;border:1px solid var(--border-strong);
-  background:var(--white);color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;
-  transition:all .16s ease;
-}
-.filter-pill:hover{border-color:var(--cobalt-700);color:var(--ink);}
-.filter-pill.is-active{background:var(--slate-900);color:var(--white);border-color:var(--slate-900);}
-.feat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:22px;}
 
 /* FAQ Accordion */
 .faq-list{margin-top:24px;display:flex;flex-direction:column;gap:10px;max-width:860px;}
@@ -277,6 +242,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   padding:30px;box-shadow:var(--shadow-md);
   display:grid;grid-template-columns:1fr 1.15fr;gap:32px;margin-top:24px;
 }
+.card-h{font-family:var(--font-serif);font-size:20px;font-weight:700;color:var(--ink);margin-bottom:6px;}
+.card-p{font-size:13.5px;color:var(--muted);line-height:1.58;}
 .input-ctrl{
   width:100%;min-height:46px;padding:11px 14px;border-radius:10px;
   border:1px solid var(--border-strong);background:var(--stone-50);color:var(--ink);
@@ -286,9 +253,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .lbl-sm{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);}
 
 /* Footer */
-.footer{background:var(--slate-900);color:#CBD5E1;padding:46px 0 30px;margin-top:40px;}
+.footer{background:var(--slate-900);color:#CBD5E1;padding:42px 0 28px;margin-top:32px;}
 .footer-grid{
-  display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:32px;padding-bottom:26px;
+  display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:32px;padding-bottom:24px;
   border-bottom:1px solid rgba(255,255,255,0.12);
 }
 .footer-link{
@@ -313,39 +280,27 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .back-top.visible{opacity:1;pointer-events:auto;transform:translateY(0);}
 .back-top:hover{background:var(--cobalt-700);transform:translateY(-2px);}
 
-/* Scroll Reveal & Hero Stagger */
-@keyframes fadeUp{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:translateY(0);}}
-.stagger-1{animation:fadeUp .6s cubic-bezier(.22,1,.36,1) .04s both;}
-.stagger-2{animation:fadeUp .6s cubic-bezier(.22,1,.36,1) .12s both;}
-.stagger-3{animation:fadeUp .6s cubic-bezier(.22,1,.36,1) .20s both;}
-.stagger-4{animation:fadeUp .6s cubic-bezier(.22,1,.36,1) .28s both;}
-.reveal{opacity:0;transform:translateY(14px);transition:opacity .5s cubic-bezier(.22,1,.36,1),transform .5s cubic-bezier(.22,1,.36,1);}
-.reveal.in-view{opacity:1;transform:translateY(0);}
-.hidden{display:none!important;}
-
-@media (max-width:1024px){
+@media (max-width:960px){
   .nav-links{display:none;}
   .hero-grid,.contact-card,.footer-grid{grid-template-columns:1fr;}
-  .stats-grid,.steps-grid,.verifiers-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
-  .feat-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
 }
-@media (max-width:640px){
-  .nav-actions{display:none;}
-  .section{padding:48px 0;}
+@media (max-width:600px){
+  .nav-actions .btn-outline{display:none;}
+  .section{padding:46px 0;}
   .hero{padding:36px 0 32px;}
-  .stats-grid,.steps-grid,.verifiers-grid,.feat-grid{grid-template-columns:1fr;}
+  .stats-grid{grid-template-columns:1fr;}
   .hero-ctas .btn{width:100%;}
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto;}
   *,*::before,*::after{animation:none!important;transition:none!important;}
-  .reveal{opacity:1!important;transform:none!important;}
 }
 </style>
 </head>
 <body>
 <div class="drawer-backdrop" id="drawerBackdrop" aria-hidden="true"></div>
-<aside class="dash-drawer" id="dashDrawer" aria-label="Dashboard Navigation Drawer" aria-hidden="true">
+<aside class="dash-drawer" id="dashDrawer" aria-label="Dashboard Menu" aria-hidden="true">
   <div class="drawer-head">
     <div style="display:flex;align-items:center;gap:10px;">
       <div class="brand-tile" style="background:var(--cobalt-700);width:34px;height:34px;">
@@ -353,59 +308,36 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
       </div>
       <div>
         <div style="font-family:var(--font-serif);font-size:18px;font-weight:700;color:#FFFFFF;line-height:1.1;">DocLocker</div>
-        <div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#94A3B8;">Dashboard &amp; Verifiers</div>
+        <div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#94A3B8;">Dashboard</div>
       </div>
     </div>
-    <button type="button" class="drawer-close" id="drawerClose" aria-label="Close Dashboard Menu">&times;</button>
+    <button type="button" class="drawer-close" id="drawerClose" aria-label="Close Menu">&times;</button>
   </div>
 
   <div class="drawer-body">
-    <div class="drawer-sec-lbl">Workspace Dashboards</div>
+    <div class="drawer-sec-lbl">Workspace</div>
     <button type="button" class="drawer-item is-primary" data-route="Overview" data-hash="#overview">
-      <span>First Dashboard · Overview</span><span>&rarr;</span>
+      <span>1. Overview</span><span>&rarr;</span>
     </button>
     <button type="button" class="drawer-item" data-route="Verify Document" data-hash="#verify">
-      <span>Verify Document</span><span>&rarr;</span>
+      <span>2. Verify Document</span><span>&rarr;</span>
     </button>
-    <button type="button" class="drawer-item" data-route="Verification History" data-hash="#history">
-      <span>Verification History &amp; Audit</span><span>&rarr;</span>
+    <button type="button" class="drawer-item" data-route="Document History" data-hash="#history">
+      <span>3. Document History</span><span>&rarr;</span>
     </button>
-    <button type="button" class="drawer-item" data-route="Reports" data-hash="#reports">
-      <span>Forensic Reports</span><span>&rarr;</span>
+    <button type="button" class="drawer-item" data-route="Forensic Reports" data-hash="#reports">
+      <span>4. Forensic Reports</span><span>&rarr;</span>
+    </button>
+    <button type="button" class="drawer-item" data-route="Audit Log" data-hash="#audit">
+      <span>5. Audit Log</span><span>&rarr;</span>
     </button>
     <button type="button" class="drawer-item" data-route="Settings" data-hash="#settings">
-      <span>Workspace Settings</span><span>&rarr;</span>
-    </button>
-
-    <div class="drawer-sec-lbl" style="margin-top:10px;">All Document Verifiers</div>
-    <button type="button" class="drawer-item" data-route="Verify Document" data-hash="#verify" data-doctype="Auto-detect">
-      <span>Auto-Detect (Any Document)</span><span>&rsaquo;</span>
-    </button>
-    <button type="button" class="drawer-item" data-route="Verify Document" data-hash="#verify" data-doctype="Marksheet / Academic Transcript">
-      <span>Marksheet &amp; Transcripts</span><span>&rsaquo;</span>
-    </button>
-    <button type="button" class="drawer-item" data-route="Verify Document" data-hash="#verify" data-doctype="Government ID (Aadhaar / PAN / DL)">
-      <span>Government ID (Aadhaar / PAN / DL)</span><span>&rsaquo;</span>
-    </button>
-    <button type="button" class="drawer-item" data-route="Verify Document" data-hash="#verify" data-doctype="Business Invoice">
-      <span>Business Invoice &amp; GSTIN</span><span>&rsaquo;</span>
-    </button>
-    <button type="button" class="drawer-item" data-route="Verify Document" data-hash="#verify" data-doctype="Bank Statement">
-      <span>Bank Statement Ledger</span><span>&rsaquo;</span>
-    </button>
-    <button type="button" class="drawer-item" data-route="Verify Document" data-hash="#verify" data-doctype="Payment / UPI Screenshot">
-      <span>Payment / UPI Screenshot</span><span>&rsaquo;</span>
-    </button>
-    <button type="button" class="drawer-item" data-route="Verify Document" data-hash="#verify" data-doctype="Salary Slip / Payslip">
-      <span>Salary Slip / Payslip</span><span>&rsaquo;</span>
-    </button>
-    <button type="button" class="drawer-item" data-route="Verify Document" data-hash="#verify" data-doctype="Certificate / General Document">
-      <span>Certificate / General Document</span><span>&rsaquo;</span>
+      <span>6. Settings</span><span>&rarr;</span>
     </button>
   </div>
 
   <div class="drawer-foot" id="drawerAuthFoot">
-    <button type="button" class="btn btn-primary" id="drawerLoginBtn" style="width:100%;">Sign In to Console</button>
+    <button type="button" class="btn btn-primary" id="drawerLoginBtn" style="width:100%;">Sign In to Dashboard</button>
   </div>
 </aside>
 
@@ -432,11 +364,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 
     <nav class="nav-links" aria-label="Primary navigation">
       <a href="#top" class="nav-link is-active" data-spy="top">Home</a>
-      <a href="#verifiers" class="nav-link" data-spy="verifiers">Verifiers</a>
-      <a href="#how-it-works" class="nav-link" data-spy="how-it-works">Pipeline</a>
-      <a href="#features" class="nav-link" data-spy="features">Features</a>
       <a href="#faq" class="nav-link" data-spy="faq">FAQ</a>
-      <a href="#contact" class="nav-link" data-spy="contact">Contact</a>
+      <a href="#contact" class="nav-link" data-spy="contact">Contact Us</a>
     </nav>
 
     <div class="nav-actions" id="navActions">
@@ -450,255 +379,87 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   <section class="hero">
     <div class="container hero-grid">
       <div>
-        <div class="eyebrow stagger-1"><span class="eyebrow-bar"></span>Forensic Document Verification</div>
-        <h1 class="hero-title stagger-2">Verify every document <em>with forensic precision.</em></h1>
-        <p class="hero-sub stagger-3">Audit academic marksheets, government IDs, GST invoices, bank ledgers, UPI receipts, and certificates through deterministic metadata, visual pixel, and content checks.</p>
-        <div class="hero-ctas stagger-4">
+        <div class="eyebrow"><span class="eyebrow-bar"></span>Forensic Document Verification</div>
+        <h1 class="hero-title">Verify every document <em>quickly &amp; accurately.</em></h1>
+        <p class="hero-sub">Upload any marksheet, ID, invoice, or certificate to highlight tampered or edited areas on the document image, score risk, and download full reports.</p>
+        <div class="hero-ctas">
           <button type="button" class="btn btn-primary" data-route="Verify Document" data-hash="#verify">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/></svg>
             Verify Document
           </button>
           <button type="button" class="btn btn-outline" data-route="Overview" data-hash="#overview">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
-            First Dashboard
+            Overview
           </button>
-          <button type="button" class="btn btn-outline" data-route="Reports" data-hash="#reports">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-            My Reports
+          <button type="button" class="btn btn-outline" data-route="Document History" data-hash="#history">
+            Document History
           </button>
         </div>
       </div>
 
-      <div class="hero-visual stagger-3" aria-hidden="true">
+      <div class="hero-visual" aria-hidden="true">
         <div class="stack-scene">
-          <div class="stack-card-back">
-            <div style="font-size:10.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#CBD5E1;">Architecture Overview</div>
-            <div style="font-size:14px;font-weight:600;margin-top:4px;color:#FFFFFF;">Multi-Signal Tamper Localization</div>
-          </div>
           <div class="stack-card-front">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-              <span style="font-family:var(--font-serif);font-size:16px;font-weight:700;color:var(--ink);">Verification Blueprint</span>
-              <span class="pill-badge pill-blue">0–100 Index</span>
+              <span style="font-family:var(--font-serif);font-size:17px;font-weight:700;color:var(--ink);">Verification Output</span>
+              <span class="pill-badge pill-blue">Fast Scan</span>
             </div>
-            <div class="stack-row"><span>1. PDF Structure &amp; EXIF Audit</span><span class="pill-badge pill-ok">Metadata</span></div>
-            <div class="stack-row"><span>2. Watermark-Safe Pixel Forensics</span><span class="pill-badge pill-ok">Visual</span></div>
-            <div class="stack-row"><span>3. Marksheet / GST / ID Checksums</span><span class="pill-badge pill-ok">Rules</span></div>
-            <div class="stack-row"><span>4. Duplicate &amp; Modified Replay Guard</span><span class="pill-badge pill-warm">SHA-256</span></div>
+            <div class="stack-row"><span>Tampered Region Image</span><span class="pill-badge pill-warm">Annotated Boxes</span></div>
+            <div class="stack-row"><span>Downloadable Marked Image</span><span class="pill-badge pill-ok">PNG Export</span></div>
+            <div class="stack-row"><span>Metadata, ELA &amp; OCR Rules</span><span class="pill-badge pill-ok">Multi-Layer</span></div>
+            <div class="stack-row"><span>Duplicate Hash Protection</span><span class="pill-badge pill-blue">SHA-256</span></div>
           </div>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="section" style="padding-top:12px;padding-bottom:28px;">
+  <section class="section" style="padding-top:10px;padding-bottom:24px;">
     <div class="container">
-      <div class="stats-grid reveal">
+      <div class="stats-grid">
         <div class="stat-card">
-          <div class="stat-val">4 Layers</div>
-          <div class="stat-lbl">Forensic Pipeline</div>
-          <div class="stat-desc">Metadata, ELA pixels, OCR &amp; rules</div>
+          <div class="stat-val">Fast</div>
+          <div class="stat-lbl">Low-Latency Scanning</div>
+          <div class="stat-desc">Pre-warmed OCR &amp; single-pass CV</div>
         </div>
         <div class="stat-card">
-          <div class="stat-val">8 Modes</div>
-          <div class="stat-lbl">Document Verifiers</div>
-          <div class="stat-desc">Marksheets, IDs, invoices, banks &amp; UPI</div>
+          <div class="stat-val">Marked PNG</div>
+          <div class="stat-lbl">Visual Edit Highlighting</div>
+          <div class="stat-desc">Preview &amp; download boxed regions</div>
         </div>
         <div class="stat-card">
           <div class="stat-val">SHA-256</div>
-          <div class="stat-lbl">Duplicate &amp; Replay Guard</div>
-          <div class="stat-desc">Exact + modified near-duplicate catch</div>
+          <div class="stat-lbl">Duplicate Detection</div>
+          <div class="stat-desc">Flags exact &amp; altered copies</div>
         </div>
         <div class="stat-card">
           <div class="stat-val">0–100</div>
           <div class="stat-lbl">Explainable Risk Score</div>
-          <div class="stat-desc">Multi-signal corroboration per region</div>
+          <div class="stat-desc">Clear Low / Mid / High verdict</div>
         </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="section" id="verifiers">
-    <div class="container">
-      <div class="reveal">
-        <div class="eyebrow"><span class="eyebrow-bar"></span>Document Verifiers</div>
-        <h2 class="sec-heading">Dedicated verification engines for every document</h2>
-        <p class="sec-sub">Select a verifier below to open the scanning workspace with domain rules and forensic thresholds pre-configured.</p>
-      </div>
-      <div class="verifiers-grid">
-        <article class="card-elevated reveal">
-          <div>
-            <div class="ico-box"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></div>
-            <h3 class="card-h">Marksheet &amp; Transcripts</h3>
-            <p class="card-p">Validates Internal + External = Total, VTU/University USN format, P/F minimum-external rules, duplicate subject codes, and watermark seals.</p>
-          </div>
-          <button type="button" class="card-link-btn" data-route="Verify Document" data-hash="#verify" data-doctype="Marksheet / Academic Transcript">Verify Marksheet &rarr;</button>
-        </article>
-        <article class="card-elevated reveal">
-          <div>
-            <div class="ico-box"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2"/><path d="M14 10h4M14 14h4"/></svg></div>
-            <h3 class="card-h">Government IDs</h3>
-            <p class="card-p">Checks 12-digit Aadhaar Verhoeff checksums, PAN structure &amp; holder codes, Driving Licence formats, DOB chronology, and photo zone integrity.</p>
-          </div>
-          <button type="button" class="card-link-btn" data-route="Verify Document" data-hash="#verify" data-doctype="Government ID (Aadhaar / PAN / DL)">Verify Gov ID &rarr;</button>
-        </article>
-        <article class="card-elevated reveal">
-          <div>
-            <div class="ico-box"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M8 13h8M8 17h5"/></svg></div>
-            <h3 class="card-h">Business Invoices</h3>
-            <p class="card-p">Audits GSTIN Mod-36 check digits, line-item totals vs. subtotal, GST tax slabs, duplicate invoice numbers, and whiteout patches.</p>
-          </div>
-          <button type="button" class="card-link-btn" data-route="Verify Document" data-hash="#verify" data-doctype="Business Invoice">Verify Invoice &rarr;</button>
-        </article>
-        <article class="card-elevated reveal">
-          <div>
-            <div class="ico-box"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11"/></svg></div>
-            <h3 class="card-h">Bank Statements</h3>
-            <p class="card-p">Recalculates running debit/credit ledger balances line by line, validates IFSC/PAN codes, and flags spliced amount columns.</p>
-          </div>
-          <button type="button" class="card-link-btn" data-route="Verify Document" data-hash="#verify" data-doctype="Bank Statement">Verify Statement &rarr;</button>
-        </article>
-        <article class="card-elevated reveal">
-          <div>
-            <div class="ico-box"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="2"/><line x1="12" y1="18" x2="12" y2="18.01"/></svg></div>
-            <h3 class="card-h">UPI Screenshots</h3>
-            <p class="card-p">Extracts 12-digit UTR/RRN references, VPA handles, amount digits vs. words consistency, UI palette hints, and replay duplicates.</p>
-          </div>
-          <button type="button" class="card-link-btn" data-route="Verify Document" data-hash="#verify" data-doctype="Payment / UPI Screenshot">Verify UPI Receipt &rarr;</button>
-        </article>
-        <article class="card-elevated reveal">
-          <div>
-            <div class="ico-box"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/></svg></div>
-            <h3 class="card-h">Salary Slips</h3>
-            <p class="card-p">Cross-checks Basic + Allowances against Gross Earnings, statutory deductions against Net Pay, and masked employer tax identifiers.</p>
-          </div>
-          <button type="button" class="card-link-btn" data-route="Verify Document" data-hash="#verify" data-doctype="Salary Slip / Payslip">Verify Payslip &rarr;</button>
-        </article>
-        <article class="card-elevated reveal">
-          <div>
-            <div class="ico-box"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg></div>
-            <h3 class="card-h">Certificates &amp; General</h3>
-            <p class="card-p">Runs universal arithmetic, issue/expiry chronology, cross-page ID consistency, QR decoding, and pixel tamper checks on any document.</p>
-          </div>
-          <button type="button" class="card-link-btn" data-route="Verify Document" data-hash="#verify" data-doctype="Certificate / General Document">Verify General Doc &rarr;</button>
-        </article>
-        <article class="card-elevated reveal">
-          <div>
-            <div class="ico-box"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></div>
-            <h3 class="card-h">Auto-Detect Scanner</h3>
-            <p class="card-p">Automatically classifies uploaded PDFs or images with confidence scoring before routing to the matching rule engine and first dashboard.</p>
-          </div>
-          <button type="button" class="card-link-btn" data-route="Verify Document" data-hash="#verify" data-doctype="Auto-detect">Launch Auto-Detect &rarr;</button>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <section class="section" id="how-it-works">
-    <div class="container">
-      <div class="reveal">
-        <div class="eyebrow"><span class="eyebrow-bar"></span>How It Works</div>
-        <h2 class="sec-heading">Four-stage forensic inspection pipeline</h2>
-        <p class="sec-sub">Every PDF, scan, or screenshot passes through deterministic structural, pixel, and arithmetic verification before a verdict is returned.</p>
-      </div>
-      <div class="steps-grid">
-        <article class="card-elevated reveal">
-          <span class="step-num">STEP 01</span>
-          <div class="ico-box"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>
-          <h3 class="card-h">Metadata Audit</h3>
-          <p class="card-p">Inspects magic bytes, PDF %%EOF incremental saves, creation vs. modification drift, EXIF tags, and font subsets.</p>
-        </article>
-        <article class="card-elevated reveal">
-          <span class="step-num">STEP 02</span>
-          <div class="ico-box"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></div>
-          <h3 class="card-h">ELA &amp; Patch Forensics</h3>
-          <p class="card-p">Analyzes watermark-masked Error Level Analysis, whiteout patch boxes, ORB copy-move cloning, and column stroke shifts.</p>
-        </article>
-        <article class="card-elevated reveal">
-          <span class="step-num">STEP 03</span>
-          <div class="ico-box"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg></div>
-          <h3 class="card-h">OCR &amp; Rule Validation</h3>
-          <p class="card-p">Extracts spatial rows via PyMuPDF and RapidOCR, checking marksheet arithmetic, GSTIN Mod-36, Verhoeff Aadhaar, and balance continuity.</p>
-        </article>
-        <article class="card-elevated reveal">
-          <span class="step-num">STEP 04</span>
-          <div class="ico-box"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></div>
-          <h3 class="card-h">Risk Scoring &amp; Reports</h3>
-          <p class="card-p">Outputs a reproducible 0–100 score, Low/Review/High verdict, annotated evidence preview, and SHA-256 PDF/JSON export.</p>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <section class="section" id="features">
-    <div class="container">
-      <div class="reveal">
-        <div class="eyebrow"><span class="eyebrow-bar"></span>Capabilities</div>
-        <h2 class="sec-heading">Built for accuracy and zero blind spots</h2>
-        <div class="filter-row" role="tablist" aria-label="Filter features">
-          <button type="button" class="filter-pill is-active" data-filter="all">All Features</button>
-          <button type="button" class="filter-pill" data-filter="visual">Visual Forensics</button>
-          <button type="button" class="filter-pill" data-filter="rules">Content Rules</button>
-          <button type="button" class="filter-pill" data-filter="security">Security &amp; Audit</button>
-        </div>
-      </div>
-
-      <div class="feat-grid" id="featGrid">
-        <article class="card-elevated reveal" data-cat="visual">
-          <div class="ico-box"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></div>
-          <h3 class="card-h">Watermark-Aware Verification</h3>
-          <p class="card-p">Separates institutional seals and university watermarks from underlying text so genuine portal documents do not trigger false alarms.</p>
-        </article>
-        <article class="card-elevated reveal" data-cat="rules">
-          <div class="ico-box"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div>
-          <h3 class="card-h">Marksheet &amp; Ledger Arithmetic</h3>
-          <p class="card-p">Cross-checks Internal + External totals, VTU P/F pass criteria, invoice tax slabs, bank running balances, and salary slip equations.</p>
-        </article>
-        <article class="card-elevated reveal" data-cat="security">
-          <div class="ico-box"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
-          <h3 class="card-h">Per-User Isolation &amp; Redaction</h3>
-          <p class="card-p">Masks sensitive Aadhaar, PAN, and bank digits before storage and strictly isolates every dashboard record to its owner account.</p>
-        </article>
-        <article class="card-elevated reveal" data-cat="visual">
-          <div class="ico-box"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg></div>
-          <h3 class="card-h">Column-Peer Digit Forensics</h3>
-          <p class="card-p">Compares each numeric table cell against its exact column peers for whiteout patches, stroke width shifts, ink tone, and ELA spikes.</p>
-        </article>
-        <article class="card-elevated reveal" data-cat="rules">
-          <div class="ico-box"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><path d="M3 14h7v7H3z"/></svg></div>
-          <h3 class="card-h">Duplicate &amp; Modified Replay Guard</h3>
-          <p class="card-p">Catches exact SHA-256 duplicates, renamed copies, UTR replays, and visually matching modified near-duplicates across scans.</p>
-        </article>
-        <article class="card-elevated reveal" data-cat="security">
-          <div class="ico-box"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></svg></div>
-          <h3 class="card-h">Tamper-Evident Reports</h3>
-          <p class="card-p">Exports PDF and JSON forensic briefs containing the SHA-256 digest, check log, risk breakdown, and annotated page preview.</p>
-        </article>
       </div>
     </div>
   </section>
 
   <section class="section" id="faq">
     <div class="container">
-      <div class="reveal">
-        <div class="eyebrow"><span class="eyebrow-bar"></span>FAQ</div>
-        <h2 class="sec-heading">Common questions</h2>
-      </div>
-      <div class="faq-list reveal">
+      <div class="eyebrow"><span class="eyebrow-bar"></span>FAQ</div>
+      <h2 class="sec-heading">Common questions</h2>
+      <div class="faq-list">
         <details class="faq-item" open>
-          <summary>How do I open the full Dashboard and all document verifiers? <span class="faq-plus">+</span></summary>
-          <div class="faq-body">Click the three-line menu button (&#9776;) in the top-left corner at any time to open the slide-out Dashboard &amp; Verifiers drawer, or click First Dashboard / Verify Document right in the hero section.</div>
+          <summary>How do I open the Dashboard? <span class="faq-plus">+</span></summary>
+          <div class="faq-body">Click the three-line button (&#9776;) at the top-left or click Overview / Verify Document / Open Dashboard above to enter the workspace.</div>
         </details>
         <details class="faq-item">
-          <summary>Which file formats and document types are supported? <span class="faq-plus">+</span></summary>
-          <div class="faq-body">DocLocker accepts PDF, JPG, JPEG, and PNG files up to 15 MB validated by binary magic bytes. Built-in engines support Marksheets &amp; Transcripts, Government IDs (Aadhaar/PAN/DL), Business Invoices, Bank Statements, UPI Screenshots, Salary Slips, and Certificates / General Documents.</div>
+          <summary>Does DocLocker show and download where the document was edited? <span class="faq-plus">+</span></summary>
+          <div class="faq-body">Yes. After scanning, DocLocker displays the document preview with labeled bounding boxes around any suspicious or edited areas and provides direct Download Marked Image (PNG) and Download PDF Report buttons.</div>
         </details>
         <details class="faq-item">
-          <summary>How are authentic university marksheets with watermarks protected from false flags? <span class="faq-plus">+</span></summary>
-          <div class="faq-body">Watermark-aware PDF inspection and ELA masking exclude circular institutional emblems and pale tinted watermarks, while content math verification calibrates noisy screenshot artifacts when arithmetic and pass/fail checks agree.</div>
+          <summary>Which documents are supported? <span class="faq-plus">+</span></summary>
+          <div class="faq-body">Auto-detect handles PDF, JPG, JPEG, and PNG files up to 15 MB across marksheets, IDs, invoices, bank statements, UPI receipts, payslips, and general certificates.</div>
         </details>
         <details class="faq-item">
-          <summary>How are duplicate or subtly modified copies detected? <span class="faq-plus">+</span></summary>
-          <div class="faq-body">Every upload computes a SHA-256 cryptographic digest and perceptual dHash fingerprint checked against Cloud Firestore and session history to flag both exact duplicates and altered near-duplicates.</div>
+          <summary>How are duplicate documents caught? <span class="faq-plus">+</span></summary>
+          <div class="faq-body">Every scan compares cryptographic SHA-256 hashes and perceptual dHash fingerprints against previous scans to flag duplicates and modified copies.</div>
         </details>
       </div>
     </div>
@@ -706,27 +467,25 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 
   <section class="section" id="contact">
     <div class="container">
-      <div class="reveal">
-        <div class="eyebrow"><span class="eyebrow-bar"></span>Contact</div>
-        <h2 class="sec-heading">Workspace &amp; security support</h2>
-      </div>
-      <div class="contact-card reveal">
+      <div class="eyebrow"><span class="eyebrow-bar"></span>Contact Us</div>
+      <h2 class="sec-heading">Support &amp; feedback</h2>
+      <div class="contact-card">
         <div>
-          <h3 class="card-h" style="font-size:22px;">Quantum Coders Forensics Team</h3>
-          <p class="card-p" style="margin-top:8px;">Questions about Firebase persistence, institutional marksheet rules, or false-positive tuning for your document pipelines?</p>
-          <div style="margin-top:20px;display:flex;flex-direction:column;gap:10px;font-size:13.5px;color:var(--ink);">
-            <div><strong>Verification Limits:</strong> 15 MB max · PDF, JPG, PNG</div>
-            <div><strong>Retention Policy:</strong> In-memory scan buffers cleared immediately after processing</div>
+          <h3 class="card-h">Quantum Coders Support</h3>
+          <p class="card-p" style="margin-top:8px;">Reach out for onboarding assistance, false-positive tuning, or institutional verification rules.</p>
+          <div style="margin-top:18px;display:flex;flex-direction:column;gap:10px;font-size:13.5px;color:var(--ink);">
+            <div><strong>Supported Uploads:</strong> PDF, JPG, JPEG, PNG (up to 15 MB)</div>
+            <div><strong>Privacy:</strong> Sensitive digits masked before audit storage</div>
             <div><strong>Version:</strong> <span id="contactVer">2.1.0</span></div>
           </div>
         </div>
         <form id="contactForm" novalidate>
           <label class="lbl-sm" for="cName">Your Name</label>
-          <input class="input-ctrl" id="cName" type="text" placeholder="Analyst name" required />
-          <label class="lbl-sm" for="cEmail">Work Email</label>
-          <input class="input-ctrl" id="cEmail" type="email" placeholder="analyst@organization.com" required />
+          <input class="input-ctrl" id="cName" type="text" placeholder="Full name" required />
+          <label class="lbl-sm" for="cEmail">Email Address</label>
+          <input class="input-ctrl" id="cEmail" type="email" placeholder="you@example.com" required />
           <label class="lbl-sm" for="cMsg">Message</label>
-          <textarea class="input-ctrl" id="cMsg" rows="3" placeholder="Tell us about your document verification workflow..." required></textarea>
+          <textarea class="input-ctrl" id="cMsg" rows="3" placeholder="How can we help?" required></textarea>
           <button type="submit" class="btn btn-primary" style="width:100%;">Send Message</button>
           <div id="contactNote" style="margin-top:10px;font-size:13px;font-weight:600;color:var(--cobalt-700);display:none;"></div>
         </form>
@@ -740,22 +499,20 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
     <div class="footer-grid">
       <div>
         <div style="font-family:var(--font-serif);font-size:22px;font-weight:700;color:#FFFFFF;">DocLocker</div>
-        <p style="font-size:13px;color:#CBD5E1;margin-top:8px;max-width:360px;line-height:1.6;">Defensive Document Forensics Console by Quantum Coders. Multi-layer analysis and rule verification for human-in-the-loop review.</p>
+        <p style="font-size:13px;color:#CBD5E1;margin-top:8px;max-width:340px;line-height:1.6;">Defensive Document Forensics Console by Quantum Coders.</p>
       </div>
       <div>
-        <div style="font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#F8FAFC;">Workspace Routes</div>
-        <button type="button" class="footer-link" data-route="Overview" data-hash="#overview">First Dashboard (Overview)</button>
+        <div style="font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#F8FAFC;">Dashboard</div>
+        <button type="button" class="footer-link" data-route="Overview" data-hash="#overview">Overview</button>
         <button type="button" class="footer-link" data-route="Verify Document" data-hash="#verify">Verify Document</button>
-        <button type="button" class="footer-link" data-route="Reports" data-hash="#reports">My Reports</button>
-        <button type="button" class="footer-link" data-route="Verification History" data-hash="#history">Analytics / History</button>
+        <button type="button" class="footer-link" data-route="Document History" data-hash="#history">Document History</button>
+        <button type="button" class="footer-link" data-route="Forensic Reports" data-hash="#reports">Forensic Reports</button>
       </div>
       <div>
-        <div style="font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#F8FAFC;">Documentation</div>
-        <a href="#verifiers" class="footer-link">Document Verifiers</a>
-        <a href="#how-it-works" class="footer-link">Pipeline</a>
-        <a href="#features" class="footer-link">Features</a>
+        <div style="font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#F8FAFC;">Navigation</div>
+        <a href="#top" class="footer-link">Home</a>
         <a href="#faq" class="footer-link">FAQ</a>
-        <a href="#contact" class="footer-link">Contact</a>
+        <a href="#contact" class="footer-link">Contact Us</a>
       </div>
     </div>
     <div class="footer-bottom">
@@ -764,6 +521,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
     </div>
   </div>
 </footer>
+
+<div class="nav-toast" id="navToast" role="status" aria-live="polite">
+  <span class="nav-toast-spin"></span>
+  <span id="navToastText">Opening workspace...</span>
+</div>
 
 <button type="button" class="back-top" id="backToTop" aria-label="Back to top">
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="18 15 12 9 6 15"/></svg>
@@ -780,11 +542,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
     postMsg("streamlit:setFrameHeight",{height:Math.max(window.innerHeight,document.documentElement.scrollHeight)});
   }
   function sendVal(v){
-    postMsg("streamlit:setComponentValue",{value:v});
+    postMsg("streamlit:setComponentValue",{value:v,dataType:"json"});
   }
 
   var reqSeq=0;
   var hasRendered=false;
+  var navToast=document.getElementById("navToast");
+  var navToastText=document.getElementById("navToastText");
+
+  function showTransition(label){
+    if(navToastText)navToastText.textContent=label||"Opening...";
+    if(navToast)navToast.classList.add("show");
+    setTimeout(function(){if(navToast)navToast.classList.remove("show");},6000);
+  }
 
   function syncParentHash(h){
     if(!h)return;
@@ -797,7 +567,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
     }
   }
 
-  /* Left Slide-Out Dashboard Drawer Controls */
   var drawer=document.getElementById("dashDrawer");
   var backdrop=document.getElementById("drawerBackdrop");
   var drawerToggle=document.getElementById("drawerToggle");
@@ -822,37 +591,30 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   backdrop.addEventListener("click",closeDrawer);
   document.addEventListener("keydown",function(e){if(e.key==="Escape")closeDrawer();});
 
-  function navigateToRoute(target,hashVal,docType){
+  function navigateToRoute(target,hashVal){
     closeDrawer();
+    showTransition("Opening "+target+"...");
     reqSeq++;
     syncParentHash(hashVal||"");
-    sendVal({
-      action:"nav",
-      target:target,
-      hash:hashVal||"",
-      doc_type:docType||"",
-      nonce:"nav_"+Date.now()+"_"+reqSeq
-    });
+    sendVal({action:"nav",target:target,hash:hashVal||"",nonce:"nav_"+Date.now()+"_"+reqSeq});
   }
 
   Array.prototype.forEach.call(document.querySelectorAll("[data-route]"),function(btn){
     btn.addEventListener("click",function(){
-      navigateToRoute(
-        btn.getAttribute("data-route"),
-        btn.getAttribute("data-hash"),
-        btn.getAttribute("data-doctype")
-      );
+      navigateToRoute(btn.getAttribute("data-route"),btn.getAttribute("data-hash"));
     });
   });
 
   function triggerLogin(){
     closeDrawer();
+    showTransition("Opening Sign In...");
     reqSeq++;
     syncParentHash("#login");
     sendVal({action:"login",hash:"#login",nonce:"lgn_"+Date.now()+"_"+reqSeq});
   }
   function triggerLogout(){
     closeDrawer();
+    showTransition("Signing out...");
     reqSeq++;
     syncParentHash("#top");
     sendVal({action:"logout",hash:"#top",nonce:"out_"+Date.now()+"_"+reqSeq});
@@ -863,20 +625,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   if(navLoginBtn)navLoginBtn.addEventListener("click",triggerLogin);
   if(drawerLoginBtn)drawerLoginBtn.addEventListener("click",triggerLogin);
 
-  /* Feature Category Filter Pills */
-  var filterPills=Array.prototype.slice.call(document.querySelectorAll(".filter-pill"));
-  var featCards=Array.prototype.slice.call(document.querySelectorAll("#featGrid [data-cat]"));
-  filterPills.forEach(function(pill){
-    pill.addEventListener("click",function(){
-      var f=pill.getAttribute("data-filter");
-      filterPills.forEach(function(p){p.classList.toggle("is-active",p===pill);});
-      featCards.forEach(function(c){
-        var show=f==="all"||c.getAttribute("data-cat")===f;
-        c.classList.toggle("hidden",!show);
-      });
-    });
-  });
-
   /* Contact Form */
   var contactForm=document.getElementById("contactForm");
   var contactNote=document.getElementById("contactNote");
@@ -886,37 +634,25 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
     var nm=document.getElementById("cName").value.trim();
     if(nm.length<2||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){
       contactNote.style.color="#B91C1C";
-      contactNote.textContent="Please provide your name and a valid work email address.";
+      contactNote.textContent="Please provide your name and a valid email address.";
       contactNote.style.display="block";
       return;
     }
     contactNote.style.color="#1D4ED8";
-    contactNote.textContent="Inquiry logged for Quantum Coders workspace team.";
+    contactNote.textContent="Inquiry logged for Quantum Coders support team.";
     contactNote.style.display="block";
     contactForm.reset();
   });
 
-  /* Scroll Reveal & Active Nav Pill + Back-to-Top */
+  /* Back-to-Top & Nav Scroll Spy (Home / FAQ / Contact Us only) */
   var backBtn=document.getElementById("backToTop");
   window.addEventListener("scroll",function(){
-    backBtn.classList.toggle("visible",window.scrollY>300);
+    backBtn.classList.toggle("visible",window.scrollY>280);
   },{passive:true});
   backBtn.addEventListener("click",function(){window.scrollTo({top:0,behavior:"smooth"});});
 
-  var reveals=Array.prototype.slice.call(document.querySelectorAll(".reveal"));
-  if("IntersectionObserver" in window){
-    var io=new IntersectionObserver(function(entries){
-      entries.forEach(function(en){
-        if(en.isIntersecting){en.target.classList.add("in-view");io.unobserve(en.target);}
-      });
-    },{threshold:0.10});
-    reveals.forEach(function(el){io.observe(el);});
-  }else{
-    reveals.forEach(function(el){el.classList.add("in-view");});
-  }
-
   var spyLinks=Array.prototype.slice.call(document.querySelectorAll(".nav-links .nav-link[data-spy]"));
-  var spyTargets=["top","verifiers","how-it-works","features","faq","contact"].map(function(id){return document.getElementById(id);}).filter(Boolean);
+  var spyTargets=["top","faq","contact"].map(function(id){return document.getElementById(id);}).filter(Boolean);
   if("IntersectionObserver" in window&&spyTargets.length){
     var spyIo=new IntersectionObserver(function(entries){
       entries.forEach(function(en){
@@ -925,11 +661,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
           spyLinks.forEach(function(l){l.classList.toggle("is-active",l.getAttribute("data-spy")===id);});
         }
       });
-    },{rootMargin:"-28% 0px -55% 0px"});
+    },{rootMargin:"-25% 0px -55% 0px"});
     spyTargets.forEach(function(el){spyIo.observe(el);});
   }
 
-  /* Sync Logged-in vs Logged-out Header & Drawer Auth Controls */
   function renderAuthHeader(a){
     var navAct=document.getElementById("navActions");
     var drFoot=document.getElementById("drawerAuthFoot");
@@ -950,7 +685,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
       document.getElementById("navLoginBtn").addEventListener("click",triggerLogin);
       document.getElementById("navDashBtn").addEventListener("click",function(){navigateToRoute("Overview","#overview");});
 
-      drFoot.innerHTML='<button type="button" class="btn btn-primary" id="drawerLoginBtn" style="width:100%;">Sign In to Console</button>';
+      drFoot.innerHTML='<button type="button" class="btn btn-primary" id="drawerLoginBtn" style="width:100%;">Sign In to Dashboard</button>';
       document.getElementById("drawerLoginBtn").addEventListener("click",triggerLogin);
     }
   }
@@ -960,7 +695,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
     if(hashHandled)return;
     try{
       var h=(window.parent.location.hash||"").toLowerCase();
-      var map={"#overview":"Overview","#verify":"Verify Document","#reports":"Reports","#history":"Verification History","#settings":"Settings"};
+      var map={"#overview":"Overview","#verify":"Verify Document","#history":"Document History","#reports":"Forensic Reports","#audit":"Audit Log","#settings":"Settings"};
       if(map[h]){hashHandled=true;navigateToRoute(map[h],h);}
       else if(h==="#login"){hashHandled=true;triggerLogin();}
     }catch(_){}
@@ -970,6 +705,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
     var d=event.data;
     if(!d||d.type!=="streamlit:render")return;
     hasRendered=true;
+    if(navToast)navToast.classList.remove("show");
     var a=d.args||{};
     if(a.version){
       document.getElementById("verSpan").textContent="v"+a.version;

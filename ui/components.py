@@ -18,19 +18,22 @@ def esc(text: Any) -> str:
 
 
 def _go(page_name: str, doc_type: str | None = None) -> None:
-    """Navigate cleanly across dashboard views without stale query param rollback."""
+    """Navigate cleanly across the 6 dashboard views without stale query param rollback."""
+    alias = {"Verification History": "Document History", "Reports": "Forensic Reports"}
+    canonical = alias.get(page_name, page_name)
     slug_map = {
         "Overview": "overview",
         "Verify Document": "verify",
-        "Verification History": "history",
-        "Reports": "reports",
+        "Document History": "history",
+        "Forensic Reports": "reports",
+        "Audit Log": "audit",
         "Settings": "settings",
     }
-    st.session_state["nav_page"] = page_name
+    st.session_state["nav_page"] = canonical
     st.session_state["view_mode"] = "dashboard"
     if doc_type:
         st.session_state["selected_doc_type"] = doc_type
-    slug = slug_map.get(page_name, "overview")
+    slug = slug_map.get(canonical, "overview")
     st.session_state["_last_qp_view"] = slug
     try:
         st.query_params["view"] = slug
@@ -99,13 +102,14 @@ def render_topbar(
         except TypeError:
             menu_pop = st.popover("☰", **STRETCH_KW)
         with menu_pop:
-            st.markdown("**Dashboard Navigation**")
+            st.markdown("**Dashboard**")
             for lbl, pg in (
-                ("First Dashboard (Overview)", "Overview"),
-                ("Verify Document", "Verify Document"),
-                ("Verification History", "Verification History"),
-                ("Forensic Reports", "Reports"),
-                ("Workspace Settings", "Settings"),
+                ("1. Overview", "Overview"),
+                ("2. Verify Document", "Verify Document"),
+                ("3. Document History", "Document History"),
+                ("4. Forensic Reports", "Forensic Reports"),
+                ("5. Audit Log", "Audit Log"),
+                ("6. Settings", "Settings"),
             ):
                 is_cur = st.session_state.get("nav_page") == pg
                 st.button(
@@ -115,17 +119,6 @@ def render_topbar(
                     **STRETCH_KW,
                     on_click=_go,
                     args=(pg,),
-                )
-            st.divider()
-            st.caption("Quick Verifier Templates")
-            for dtype in DOCUMENT_TYPES:
-                short_lbl = dtype.split("(")[0].split("/")[0].strip()
-                st.button(
-                    f"Verify · {short_lbl}",
-                    key=f"tb_qd_{active_key}_{short_lbl}",
-                    **STRETCH_KW,
-                    on_click=_go,
-                    args=("Verify Document", dtype),
                 )
             st.divider()
             st.button("← Back to home", key=f"tb_mn_home_{active_key}", **STRETCH_KW, on_click=_go_home)
@@ -160,8 +153,8 @@ def render_topbar(
         )
         if q != st.session_state.get("global_search", ""):
             st.session_state["global_search"] = q
-            if q.strip() and st.session_state.get("nav_page") not in ("Verification History", "Overview"):
-                _go("Verification History")
+            if q.strip() and st.session_state.get("nav_page") not in ("Document History", "Verification History", "Overview"):
+                _go("Document History")
                 st.rerun()
 
     with col_bell:
