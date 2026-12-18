@@ -876,14 +876,20 @@ html,body{
 
   function setLoading(on){
     if(loadingTimer){clearTimeout(loadingTimer);loadingTimer=0;}
+    if(window._slowHintTimer){clearTimeout(window._slowHintTimer);window._slowHintTimer=0;}
     submitBtn.disabled=on;
     submitBtn.classList.toggle("is-loading",on);
     if(on){
+      window._slowHintTimer=setTimeout(function(){
+        if(submitBtn.classList.contains("is-loading")){
+          showFeedback("info","Waking up server & connecting to workspace...");
+        }
+      },9000);
       loadingTimer=setTimeout(function(){
         submitBtn.disabled=false;
         submitBtn.classList.remove("is-loading");
-        showFeedback("error","Server took too long to respond (waking up or reconnecting). Please try once more.");
-      },14000);
+        showFeedback("error","Server took too long to respond (waking up or redeploying). Refresh the page once if needed and try again.");
+      },26000);
     }
   }
 

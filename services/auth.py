@@ -9,6 +9,7 @@ import logging
 import os
 import re
 import secrets
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -404,7 +405,7 @@ def sign_in_email_password(email: str, password: str) -> AuthOutcome:
         try:
             acct_ref = db.collection("auth_accounts").document(_firestore_doc_id(clean_email))
             try:
-                doc_ref = acct_ref.get(timeout=8.0)
+                doc_ref = acct_ref.get(timeout=5.0)
             except TypeError:
                 doc_ref = acct_ref.get()
             if doc_ref.exists:
@@ -487,27 +488,40 @@ def create_account_email_password(email: str, password: str, display_name: str =
         try:
             acct_ref = db.collection("auth_accounts").document(doc_key)
             try:
-                acct_snap = acct_ref.get(timeout=8.0)
+                acct_snap = acct_ref.get(timeout=5.0)
             except TypeError:
                 acct_snap = acct_ref.get()
             if acct_snap.exists:
                 return AuthOutcome(False, message="An account with this email already exists. Try signing in.")
 
             uid = doc_key
-            try:
-                from firebase_admin import auth as fb_admin_auth
+            # Run Firebase Admin user sync under a tight 4s cap so cold identitytoolkit latency never stalls signup
+            adm_err_holder: List[str] = []
+            adm_uid_holder: List[str] = []
 
-                fb_user = fb_admin_auth.create_user(
-                    email=clean_email,
-                    password=password,
-                    display_name=final_name,
-                )
-                uid = fb_user.uid
-            except Exception as adm_exc:
-                # If email already exists inside Firebase Auth, still keep friendly message
-                if "EMAIL_EXISTS" in str(adm_exc).upper() or "already exists" in str(adm_exc).lower():
-                    return AuthOutcome(False, message="An account with this email already exists. Try signing in.")
-                _LOG.info("Firebase Admin Auth sync skipped, using Firestore credential vault: %s", adm_exc)
+            def _sync_fb_admin_user() -> None:
+                try:
+                    from firebase_admin import auth as fb_admin_auth
+
+                    fb_user = fb_admin_auth.create_user(
+                        email=clean_email,
+                        password=password,
+                        display_name=final_name,
+                    )
+                    adm_uid_holder.append(fb_user.uid)
+                except Exception as adm_exc:
+                    if "EMAIL_EXISTS" in str(adm_exc).upper() or "already exists" in str(adm_exc).lower():
+                        adm_err_holder.append("EXISTS")
+                    else:
+                        _LOG.info("Firebase Admin Auth sync skipped, using Firestore credential vault: %s", adm_exc)
+
+            adm_t = threading.Thread(target=_sync_fb_admin_user, daemon=True)
+            adm_t.start()
+            adm_t.join(timeout=4.0)
+            if adm_err_holder:
+                return AuthOutcome(False, message="An account with this email already exists. Try signing in.")
+            if adm_uid_holder:
+                uid = adm_uid_holder[0]
 
             salt_hex, hash_hex = _hash_password_pbkdf2(password)
             now_iso = datetime.now(timezone.utc).isoformat()
@@ -520,15 +534,22 @@ def create_account_email_password(email: str, password: str, display_name: str =
                 "created_at": now_iso,
             }
             try:
-                acct_ref.set(acct_payload, timeout=8.0)
+                acct_ref.set(acct_payload, timeout=5.0)
             except TypeError:
                 acct_ref.set(acct_payload)
             users_ref = db.collection("users").document(uid)
             users_payload = {"analyst_id": final_name, "email": clean_email, "created_at": now_iso}
-            try:
-                users_ref.set(users_payload, merge=True, timeout=8.0)
-            except TypeError:
-                users_ref.set(users_payload, merge=True)
+
+            def _write_user_profile() -> None:
+                try:
+                    try:
+                        users_ref.set(users_payload, merge=True, timeout=5.0)
+                    except TypeError:
+                        users_ref.set(users_payload, merge=True)
+                except Exception as prof_exc:
+                    _LOG.info("Background user profile sync skipped: %s", prof_exc)
+
+            threading.Thread(target=_write_user_profile, daemon=True).start()
             clear_failed_attempts()
             return AuthOutcome(
                 success=True,
