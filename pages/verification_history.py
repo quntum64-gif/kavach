@@ -9,7 +9,7 @@ from typing import Any, Dict, List
 
 import streamlit as st
 
-from ui.components import render_empty_state, render_topbar
+from ui.components import _go, render_empty_state, render_topbar
 from ui.theme import STRETCH_KW, render_html
 
 
@@ -195,7 +195,7 @@ def render(
 
         def _open_selected_report_cb(doc_id_val: str) -> None:
             st.session_state["selected_report_doc_id"] = doc_id_val
-            st.session_state["nav_page"] = "Reports"
+            _go("Reports")
 
         a_open, a_del, a_clr = st.columns([1.2, 1.4, 1.2], vertical_alignment="center")
         a_open.button(

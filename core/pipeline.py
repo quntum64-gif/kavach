@@ -189,16 +189,18 @@ def analyze_document(
     persist_async: bool = False,
     owner_uid: Optional[str] = None,
     skip_pdf: bool = False,
+    is_rescan: bool = False,
+    known_records: Optional[List[Dict[str, Any]]] = None,
 ) -> AnalysisOutput:
     """Validate, inspect, extract, route to pluggable detector, score, report, and optionally persist."""
     validation = validate_upload(filename, file_bytes)
     try:
-        from services.auth import check_rate_limit, record_failed_attempt
+        from services.auth import check_rate_limit, record_upload_hit
 
         up_limited, up_wait = check_rate_limit(scope="upload")
         if up_limited:
             raise ValueError(f"Upload rate limit reached. Please wait {up_wait}s before scanning another file.")
-        record_failed_attempt(scope="upload")
+        record_upload_hit()
     except ValueError:
         raise
     except Exception:
@@ -384,7 +386,7 @@ def analyze_document(
 
     # Universal Near-Duplicate Altered Copy & Duplicate File Replay Check across ALL document types
     owner_scope = str(owner_uid or analyst_id or "").strip()
-    seen_candidates: List[Dict[str, Any]] = list(similar_hashes or [])
+    seen_candidates: List[Dict[str, Any]] = list(known_records or []) + list(similar_hashes or [])
     if cached_match:
         seen_candidates.append(cached_match)
     if owner_scope:
@@ -395,27 +397,28 @@ def analyze_document(
     altered_dups: List[Dict[str, Any]] = []
     replayed_dups: List[Dict[str, Any]] = []
     seen_doc_ids = set()
-    for rec in seen_candidates:
-        r_id = str(rec.get("document_id") or "")
-        if r_id and r_id in seen_doc_ids:
-            continue
-        if r_id:
-            seen_doc_ids.add(r_id)
-        r_sha = str(rec.get("sha256_hash") or "")
-        r_dhash = str(rec.get("perceptual_dhash") or "")
-        r_fn = str(rec.get("filename") or "")
-        r_score = int(rec.get("risk_score") or 0)
-        if r_sha and r_sha != sha256_hash and r_dhash and perceptual_dhash:
-            dist = hamming_distance(perceptual_dhash, r_dhash)
-            if dist <= 10:
-                altered_dups.append({"document_id": r_id, "filename": r_fn, "dist": dist})
-        elif r_sha and r_sha == sha256_hash and (
-            (r_fn and r_fn != validation.sanitized_filename) or r_score >= 31
-        ):
-            replayed_dups.append({"document_id": r_id, "filename": r_fn, "risk_score": r_score})
+    if not is_rescan:
+        for rec in seen_candidates:
+            r_id = str(rec.get("document_id") or "")
+            if r_id and r_id in seen_doc_ids:
+                continue
+            if r_id:
+                seen_doc_ids.add(r_id)
+            r_sha = str(rec.get("sha256_hash") or "")
+            r_dhash = str(rec.get("perceptual_dhash") or "")
+            r_fn = str(rec.get("filename") or "")
+            r_score = int(rec.get("risk_score") or 0)
+            if r_sha and r_sha != sha256_hash and r_dhash and perceptual_dhash:
+                dist = hamming_distance(perceptual_dhash, r_dhash)
+                if dist <= 12:
+                    altered_dups.append({"document_id": r_id, "filename": r_fn, "dist": dist})
+            elif r_sha and r_sha == sha256_hash:
+                replayed_dups.append({"document_id": r_id, "filename": r_fn, "risk_score": r_score})
 
     if altered_dups and not any("Similar Screenshot" in c.check_name or "Near-Duplicate" in c.check_name for c in checks):
         top_dup = altered_dups[0]
+        if cached_match is None:
+            cached_match = top_dup
         checks.append(
             ConsistencyCheckResult(
                 check_name="Near-Duplicate Altered Document Replay",
@@ -427,22 +430,25 @@ def analyze_document(
                     f"({top_dup['filename'] or 'archived'}, dHash distance {top_dup['dist']}) "
                     f"with altered file bytes (modified duplicate)."
                 ),
-                points=44,
+                points=48,
             )
         )
     elif replayed_dups and not any("Duplicate" in c.check_name for c in checks):
         top_rep = replayed_dups[0]
+        if cached_match is None:
+            cached_match = top_rep
+        is_renamed = bool(top_rep["filename"] and top_rep["filename"] != validation.sanitized_filename)
         checks.append(
             ConsistencyCheckResult(
                 check_name="Duplicate Document Replay Alert",
                 status="fail",
                 scope="Duplicate Forensics",
-                severity="High",
+                severity="High" if (is_renamed or top_rep["risk_score"] >= 31) else "Medium",
                 details=(
-                    f"Exact file hash matches prior record '{top_rep['document_id']}' "
+                    f"Exact file SHA-256 matches previously verified record '{top_rep['document_id']}' "
                     f"({top_rep['filename'] or 'archived'}; prior score {top_rep['risk_score']}/100)."
                 ),
-                points=35,
+                points=42 if (is_renamed or top_rep["risk_score"] >= 31) else 34,
             )
         )
 

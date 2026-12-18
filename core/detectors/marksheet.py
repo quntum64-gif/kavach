@@ -234,6 +234,22 @@ class MarksheetDetector(BaseDocumentDetector):
                     )
                 )
 
+        # Duplicate Subject Code / Copy-Pasted Row Guard
+        if len(subject_codes) >= 3:
+            seen_sc = set()
+            dup_sc = [sc for sc in subject_codes if sc in seen_sc or seen_sc.add(sc)]
+            if dup_sc:
+                checks.append(
+                    ConsistencyCheckResult(
+                        check_name="Duplicate Subject Code Guard",
+                        status="fail",
+                        scope="Academic Rules",
+                        severity="High",
+                        details=f"Repeated subject code(s) detected ({', '.join(sorted(set(dup_sc))[:3])}); possible copy-paste row.",
+                        points=30,
+                    )
+                )
+
         if row_fails:
             checks.append(
                 ConsistencyCheckResult(

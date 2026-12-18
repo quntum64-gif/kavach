@@ -1,20 +1,17 @@
+[server]
+headless = true
+enableCORS = false
+enableXsrfProtection = true
+
 [browser]
 gatherUsageStats = false
 
 [client]
-showSidebarNavigation = false
 toolbarMode = "minimal"
-
-[server]
-headless = true
-port = 8501
-enableCORS = false
-enableXsrfProtection = true
 
 [theme]
 base = "light"
-primaryColor = "#17573C"
-backgroundColor = "#FAF8F3"
+primaryColor = "#1D4ED8"
+backgroundColor = "#F7F7F5"
 secondaryBackgroundColor = "#FFFFFF"
-textColor = "#14241D"
-font = "sans serif"
+textColor = "#111827"

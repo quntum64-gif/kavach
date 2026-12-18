@@ -13,6 +13,7 @@ from core.firebase_service import FirebaseService
 if TYPE_CHECKING:
     from core.pipeline import AnalysisOutput
 from ui.components import (
+    _go,
     render_empty_state,
     render_extracted_details_grid,
     render_topbar,
@@ -182,10 +183,9 @@ def render_report_body(
             label_visibility="collapsed",
         )
         if c_cls_r.button("Override", key=f"{key_prefix}_ov_btn_{out.document_id}", **STRETCH_KW):
-            st.session_state["selected_doc_type"] = picked_ov
             st.session_state["trigger_rescan_type"] = picked_ov
             st.session_state["trigger_rescan"] = True
-            st.session_state["nav_page"] = "Verify Document"
+            _go("Verify Document", picked_ov)
             st.rerun()
 
         if out.classification_unsure and out.suggested_type:
@@ -194,10 +194,9 @@ def render_report_body(
                 f"Moderate match ({conf_pct}%). Suggested: **{out.suggested_type}**."
             )
             if c_fix.button(f"Use {out.suggested_type}", key=f"{key_prefix}_switch_type_{out.document_id}", **STRETCH_KW):
-                st.session_state["selected_doc_type"] = out.suggested_type
                 st.session_state["trigger_rescan_type"] = out.suggested_type
                 st.session_state["trigger_rescan"] = True
-                st.session_state["nav_page"] = "Verify Document"
+                _go("Verify Document", out.suggested_type)
                 st.rerun()
 
         with st.container(border=True):
@@ -210,10 +209,10 @@ def render_report_body(
 
             for ind in out.tampering.indicators:
                 tone = "danger" if ind.severity == "High" else ("warning" if ind.severity == "Medium" else "info")
-                col_h = "#B42318" if ind.severity == "High" else ("#C98A2C" if ind.severity == "Medium" else "#17573C")
+                col_h = "#B91C1C" if ind.severity == "High" else ("#B45309" if ind.severity == "Medium" else "#1D4ED8")
                 ic = lucide_svg("alert-triangle", 15, col_h)
                 render_html(
-                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:11px 13px; margin-bottom:8px; border-radius:12px; background:var(--cream-50); border:1px solid var(--border);'>"
+                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:11px 13px; margin-bottom:8px; border-radius:10px; background:var(--stone-50); border:1px solid var(--border);'>"
                     f"<div style='padding-top:2px;'>{ic}</div>"
                     f"<div style='flex:1; min-width:0;'>"
                     f"<div style='display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;'>"
@@ -224,13 +223,13 @@ def render_report_body(
                 )
             for chk in flagged_chks:
                 ic_k, tone, col_h = (
-                    ("alert-triangle", "warning", "#C98A2C")
+                    ("alert-triangle", "warning", "#B45309")
                     if (chk.status or "").strip().lower() in ("warning", "warn")
-                    else ("x-circle", "danger", "#B42318")
+                    else ("x-circle", "danger", "#B91C1C")
                 )
                 ic = lucide_svg(ic_k, 15, col_h)
                 render_html(
-                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:11px 13px; margin-bottom:8px; border-radius:12px; background:var(--cream-50); border:1px solid var(--border);'>"
+                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:11px 13px; margin-bottom:8px; border-radius:10px; background:var(--stone-50); border:1px solid var(--border);'>"
                     f"<div style='padding-top:2px;'>{ic}</div>"
                     f"<div style='flex:1; min-width:0;'>"
                     f"<div style='display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;'>"
@@ -240,9 +239,9 @@ def render_report_body(
                     f"</div></div>"
                 )
             for chk in passed_chks:
-                ic = lucide_svg("check-circle-2", 15, "#17573C")
+                ic = lucide_svg("check-circle-2", 15, "#15803D")
                 render_html(
-                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:11px 13px; margin-bottom:8px; border-radius:12px; background:var(--cream-50); border:1px solid var(--border);'>"
+                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:11px 13px; margin-bottom:8px; border-radius:10px; background:var(--stone-50); border:1px solid var(--border);'>"
                     f"<div style='padding-top:2px;'>{ic}</div>"
                     f"<div style='flex:1; min-width:0;'>"
                     f"<div style='display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;'>"
@@ -332,7 +331,7 @@ def render_report_body(
             if st.button("Re-scan", **STRETCH_KW, key=f"{key_prefix}_rescan_{out.document_id}"):
                 st.session_state["last_analysis"] = None
                 st.session_state["trigger_rescan"] = True
-                st.session_state["nav_page"] = "Verify Document"
+                _go("Verify Document")
                 st.rerun()
         with b4:
             if st.button("False Alarm", **STRETCH_KW, key=f"{key_prefix}_fa_{out.document_id}"):

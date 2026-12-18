@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Tuple
 import streamlit as st
 
 from ui.components import (
+    _go,
     format_relative_time,
     render_empty_state,
     render_kpi_card,
@@ -74,7 +75,7 @@ def _cached_activity_fig(compact_rows: Tuple[Tuple[str, int], ...], days: int, i
 
     pt = get_plotly_theme(is_dark)
     base_layout = _plotly_layout_base(is_dark)
-    fill_area = "rgba(23, 87, 60, 0.14)"
+    fill_area = "rgba(29, 78, 216, 0.12)"
     x_labels, y_totals, y_susp = _cached_activity_series(compact_rows, days)
     fig_area = go.Figure()
     fig_area.add_trace(
@@ -277,7 +278,7 @@ def _render_recent_and_indicators(records: List[Dict[str, Any]]) -> None:
                     bordered=False,
                 )
                 def _ov_empty_scan_cb() -> None:
-                    st.session_state["nav_page"] = "Verify Document"
+                    _go("Verify Document")
 
                 st.button("Scan First Document", type="primary", key="ov_empty_scan", on_click=_ov_empty_scan_cb)
             else:
@@ -381,7 +382,7 @@ def _render_recent_and_indicators(records: List[Dict[str, Any]]) -> None:
                         picked_idx = selected_rows[0]
                         if 0 <= picked_idx < len(row_ids) and row_ids[picked_idx]:
                             st.session_state["selected_report_doc_id"] = row_ids[picked_idx]
-                            st.session_state["nav_page"] = "Reports"
+                            _go("Reports")
                             st.rerun()
 
                 if total_pages > 1:
@@ -512,20 +513,20 @@ def render(
     is_dark: bool,
     admin_configured: bool = False,
 ) -> None:
-    """Render Stripe/Linear-grade Overview dashboard."""
+    """Render Swiss Slate First Dashboard (Overview) with Latest Result, All Verifiers & Analytics."""
     render_topbar("Overview", fb_connected, analyst_id, records, "ov", admin_configured)
 
     # Row 1: Page Title + Subtitle | Primary CTA
     r1_l, r1_r = st.columns([3.4, 1.0], vertical_alignment="center")
     with r1_l:
         render_html(
-            "<div class='ds-eyebrow'>Forensic Workspace</div>"
+            "<div class='ds-eyebrow'>First Dashboard · Forensic Workspace</div>"
             "<h1 class='ds-page-title'>Document <span class='ds-accent-it'>verification</span></h1>"
-            "<p class='ds-subtitle'>Track scans, tampering alerts and risk scores in one place.</p>"
+            "<p class='ds-subtitle'>Launch verification by document type, inspect latest scan results, and track risk analytics.</p>"
         )
     with r1_r:
         def _goto_verify_cb() -> None:
-            st.session_state["nav_page"] = "Verify Document"
+            _go("Verify Document")
 
         st.button(
             "+ Scan document",
@@ -535,7 +536,60 @@ def render(
             on_click=_goto_verify_cb,
         )
 
-    st.markdown("<div style='height:16px;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
+
+    # Latest Scan Result Highlight Card (shown immediately on First Dashboard after a scan)
+    latest_out = st.session_state.get("last_analysis")
+    if latest_out is not None:
+        with st.container(border=True):
+            l_info, l_acts = st.columns([2.8, 1.2], vertical_alignment="center")
+            with l_info:
+                pill_html = render_verdict_pill(int(getattr(latest_out.risk, "score", 0) or 0))
+                render_html(
+                    "<div style='font-size:11px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--cobalt-700); margin-bottom:4px;'>Latest Scan Result</div>"
+                    f"<div style='display:flex; align-items:center; gap:10px; flex-wrap:wrap;'>"
+                    f"<span style='font-family:var(--font-display); font-size:20px; font-weight:700; color:var(--text);'>{html.escape(latest_out.validation.sanitized_filename)}</span>"
+                    f"{pill_html}"
+                    f"<span class='ds-pill'>Score {latest_out.risk.score}/100</span>"
+                    f"<span class='ds-pill'>{html.escape(latest_out.document_type)}</span>"
+                    "</div>"
+                    f"<div style='font-size:13px; color:var(--muted); margin-top:6px;'>{html.escape(latest_out.risk.summary)}</div>"
+                )
+            with l_acts:
+                def _open_latest_rep() -> None:
+                    st.session_state["selected_report_doc_id"] = latest_out.document_id
+                    _go("Reports")
+
+                st.button("Open Full Report", type="primary", key="ov_open_latest_rep", **STRETCH_KW, on_click=_open_latest_rep)
+                st.button("Verify Another", key="ov_scan_another_btn", **STRETCH_KW, on_click=_go, args=("Verify Document",))
+
+        st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
+
+    # Quick Verify All Document Types Hub right on the First Dashboard
+    with st.container(border=True):
+        render_html(
+            "<div style='display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:10px;'>"
+            "<div><div class='ds-section-title'>Verify Any Document Type</div>"
+            "<div style='font-size:12px; color:var(--muted);'>Choose a template to open the forensic scanner pre-configured with domain rules</div></div>"
+            "</div>"
+        )
+        from core.config import DOCUMENT_TYPES
+
+        q_row1 = st.columns(4, gap="small")
+        q_row2 = st.columns(4, gap="small")
+        q_slots = q_row1 + q_row2
+        for idx, dtype in enumerate(DOCUMENT_TYPES[:8]):
+            short_lbl = dtype.split("(")[0].split("/")[0].strip()
+            q_slots[idx].button(
+                short_lbl,
+                key=f"ov_quick_dt_{idx}",
+                type="primary" if dtype == "Marksheet / Academic Transcript" else "secondary",
+                **STRETCH_KW,
+                on_click=_go,
+                args=("Verify Document", dtype),
+            )
+
+    st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
 
     # Row 2: 5 Mutually Exclusive KPI Cards
     total = len(records)
@@ -552,7 +606,7 @@ def render(
             f"{total} total" if total else "No scans",
             "info",
             "file-text",
-            "#17573C",
+            "#1D4ED8",
             [1, 2, 2, 3, max(1, total)],
         )
     with k2:
@@ -562,7 +616,7 @@ def render(
             f"{round((auth_cnt / total) * 100)}% · 0–30" if total else "Score 0–30",
             "success",
             "check-circle-2",
-            "#17573C",
+            "#15803D",
             [1, 2, 1, 3, max(0, auth_cnt)],
         )
     with k3:
@@ -572,7 +626,7 @@ def render(
             f"{round((rev_cnt / total) * 100)}% · 31–65" if total else "Score 31–65",
             "warning",
             "alert-triangle",
-            "#C98A2C",
+            "#B45309",
             [0, 1, 2, 1, max(0, rev_cnt)],
         )
     with k4:
@@ -582,7 +636,7 @@ def render(
             f"{round((susp_cnt / total) * 100)}% · 66–100" if total else "Score 66–100",
             "danger",
             "shield-alert",
-            "#B42318",
+            "#B91C1C",
             [0, 0, 1, 0, max(0, susp_cnt)],
         )
     with k5:
@@ -592,7 +646,7 @@ def render(
             "Out of 100" if avg_score is not None else "No data",
             "primary" if (avg_score or 0) <= 30 else ("warning" if (avg_score or 0) <= 65 else "danger"),
             "activity",
-            "#0E3B28",
+            "#182230",
             [20, 18, 25, int(avg_score or 12)],
         )
 

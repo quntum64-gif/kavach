@@ -147,8 +147,14 @@ def render_login() -> None:
 
     if action == "back_home":
         st.session_state["view_mode"] = "home"
+        st.session_state["_clear_hash_on_home"] = True
         st.session_state.pop("post_login_nav", None)
         st.session_state.pop("post_login_hash", None)
+        st.session_state.pop("post_login_doc_type", None)
+        try:
+            st.query_params.pop("view", None)
+        except Exception:
+            pass
         st.rerun()
         return
 
@@ -161,12 +167,17 @@ def render_login() -> None:
             st.session_state["last_activity_ts"] = time.time()
             persist_session_token(pending)
             st.session_state.pop("_login_feedback", None)
-            target_nav = st.session_state.pop("post_login_nav", None) or "Verify Document"
-            target_hash = st.session_state.pop("post_login_hash", None) or "#verify"
+            target_nav = st.session_state.pop("post_login_nav", None) or "Overview"
+            target_hash = st.session_state.pop("post_login_hash", None) or "#overview"
+            post_dtype = st.session_state.pop("post_login_doc_type", None)
+            if post_dtype:
+                st.session_state["selected_doc_type"] = post_dtype
             st.session_state["nav_page"] = target_nav
             st.session_state["view_mode"] = "dashboard"
+            slug = target_hash.lstrip("#")
+            st.session_state["_last_qp_view"] = slug
             try:
-                st.query_params["view"] = target_hash.lstrip("#")
+                st.query_params["view"] = slug
             except Exception:
                 pass
             st.rerun()

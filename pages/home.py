@@ -1,4 +1,4 @@
-"""Public Home Page component controller (never renders dashboard markup or data)."""
+"""Public Home Page component controller (with top-left drawer routing, zero leaked dashboard data)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
 
-from core.config import APP_VERSION
+from core.config import APP_VERSION, DOCUMENT_TYPES
 from ui.theme import render_html
 
 _HERE = Path(__file__).resolve().parent
@@ -24,10 +24,10 @@ _HOME_DIR = str(
 _home_component = components.declare_component("doclocker_public_home", path=_HOME_DIR)
 
 _HASH_TO_PAGE = {
+    "#overview": "Overview",
     "#verify": "Verify Document",
     "#reports": "Reports",
     "#history": "Verification History",
-    "#overview": "Overview",
     "#settings": "Settings",
 }
 
@@ -41,6 +41,7 @@ def _inject_fullscreen_home_css() -> None:
         [data-testid="stToolbar"],
         [data-testid="stDecoration"],
         [data-testid="collapsedControl"],
+        [data-testid="stExpandSidebarButton"],
         #MainMenu,
         footer {
             display: none !important;
@@ -69,16 +70,18 @@ def _inject_fullscreen_home_css() -> None:
 
 
 def render_home() -> None:
-    """Render standalone public landing page and handle hero/navbar route navigation."""
+    """Render standalone public landing page and handle hero, drawer, and template routing."""
     _inject_fullscreen_home_css()
     user_obj = st.session_state.get("user")
     logged_in = bool(user_obj)
     user_name = str((user_obj or {}).get("display_name") or (user_obj or {}).get("email") or "Analyst")
+    clear_hash = bool(st.session_state.pop("_clear_hash_on_home", False))
 
     ev = _home_component(
         version=APP_VERSION,
         logged_in=logged_in,
         user_name=user_name,
+        clear_hash=clear_hash,
         key="ds_public_home_view",
         default=None,
     )
@@ -95,6 +98,8 @@ def render_home() -> None:
 
         clear_user_session_state()
         st.session_state["view_mode"] = "home"
+        st.session_state["_clear_hash_on_home"] = True
+        st.session_state.pop("_last_qp_view", None)
         try:
             st.query_params.pop("view", None)
         except Exception:
@@ -108,18 +113,27 @@ def render_home() -> None:
         return
 
     if action == "nav":
-        target = str(ev.get("target") or "Verify Document")
-        h = str(ev.get("hash") or "#verify").lower()
+        target = str(ev.get("target") or "Overview")
+        h = str(ev.get("hash") or "#overview").lower()
+        doc_type = str(ev.get("doc_type") or "").strip()
         resolved = _HASH_TO_PAGE.get(h, target)
         st.session_state["nav_page"] = resolved
+        if doc_type and doc_type in DOCUMENT_TYPES:
+            st.session_state["selected_doc_type"] = doc_type
         if logged_in:
             st.session_state["view_mode"] = "dashboard"
+            slug = h.lstrip("#")
+            st.session_state["_last_qp_view"] = slug
             try:
-                st.query_params["view"] = h.lstrip("#")
+                st.query_params["view"] = slug
             except Exception:
                 pass
         else:
             st.session_state["post_login_nav"] = resolved
             st.session_state["post_login_hash"] = h
+            if doc_type and doc_type in DOCUMENT_TYPES:
+                st.session_state["post_login_doc_type"] = doc_type
+            else:
+                st.session_state.pop("post_login_doc_type", None)
             st.session_state["view_mode"] = "login"
         st.rerun()

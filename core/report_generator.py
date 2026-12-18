@@ -54,9 +54,11 @@ def generate_pdf_report(
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
 
-    # Executive Deep Green Header Banner
-    pdf.set_fill_color(23, 87, 60)
+    # Executive Slate-Ink Header Banner with Cobalt rule
+    pdf.set_fill_color(24, 34, 48)
     pdf.rect(10, 10, 190, 28, style="F")
+    pdf.set_fill_color(29, 78, 216)
+    pdf.rect(10, 36.5, 190, 1.5, style="F")
     pdf.set_xy(14, 13)
     pdf.set_text_color(255, 255, 255)
     pdf.set_font("Helvetica", "B", 15)

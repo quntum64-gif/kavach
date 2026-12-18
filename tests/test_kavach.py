@@ -772,3 +772,72 @@ def test_security_password_policy_bcrypt_token_pair_ownership_and_audit(monkeypa
     r1 = compute_risk_score([], [])
     r2 = compute_risk_score([], [])
     assert r1.score == r2.score and r1.verdict == r2.verdict
+
+
+def test_synthetic_marksheet_duplicate_and_general_doc_verification():
+    import core.pipeline as pipe
+    from core.sample_generator import generate_synthetic_marksheet_png
+
+    pipe._RECENT_HASH_HISTORY.clear()
+    pipe._EXTRACTION_CACHE.clear()
+
+    # 1. Clean synthetic marksheet with seal should verify as Low Risk
+    fn_c, raw_c = generate_synthetic_marksheet_png(tampered=False)
+    out_c = pipe.analyze_document(
+        fn_c,
+        raw_c,
+        "Marksheet / Academic Transcript",
+        persist_to_firebase=False,
+        owner_uid="ms-suite-user",
+        skip_pdf=True,
+    )
+    assert out_c.risk.level == "Low Risk"
+    assert out_c.risk.score <= 25
+
+    # 2. Tampered synthetic marksheet (white-background pasted scores) must be caught (>= 31)
+    fn_t, raw_t = generate_synthetic_marksheet_png(tampered=True)
+    out_t = pipe.analyze_document(
+        fn_t,
+        raw_t,
+        "Marksheet / Academic Transcript",
+        persist_to_firebase=False,
+        owner_uid="ms-suite-user",
+        skip_pdf=True,
+    )
+    assert out_t.risk.score >= 31
+
+    # 3. Uploading an exact duplicate copy of clean marksheet (even under new upload) must trigger Duplicate Replay Alert (>= 31)
+    out_dup = pipe.analyze_document(
+        "copy_of_" + fn_c,
+        raw_c,
+        "Marksheet / Academic Transcript",
+        persist_to_firebase=False,
+        owner_uid="ms-suite-user",
+        skip_pdf=True,
+    )
+    assert out_dup.risk.score >= 31
+    assert any("Duplicate" in c.check_name and c.status == "fail" for c in out_dup.consistency_checks)
+
+    # 4. Explicit rescan/override skips duplicate penalty
+    out_rescan = pipe.analyze_document(
+        fn_c,
+        raw_c,
+        "Marksheet / Academic Transcript",
+        persist_to_firebase=False,
+        owner_uid="ms-suite-user",
+        skip_pdf=True,
+        is_rescan=True,
+    )
+    assert out_rescan.risk.level == "Low Risk"
+
+    # 5. Certificate / General Document type runs universal checks cleanly without crashing
+    out_gen = pipe.analyze_document(
+        "general_cert.png",
+        raw_c,
+        "Certificate / General Document",
+        persist_to_firebase=False,
+        owner_uid="gen-user",
+        skip_pdf=True,
+    )
+    assert out_gen.document_type == "Certificate / General Document"
+

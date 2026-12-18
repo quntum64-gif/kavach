@@ -1,4 +1,4 @@
-"""Reusable UI components in Deep Green & Warm Cream theme using st.container(border=True)."""
+"""Reusable UI components in Swiss Slate & Royal Cobalt light theme using st.container(border=True)."""
 
 from __future__ import annotations
 
@@ -8,13 +8,44 @@ from typing import Any, Dict, List
 
 import streamlit as st
 
-from core.config import SHORT_DISCLAIMER
+from core.config import DOCUMENT_TYPES, SHORT_DISCLAIMER
 from ui.icons import doc_type_icon, lucide_svg, sparkline_svg
 from ui.theme import STRETCH_KW, render_html
 
 
 def esc(text: Any) -> str:
     return html_lib.escape(str(text or ""))
+
+
+def _go(page_name: str, doc_type: str | None = None) -> None:
+    """Navigate cleanly across dashboard views without stale query param rollback."""
+    slug_map = {
+        "Overview": "overview",
+        "Verify Document": "verify",
+        "Verification History": "history",
+        "Reports": "reports",
+        "Settings": "settings",
+    }
+    st.session_state["nav_page"] = page_name
+    st.session_state["view_mode"] = "dashboard"
+    if doc_type:
+        st.session_state["selected_doc_type"] = doc_type
+    slug = slug_map.get(page_name, "overview")
+    st.session_state["_last_qp_view"] = slug
+    try:
+        st.query_params["view"] = slug
+    except Exception:
+        pass
+
+
+def _go_home() -> None:
+    st.session_state["view_mode"] = "home"
+    st.session_state["_clear_hash_on_home"] = True
+    st.session_state.pop("_last_qp_view", None)
+    try:
+        st.query_params.pop("view", None)
+    except Exception:
+        pass
 
 
 def format_relative_time(ts: Any) -> str:
@@ -54,39 +85,69 @@ def render_topbar(
     active_key: str,
     admin_configured: bool = False,
 ) -> None:
-    """Render workspace top bar: brand tile + Back to Home | Search | Alerts | User menu."""
+    """Render topbar with top-left 3-line Dashboard menu, brand crumb, search, alerts & user actions."""
     _ = admin_configured
     flagged = [r for r in records if int(r.get("risk_score", 0) or 0) > 65]
     review_cnt = sum(1 for r in records if 30 < int(r.get("risk_score", 0) or 0) <= 65)
 
-    col_crumb, col_home, col_search, col_bell, col_avatar = st.columns(
-        [2.05, 0.95, 2.55, 0.85, 1.3], vertical_alignment="center"
+    col_menu, col_crumb, col_home, col_search, col_bell, col_avatar = st.columns(
+        [0.75, 1.85, 0.90, 2.25, 0.85, 1.15], vertical_alignment="center"
     )
+    with col_menu:
+        try:
+            menu_pop = st.popover("Menu", icon=":material/menu:", **STRETCH_KW)
+        except TypeError:
+            menu_pop = st.popover("☰", **STRETCH_KW)
+        with menu_pop:
+            st.markdown("**Dashboard Navigation**")
+            for lbl, pg in (
+                ("First Dashboard (Overview)", "Overview"),
+                ("Verify Document", "Verify Document"),
+                ("Verification History", "Verification History"),
+                ("Forensic Reports", "Reports"),
+                ("Workspace Settings", "Settings"),
+            ):
+                is_cur = st.session_state.get("nav_page") == pg
+                st.button(
+                    lbl,
+                    type="primary" if is_cur else "secondary",
+                    key=f"tb_mn_{active_key}_{pg}",
+                    **STRETCH_KW,
+                    on_click=_go,
+                    args=(pg,),
+                )
+            st.divider()
+            st.caption("Quick Verifier Templates")
+            for dtype in DOCUMENT_TYPES:
+                short_lbl = dtype.split("(")[0].split("/")[0].strip()
+                st.button(
+                    f"Verify · {short_lbl}",
+                    key=f"tb_qd_{active_key}_{short_lbl}",
+                    **STRETCH_KW,
+                    on_click=_go,
+                    args=("Verify Document", dtype),
+                )
+            st.divider()
+            st.button("← Back to home", key=f"tb_mn_home_{active_key}", **STRETCH_KW, on_click=_go_home)
+
     with col_crumb:
         shield_svg = lucide_svg("shield-check", 17, "#FFFFFF")
         render_html(
             "<div class='ds-header-brand'>"
             f"<div class='ds-header-tile'>{shield_svg}</div>"
             "<div style='min-width:0;'>"
-            "<div style='font-family:var(--font-display); font-size:17px; font-weight:700; color:#14241D; line-height:1.1;'>DocLocker</div>"
-            "<div style='font-size:10px; font-weight:700; letter-spacing:0.10em; text-transform:uppercase; color:#55665E; margin-top:2px;'>"
-            f"Workspace &rsaquo; <span style='color:#17573C;'>{esc(section_name)}</span></div>"
+            "<div style='font-family:var(--font-display); font-size:17px; font-weight:700; color:#111827; line-height:1.1;'>DocLocker</div>"
+            "<div style='font-size:10px; font-weight:700; letter-spacing:0.10em; text-transform:uppercase; color:#4B5563; margin-top:2px;'>"
+            f"Dashboard &rsaquo; <span style='color:#1D4ED8;'>{esc(section_name)}</span></div>"
             "</div></div>"
         )
 
     with col_home:
-        def _back_home_cb() -> None:
-            st.session_state["view_mode"] = "home"
-            try:
-                st.query_params.pop("view", None)
-            except Exception:
-                pass
-
         st.button(
-            "Back to home",
+            "Home",
             key=f"tb_home_{active_key}",
             **STRETCH_KW,
-            on_click=_back_home_cb,
+            on_click=_go_home,
         )
 
     with col_search:
@@ -100,7 +161,7 @@ def render_topbar(
         if q != st.session_state.get("global_search", ""):
             st.session_state["global_search"] = q
             if q.strip() and st.session_state.get("nav_page") not in ("Verification History", "Overview"):
-                st.session_state["nav_page"] = "Verification History"
+                _go("Verification History")
                 st.rerun()
 
     with col_bell:
@@ -123,11 +184,7 @@ def render_topbar(
 
                     def _inspect_alert_cb(doc_id_val: str) -> None:
                         st.session_state["selected_report_doc_id"] = doc_id_val
-                        st.session_state["nav_page"] = "Reports"
-                        try:
-                            st.query_params["view"] = "reports"
-                        except Exception:
-                            pass
+                        _go("Reports")
 
                     c_act.button(
                         "Inspect",
@@ -155,28 +212,18 @@ def render_topbar(
                 st.caption("Firestore: Connected" if fb_connected else "Firestore: Local Session")
             st.divider()
 
-            def _goto_settings_cb() -> None:
-                st.session_state["nav_page"] = "Settings"
-                try:
-                    st.query_params["view"] = "settings"
-                except Exception:
-                    pass
-
             st.button(
                 "Workspace Settings",
                 key=f"tb_set_{active_key}",
                 **STRETCH_KW,
-                on_click=_goto_settings_cb,
+                on_click=_go,
+                args=("Settings",),
             )
             if st.button("Logout", key=f"tb_out_{active_key}", **STRETCH_KW):
                 from services.auth import clear_user_session_state
 
                 clear_user_session_state()
-                st.session_state["view_mode"] = "home"
-                try:
-                    st.query_params.pop("view", None)
-                except Exception:
-                    pass
+                _go_home()
                 st.rerun()
 
     st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
@@ -200,7 +247,7 @@ def render_kpi_card(
                     <div class="ds-kpi-label">{esc(label)}</div>
                     <div class="ds-kpi-val">{esc(value)}</div>
                 </div>
-                <span style="width:36px; height:36px; border-radius:10px; background:var(--cream-50); border:1px solid var(--border); display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
+                <span style="width:36px; height:36px; border-radius:9px; background:var(--stone-50); border:1px solid var(--border); display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
                     {lucide_svg(icon_name, 16, icon_color)}
                 </span>
             </div>
@@ -223,11 +270,11 @@ def render_verdict_card(
     """Render designed verdict card inside st.container(border=True) with risk ring + bar gauge."""
     clamped = max(0, min(100, int(score)))
     if clamped <= 30:
-        verdict_label, tone, ring_col = "Low Risk · Authentic", "success", "#17573C"
+        verdict_label, tone, ring_col = "Low Risk · Authentic", "success", "#15803D"
     elif clamped <= 65:
-        verdict_label, tone, ring_col = "Mid Risk · Needs Review", "warning", "#C98A2C"
+        verdict_label, tone, ring_col = "Mid Risk · Needs Review", "warning", "#B45309"
     else:
-        verdict_label, tone, ring_col = "High Risk · Tampered / Edited", "danger", "#B42318"
+        verdict_label, tone, ring_col = "High Risk · Tampered / Edited", "danger", "#B91C1C"
 
     circumference = 251.2
     dash_offset = round(circumference * (1.0 - (clamped / 100.0)), 2)
@@ -236,7 +283,7 @@ def render_verdict_card(
         if duplicate_hit
         else ""
     )
-    t_icon = lucide_svg(doc_type_icon(doc_type), 14, "#17573C")
+    t_icon = lucide_svg(doc_type_icon(doc_type), 14, "#1D4ED8")
 
     with st.container(border=True):
         render_html(
@@ -265,7 +312,7 @@ def render_verdict_card(
                     </div>
                     <p style="font-size:13.5px; color:var(--muted); margin:8px 0 0 0; line-height:1.5;">{esc(summary)}</p>
                     <div style="margin-top:12px;">
-                        <div style="height:7px; border-radius:9999px; background:var(--cream-50); border:1px solid var(--border); overflow:hidden;">
+                        <div style="height:7px; border-radius:9999px; background:var(--stone-50); border:1px solid var(--border); overflow:hidden;">
                             <div style="height:100%; width:{max(3, clamped)}%; background:{ring_col}; border-radius:9999px;"></div>
                         </div>
                         <div style="display:flex; justify-content:space-between; font-size:10.5px; font-weight:600; color:var(--muted); margin-top:4px;">
@@ -274,7 +321,7 @@ def render_verdict_card(
                     </div>
                 </div>
             </div>
-            <div style="margin-top:14px; padding:10px 14px; border-radius:12px; background:var(--cream-50); border:1px solid var(--border); font-size:12px; color:var(--muted);">
+            <div style="margin-top:14px; padding:10px 14px; border-radius:10px; background:var(--stone-50); border:1px solid var(--border); font-size:12px; color:var(--muted);">
                 {esc(SHORT_DISCLAIMER)}
             </div>
             """
@@ -311,8 +358,8 @@ def render_extracted_details_grid(
         for k, v in clean_detected.items():
             label = k.replace("_", " ").title() if "_" in k else k
             items_html += (
-                "<div style='padding:11px 14px; border-radius:14px; background:var(--cream-50); border:1px solid var(--border);'>"
-                f"<div style='font-size:10.5px; text-transform:uppercase; letter-spacing:0.08em; color:var(--green-800); font-weight:700;'>{esc(label)}</div>"
+                "<div style='padding:11px 14px; border-radius:10px; background:var(--stone-50); border:1px solid var(--border);'>"
+                f"<div style='font-size:10.5px; text-transform:uppercase; letter-spacing:0.08em; color:var(--cobalt-700); font-weight:700;'>{esc(label)}</div>"
                 f"<div style='font-size:14px; color:var(--text); font-weight:600; margin-top:3px; word-break:break-word;'>{esc(v)}</div>"
                 "</div>"
             )
@@ -333,7 +380,7 @@ def render_empty_state(icon_name: str, title: str, subtitle: str, bordered: bool
     """Render restrained empty-state placeholder cleanly (optional outer border)."""
     inner = (
         f'<div style="text-align:center; padding:24px 12px;">'
-        f'<div style="width:44px; height:44px; border-radius:12px; margin:0 auto 12px auto; background:var(--primary-soft); color:var(--green-800); display:flex; align-items:center; justify-content:center;">'
+        f'<div style="width:44px; height:44px; border-radius:10px; margin:0 auto 12px auto; background:var(--primary-soft); color:var(--cobalt-700); display:flex; align-items:center; justify-content:center;">'
         f'{lucide_svg(icon_name, 19, "currentColor")}'
         f'</div>'
         f'<div style="font-family:var(--font-display); font-size:17px; font-weight:700; color:var(--text);">{esc(title)}</div>'

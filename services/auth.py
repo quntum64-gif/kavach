@@ -23,7 +23,7 @@ _LOG = logging.getLogger("docushield.auth")
 _EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
 _MAX_FAILED_ATTEMPTS = 5
 _LOCKOUT_SECONDS = 60
-_MAX_UPLOAD_PER_MINUTE = 15
+_MAX_UPLOAD_PER_MINUTE = 25
 _REVOKED_JTIS: set[str] = set()
 _COMMON_PASSWORDS = frozenset(
     {
@@ -369,11 +369,16 @@ def record_failed_attempt(scope: str = "auth") -> None:
     try:
         hits: List[float] = list(st.session_state.get(key, []))
         hits.append(time.time())
-        st.session_state[key] = hits[-20:]
+        st.session_state[key] = hits[-30:]
         if scope == "auth" and len(hits) >= _MAX_FAILED_ATTEMPTS:
             st.session_state[f"{key}_streak"] = min(3, int(st.session_state.get(f"{key}_streak", 0) or 0) + 1)
     except Exception:
         pass
+
+
+def record_upload_hit() -> None:
+    """Record an upload timestamp inside the sliding rate-limit window without affecting auth lockout."""
+    record_failed_attempt(scope="upload")
 
 
 def clear_failed_attempts() -> None:

@@ -24,9 +24,10 @@ _DOC_TYPE_META = {
     "Business Invoice": ("file-text", "GSTIN Mod-36 & line-item arithmetic"),
     "Bank Statement": ("landmark", "Running balance & IFSC/PAN"),
     "Payment / UPI Screenshot": ("smartphone", "VPA, 12-digit UTR, colors & replay"),
-    "Marksheet / Academic Transcript": ("graduation-cap", "Marks sum, %/CGPA & seal check"),
+    "Marksheet / Academic Transcript": ("graduation-cap", "Marks sum, pass rules & watermark mask"),
     "Government ID (Aadhaar / PAN / DL)": ("id-card", "Verhoeff/PAN checksum, QR & photo"),
     "Salary Slip / Payslip": ("wallet", "Gross - deductions = net pay"),
+    "Certificate / General Document": ("award", "Universal arithmetic, chronology & pixels"),
 }
 
 
@@ -78,15 +79,15 @@ def render(
     for idx, dtype in enumerate(DOCUMENT_TYPES):
         icon_name, desc = _DOC_TYPE_META.get(dtype, ("file-text", "Standard document checks"))
         is_sel = dtype == selected_type
-        border_col = "#17573C" if is_sel else "#E4DFD4"
-        bg_col = "#FFFFFF" if is_sel else "#FAF8F3"
-        ico_col = "#17573C" if is_sel else "#C98A2C"
+        border_col = "#1D4ED8" if is_sel else "#E2E4E9"
+        bg_col = "#FFFFFF" if is_sel else "#F7F7F5"
+        ico_col = "#1D4ED8" if is_sel else "#4B5563"
         with slots[idx]:
             render_html(
-                f"<div style='padding:13px 15px; border-radius:18px; border:1.5px solid {border_col}; background:{bg_col}; margin-bottom:6px; min-height:78px; box-shadow:0 4px 12px rgba(20,36,29,0.06);'>"
-                f"<div style='display:flex; align-items:center; gap:7px; font-size:13px; font-weight:700; color:#14241D;'>"
+                f"<div style='padding:13px 15px; border-radius:12px; border:1.5px solid {border_col}; background:{bg_col}; margin-bottom:6px; min-height:78px; box-shadow:0 1px 3px rgba(17,24,39,0.05);'>"
+                f"<div style='display:flex; align-items:center; gap:7px; font-size:13px; font-weight:700; color:#111827;'>"
                 f"{lucide_svg(icon_name, 15, ico_col)} {html.escape(dtype)}</div>"
-                f"<div style='font-size:11.5px; color:#55665E; margin-top:4px; line-height:1.35;'>{html.escape(desc)}</div>"
+                f"<div style='font-size:11.5px; color:#4B5563; margin-top:4px; line-height:1.35;'>{html.escape(desc)}</div>"
                 "</div>"
             )
             st.button(
@@ -166,19 +167,35 @@ def render(
         fn, raw = generate_synthetic_invoice_png(tampered=True)
         st.session_state["pending_demo"] = (fn, raw, "Business Invoice")
 
+    def _queue_demo_clean_ms() -> None:
+        from core.sample_generator import generate_synthetic_marksheet_png
+
+        fn, raw = generate_synthetic_marksheet_png(tampered=False)
+        st.session_state["pending_demo"] = (fn, raw, "Marksheet / Academic Transcript")
+
+    def _queue_demo_tamp_ms() -> None:
+        from core.sample_generator import generate_synthetic_marksheet_png
+
+        fn, raw = generate_synthetic_marksheet_png(tampered=True)
+        st.session_state["pending_demo"] = (fn, raw, "Marksheet / Academic Transcript")
+
     with col_demo:
         with st.container(border=True):
             render_html(
                 "<div class='ds-section-title'>Synthetic Test Samples</div>"
-                "<div style='font-size:12px; color:var(--muted); margin:2px 0 12px 0;'>Watermarked demo invoices to validate forensic rules safely.</div>"
+                "<div style='font-size:12px; color:var(--muted); margin:2px 0 12px 0;'>Safe demo invoices &amp; marksheets to test forensic rules immediately.</div>"
             )
-            st.button("Load Demo PDF", **STRETCH_KW, key="btn_demo_pdf", on_click=_queue_demo_pdf)
+            st.button("Load Demo PDF (Invoice)", **STRETCH_KW, key="btn_demo_pdf", on_click=_queue_demo_pdf)
             d1, d2 = st.columns(2, gap="small")
-            d1.button("Clean PNG", **STRETCH_KW, key="btn_demo_clean", on_click=_queue_demo_clean)
-            d2.button("Tampered PNG", **STRETCH_KW, key="btn_demo_tamp", on_click=_queue_demo_tampered)
+            d1.button("Clean Invoice", **STRETCH_KW, key="btn_demo_clean", on_click=_queue_demo_clean)
+            d2.button("Tampered Invoice", **STRETCH_KW, key="btn_demo_tamp", on_click=_queue_demo_tampered)
+            m1, m2 = st.columns(2, gap="small")
+            m1.button("Clean Marksheet", **STRETCH_KW, key="btn_demo_ms_clean", on_click=_queue_demo_clean_ms)
+            m2.button("Tampered Marksheet", **STRETCH_KW, key="btn_demo_ms_tamp", on_click=_queue_demo_tamp_ms)
 
     # Resolve scan target (on_click callback ensures first click always executes immediately)
     target_payload: Optional[tuple] = None
+    is_rescan_req = False
     scan_req = st.session_state.pop("_scan_requested", False)
     if scan_req and (uploaded is not None or st.session_state.get("_staged_upload")):
         if uploaded is not None:
@@ -193,6 +210,7 @@ def render(
         prev_fn, prev_bytes, prev_type = st.session_state["last_input_payload"]
         override_type = st.session_state.pop("trigger_rescan_type", None) or prev_type
         target_payload = (prev_fn, prev_bytes, override_type)
+        is_rescan_req = True
 
     if target_payload is not None:
         fname, fbytes, dtype_arg = target_payload
@@ -225,6 +243,8 @@ def render(
                 analyst_id=analyst_id,
                 persist_async=not bool(upload_storage),
                 owner_uid=owner_uid,
+                is_rescan=is_rescan_req,
+                known_records=records,
             )
             status_slot.empty()
             st.session_state["last_analysis"] = output
