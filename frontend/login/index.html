@@ -6,407 +6,297 @@
 <title>DocLocker — Sign In</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" /></noscript>
-<script>
-(function(){
-  try{
-    var s=localStorage.getItem("docushield_theme");
-    var t=(s==="light"||s==="dark")?s:"dark";
-    document.documentElement.setAttribute("data-theme",t);
-  }catch(_){document.documentElement.setAttribute("data-theme","dark");}
-})();
-</script>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,600&family=Inter:wght@400;500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,600&family=Inter:wght@400;500;600;700&display=swap" /></noscript>
 <style>
 :root{
-  --navy-950:#06182E;
-  --navy-900:#0B2545;
-  --navy-800:#13315C;
-  --gold:#E3B55B;
-  --gold-ink:#9A6C14;
-  --gold-soft:rgba(227,181,91,0.16);
-  --teal:#0F7B6C;
-  --teal-hover:#0B6155;
-  --teal-ring:rgba(15,123,108,0.16);
-  --offwhite:#F8F6F1;
+  --green-900:#0E3B28;
+  --green-800:#17573C;
+  --green-700:#1E6E4C;
+  --green-soft:rgba(23,87,60,0.10);
+  --green-ring:rgba(23,87,60,0.16);
+  --cream-50:#FAF8F3;
+  --cream-100:#F2EFE7;
   --white:#FFFFFF;
-  --ink:#10243E;
-  --slate:#5B6B7C;
-  --slate-light:#CBD5E1;
-  --border-light:#E2DDD2;
-  --border-card:rgba(227,181,91,0.28);
-  --success:#0F7B6C;
-  --warning:#B47B14;
+  --amber:#C98A2C;
+  --amber-soft:#FDF5E6;
+  --ink:#14241D;
+  --muted:#55665E;
+  --border:#E4DFD4;
+  --border-strong:#CEC7B8;
   --danger:#B42318;
-  --pill-success-bg:#E6F4F1;
-  --pill-success-fg:#0B5E52;
-  --pill-warning-bg:#FDF4E2;
-  --pill-warning-fg:#8F5D0A;
-  --pill-danger-bg:#FDECEC;
-  --pill-danger-fg:#B42318;
-  --pill-info-bg:#FDF6E7;
-  --pill-info-fg:#7A5610;
-  --shadow-card:0 24px 60px rgba(6,24,46,0.42),0 4px 16px rgba(6,24,46,0.18);
-  --shadow-btn:0 10px 24px rgba(15,123,108,0.26);
-  --shadow-layer:0 18px 38px rgba(6,24,46,0.34);
-  --font-display:"Playfair Display",Georgia,"Times New Roman",serif;
-  --font-sans:"DM Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-}
-[data-theme="light"]{
-  --shadow-card:0 20px 52px rgba(6,24,46,0.32),0 4px 14px rgba(6,24,46,0.14);
+  --danger-bg:#FDECEC;
+  --success:#125036;
+  --success-bg:#E6F3EC;
+  --shadow-card:0 24px 60px rgba(14,59,40,0.16),0 4px 16px rgba(20,36,29,0.06);
+  --shadow-layer:0 16px 34px rgba(10,36,24,0.28);
+  --font-serif:"Fraunces","Playfair Display",Georgia,serif;
+  --font-sans:"Inter","DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
 }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
 html,body{
-  width:100%;min-height:100vh;overflow-x:hidden;font-family:var(--font-sans);
-  color:var(--white);
-  background:linear-gradient(155deg,var(--navy-900) 0%,var(--navy-800) 100%);
+  width:100%;min-height:100vh;overflow-x:hidden;
+  font-family:var(--font-sans);background:var(--cream-50);color:var(--ink);
   -webkit-font-smoothing:antialiased;
 }
-a,button,input{font-family:inherit;}
-button:focus-visible,input:focus-visible{
-  outline:2px solid var(--gold);outline-offset:2px;
-}
+button,input{font-family:inherit;}
+button:focus-visible,input:focus-visible{outline:2.5px solid var(--green-800);outline-offset:2px;}
 
-/* Slim Dark Ticker + White Brand Header */
-.page-wrap{
-  display:flex;flex-direction:column;min-height:100vh;width:100%;
-}
-.top-ticker{
-  background:var(--navy-950);color:var(--slate-light);
-  border-bottom:1px solid rgba(227,181,91,0.22);
-  padding:8px 24px;font-size:11px;font-weight:600;
-  letter-spacing:.12em;text-transform:uppercase;
-  display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap;
-  text-align:center;
-}
-.ticker-sep{width:4px;height:4px;border-radius:50%;background:var(--gold);display:inline-block;flex-shrink:0;}
-.site-header{
-  background:var(--white);color:var(--ink);
-  border-bottom:1px solid var(--border-light);
-  padding:12px 32px;display:flex;align-items:center;justify-content:space-between;gap:16px;
-}
-.header-brand{display:flex;align-items:center;gap:12px;}
-.header-logo-tile{
-  width:40px;height:40px;border-radius:11px;
-  background:var(--navy-900);color:var(--gold);
-  display:grid;place-items:center;flex-shrink:0;
-  box-shadow:0 4px 12px rgba(11,37,69,0.22);
-}
-.header-brand-name{
-  font-family:var(--font-display);font-size:21px;font-weight:700;
-  line-height:1.1;color:var(--ink);letter-spacing:-0.01em;
-}
-.header-brand-tag{
-  font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;
-  color:var(--slate);margin-top:2px;
-}
-.header-status{
-  display:inline-flex;align-items:center;gap:8px;
-  padding:6px 14px;border-radius:9999px;background:var(--offwhite);
-  border:1px solid var(--border-light);color:var(--ink);
-  font-size:11.5px;font-weight:600;letter-spacing:.04em;
-}
-.header-status-dot{width:7px;height:7px;border-radius:50%;background:var(--teal);}
-
-/* Main Two-Column Hero + Card Layout */
 .shell{
-  flex:1;width:100%;max-width:1280px;margin:0 auto;
-  display:grid;grid-template-columns:1.18fr 0.92fr;align-items:center;
-  gap:48px;padding:36px 32px 44px;
+  min-height:100vh;width:100%;
+  display:grid;grid-template-columns:1.08fr 0.92fr;
 }
 
-/* Staggered Load Motion */
-@keyframes fadeSlideUp{
-  from{opacity:0;transform:translateY(16px);}
-  to{opacity:1;transform:translateY(0);}
-}
-.enter-1{animation:fadeSlideUp .65s cubic-bezier(.22,1,.36,1) .04s both;}
-.enter-2{animation:fadeSlideUp .65s cubic-bezier(.22,1,.36,1) .12s both;}
-.enter-3{animation:fadeSlideUp .65s cubic-bezier(.22,1,.36,1) .20s both;}
-.enter-4{animation:fadeSlideUp .65s cubic-bezier(.22,1,.36,1) .28s both;}
-.enter-card{animation:fadeSlideUp .75s cubic-bezier(.22,1,.36,1) .34s both;}
-
-/* Left Column: 3Dulpin Hero + Calm Navy/White/Gold Document Stack */
+/* Left Green Panel */
 .scene-pane{
-  display:flex;flex-direction:column;align-items:flex-start;justify-content:center;
-  gap:24px;min-width:0;
+  position:relative;
+  background:linear-gradient(155deg,var(--green-800) 0%,var(--green-900) 100%);
+  color:var(--white);
+  padding:32px 44px 40px;
+  display:flex;flex-direction:column;justify-content:space-between;gap:24px;
+  overflow:hidden;
 }
-.hero-copy{max-width:560px;}
+.back-home-btn{
+  display:inline-flex;align-items:center;gap:8px;align-self:flex-start;
+  min-height:42px;padding:8px 16px;border-radius:9999px;
+  border:1px solid rgba(255,255,255,0.28);background:rgba(255,255,255,0.08);
+  color:var(--white);font-size:13px;font-weight:600;cursor:pointer;
+  transition:background-color .18s ease,transform .18s ease;
+}
+.back-home-btn:hover{background:rgba(255,255,255,0.16);transform:translateY(-1px);}
+
+.hero-copy{max-width:540px;}
 .scene-eyebrow{
   display:inline-flex;align-items:center;gap:8px;
-  font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;
-  color:var(--gold);margin-bottom:12px;
+  font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;
+  color:#F2D299;margin-bottom:12px;
 }
-.pulse-dot{width:7px;height:7px;border-radius:50%;background:var(--gold);display:inline-block;}
+.pulse-dot{width:7px;height:7px;border-radius:50%;background:var(--amber);display:inline-block;}
 .scene-title{
-  font-family:var(--font-display);font-size:clamp(32px,3.6vw,48px);font-weight:700;
-  line-height:1.12;letter-spacing:-0.015em;color:var(--white);
+  font-family:var(--font-serif);font-size:clamp(30px,3.4vw,46px);font-weight:700;
+  line-height:1.10;letter-spacing:-0.015em;color:var(--white);
 }
-.scene-title-accent{color:var(--gold);display:inline-block;}
+.scene-title em{font-style:italic;color:#F2D299;font-weight:600;}
 .scene-sub{
-  margin-top:14px;font-size:15.5px;line-height:1.6;color:var(--slate-light);max-width:510px;
+  margin-top:14px;font-size:15px;line-height:1.6;color:#D6E4DC;max-width:480px;
 }
-.feature-chips{
-  display:flex;flex-wrap:wrap;gap:10px;margin-top:20px;
-}
+.feature-chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px;}
 .feature-chip{
-  display:inline-flex;align-items:center;gap:8px;
-  padding:8px 14px;border-radius:9999px;
-  border:1px solid rgba(227,181,91,0.42);background:rgba(6,24,46,0.34);
+  display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:9999px;
+  border:1px solid rgba(255,255,255,0.24);background:rgba(255,255,255,0.08);
   color:var(--white);font-size:12.5px;font-weight:500;
-  transition:transform .22s cubic-bezier(.22,1,.36,1),border-color .22s ease,background-color .22s ease;
+  transition:transform .2s ease,background-color .2s ease;
 }
-.feature-chip:hover{
-  transform:translateY(-2px);border-color:var(--gold);background:rgba(6,24,46,0.58);
-}
-.feature-chip svg{color:var(--gold);flex-shrink:0;}
+.feature-chip:hover{transform:translateY(-2px);background:rgba(255,255,255,0.14);}
+.feature-chip svg{color:#F2D299;flex-shrink:0;}
 
-/* Calm Layered 3D Document Stack (Navy, White, Gold) */
+/* Calm Layered Document Stack (Zero Neon) */
 .stack-rig{
-  position:relative;width:100%;max-width:460px;height:256px;
-  display:flex;align-items:center;justify-content:center;
-  perspective:1200px;margin-top:4px;
+  position:relative;width:100%;max-width:420px;height:244px;margin:0 auto;
+  perspective:1100px;display:flex;align-items:center;justify-content:center;
 }
 .stack-float{width:100%;height:100%;transform-style:preserve-3d;animation:floatY 6.5s ease-in-out infinite;}
 @keyframes floatY{0%,100%{transform:translateY(-5px);}50%{transform:translateY(5px);}}
 .stack-tilt{width:100%;height:100%;transform-style:preserve-3d;will-change:transform;}
 .stack-iso{
-  position:relative;width:300px;height:186px;margin:48px auto 0;transform-style:preserve-3d;
-  transform:rotateX(55deg) rotateZ(-28deg) translateZ(-70px);
+  position:relative;width:294px;height:178px;margin:46px auto 0;transform-style:preserve-3d;
+  transform:rotateX(55deg) rotateZ(-28deg) translateZ(-68px);
 }
 .doc-layer{
   position:absolute;inset:0;padding:14px 16px;border-radius:16px;
   background:var(--white);color:var(--ink);
-  border:1.5px solid rgba(227,181,91,0.72);
-  box-shadow:var(--shadow-layer);
+  border:1.5px solid #D7D2C5;box-shadow:var(--shadow-layer);
   transform:translateZ(var(--lz,0px));transform-style:preserve-3d;
-  transition:border-color .35s ease,box-shadow .35s ease,background-color .35s ease,color .35s ease;
+  transition:border-color .3s ease,box-shadow .3s ease;
   display:flex;flex-direction:column;justify-content:space-between;
 }
 .doc-layer[data-idx="1"],.doc-layer[data-idx="3"]{
-  background:var(--navy-800);color:var(--white);border-color:rgba(227,181,91,0.58);
+  background:var(--cream-50);
 }
-.doc-layer[data-idx="1"] .layer-id,.doc-layer[data-idx="3"] .layer-id,
-.doc-layer[data-idx="1"] .real-val,.doc-layer[data-idx="3"] .real-val{color:var(--white);}
-.doc-layer[data-idx="1"] .real-val span.k,.doc-layer[data-idx="3"] .real-val span.k{color:var(--slate-light);}
-.doc-layer[data-idx="1"] .skel-bar,.doc-layer[data-idx="3"] .skel-bar{background:rgba(227,181,91,0.22);}
-.doc-layer.is-active{
-  border-color:var(--gold);
-  box-shadow:0 20px 42px rgba(6,24,46,0.45),0 0 0 2px rgba(227,181,91,0.35);
-}
-.doc-layer.is-done{
-  border-color:var(--gold);
-}
-.doc-layer.is-error-flash{
-  border-color:var(--danger)!important;
-  box-shadow:0 20px 42px rgba(180,35,24,0.35)!important;
-}
+.doc-layer.is-active{border-color:var(--amber);}
+.doc-layer.is-done{border-color:var(--green-800);}
+.doc-layer.is-error-flash{border-color:var(--danger)!important;}
 .layer-head{display:flex;align-items:center;justify-content:space-between;gap:8px;}
 .layer-id{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--ink);}
 .layer-ico{
   width:24px;height:24px;border-radius:7px;display:grid;place-items:center;
-  background:var(--navy-900);color:var(--gold);flex-shrink:0;
-}
-.doc-layer[data-idx="1"] .layer-ico,.doc-layer[data-idx="3"] .layer-ico{
-  background:var(--navy-950);color:var(--gold);border:1px solid rgba(227,181,91,0.35);
+  background:var(--green-soft);color:var(--green-800);flex-shrink:0;
 }
 .layer-chip{
   font-size:10px;font-weight:700;padding:3px 9px;border-radius:9999px;
-  background:var(--pill-info-bg);color:var(--pill-info-fg);
+  background:var(--amber-soft);color:#8A5A12;
   display:inline-flex;align-items:center;gap:4px;
 }
-.doc-layer.is-done .layer-chip{background:var(--pill-success-bg);color:var(--pill-success-fg);}
-.layer-lines{display:flex;flex-direction:column;gap:7px;margin-top:6px;}
+.doc-layer.is-done .layer-chip{background:var(--success-bg);color:var(--success);}
+.layer-lines{display:flex;flex-direction:column;gap:6px;margin-top:6px;}
 .skel-row{display:flex;align-items:center;justify-content:space-between;gap:10px;height:13px;position:relative;}
-.skel-bar{height:6px;border-radius:999px;background:#E8E2D5;transition:opacity .25s ease;}
+.skel-bar{height:6px;border-radius:999px;background:var(--cream-100);transition:opacity .25s ease;}
 .real-val{
   position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;
   font-size:10.5px;font-weight:600;color:var(--ink);opacity:0;transform:translateY(3px);
   transition:opacity .28s ease,transform .28s ease;
 }
-.real-val span.k{color:var(--slate);font-weight:500;}
+.real-val span.k{color:var(--muted);font-weight:500;}
 .doc-layer.is-done .skel-bar,.doc-layer.is-active .skel-bar{opacity:0;}
 .doc-layer.is-done .real-val,.doc-layer.is-active .real-val{opacity:1;transform:translateY(0);}
 .verdict-badge{
-  margin-top:3px;align-self:flex-start;padding:3px 10px;border-radius:9999px;
-  font-size:10.5px;font-weight:700;background:var(--pill-success-bg);color:var(--pill-success-fg);
+  margin-top:2px;align-self:flex-start;padding:3px 10px;border-radius:9999px;
+  font-size:10.5px;font-weight:700;background:var(--success-bg);color:var(--success);
   opacity:0;transform:scale(.92);transition:opacity .28s ease,transform .28s ease;
 }
 .doc-layer.show-verdict .verdict-badge{opacity:1;transform:scale(1);}
 .scan-beam{
-  position:absolute;left:-14px;right:-14px;top:-12px;bottom:-12px;border-radius:18px;pointer-events:none;
-  border:1.5px solid var(--gold);background:transparent;
-  transform:translateZ(0px);opacity:.72;will-change:transform,opacity;
+  position:absolute;left:-12px;right:-12px;top:-10px;bottom:-10px;border-radius:18px;pointer-events:none;
+  border:1.5px solid var(--amber);background:transparent;
+  transform:translateZ(0px);opacity:.7;will-change:transform,opacity;
 }
 
-/* Right Column: Floating White Auth Card */
+/* Right White Card Pane */
 .auth-pane{
-  display:flex;align-items:center;justify-content:center;perspective:1200px;min-width:0;
+  display:flex;align-items:center;justify-content:center;
+  padding:28px 32px;background:var(--cream-50);perspective:1200px;
 }
 .card-shell{
-  position:relative;width:100%;max-width:464px;border-radius:24px;
+  position:relative;width:100%;max-width:468px;border-radius:24px;
   background:var(--white);color:var(--ink);
-  border:1px solid var(--border-card);
-  box-shadow:var(--shadow-card);
-  transform-style:preserve-3d;
-  transition:transform .35s cubic-bezier(.22,1,.36,1),opacity .4s ease;
-  will-change:transform;
+  border:1px solid var(--border);box-shadow:var(--shadow-card);
+  transition:transform .35s cubic-bezier(.22,1,.36,1),opacity .35s ease;
 }
 .card-shell.is-shaking{animation:cardShake .46s cubic-bezier(.36,.07,.19,.97) both;}
 @keyframes cardShake{
-  0%,100%{transform:translateX(0);}
-  20%{transform:translateX(-8px);}40%{transform:translateX(7px);}
+  0%,100%{transform:translateX(0);}20%{transform:translateX(-8px);}40%{transform:translateX(7px);}
   60%{transform:translateX(-5px);}80%{transform:translateX(4px);}
 }
-.card-shell.is-leaving{transform:translateY(-24px) scale(.97)!important;opacity:0!important;pointer-events:none;}
-.card-glass{
-  position:relative;border-radius:24px;padding:32px;background:var(--white);overflow:hidden;
-}
+.card-shell.is-leaving{transform:translateY(-20px) scale(.97)!important;opacity:0!important;pointer-events:none;}
+.card-glass{border-radius:24px;padding:32px;background:var(--white);}
 
-/* Card Top Header */
 .card-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px;}
 .brand{display:flex;align-items:center;gap:12px;}
 .brand-mark{
   width:42px;height:42px;border-radius:12px;display:grid;place-items:center;
-  background:var(--navy-900);color:var(--gold);flex-shrink:0;
-  box-shadow:0 6px 16px rgba(11,37,69,0.2);
+  background:var(--green-800);color:var(--white);flex-shrink:0;
+  box-shadow:0 6px 16px rgba(23,87,60,0.22);
 }
-.brand-name{
-  font-family:var(--font-display);font-size:19px;font-weight:700;color:var(--ink);line-height:1.15;
-}
-.brand-tag{
-  font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--slate);margin-top:2px;
-}
-.theme-btn{
-  width:40px;height:40px;min-width:40px;border-radius:50%;border:1.5px solid var(--border-light);
-  background:var(--offwhite);color:var(--ink);display:grid;place-items:center;
-  cursor:pointer;transition:transform .18s ease,border-color .18s ease,background-color .18s ease;
-}
-.theme-btn:hover{border-color:var(--navy-900);transform:translateY(-1px);}
-.theme-btn:active{transform:scale(.96);}
-.ico-sun{display:none;}
-[data-theme="dark"] .ico-moon{display:none;}
-[data-theme="dark"] .ico-sun{display:block;}
+.brand-name{font-family:var(--font-serif);font-size:20px;font-weight:700;color:var(--ink);line-height:1.1;}
+.brand-tag{font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-top:2px;}
 
-/* Pill Tabs (Navy Active Highlight) */
+/* Pill Mode Tabs */
 .mode-switch{
   position:relative;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;
-  border-radius:9999px;background:var(--offwhite);border:1.5px solid var(--border-light);
+  border-radius:9999px;background:var(--cream-50);border:1.5px solid var(--border);
   margin-bottom:20px;
 }
 .mode-pill{
   position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 6px);border-radius:9999px;
-  background:var(--navy-900);box-shadow:0 4px 12px rgba(11,37,69,0.22);
+  background:var(--green-800);box-shadow:0 4px 12px rgba(23,87,60,0.22);
   transition:transform .28s cubic-bezier(.22,1,.36,1);
 }
 .mode-switch.is-signup .mode-pill{transform:translateX(calc(100% + 4px));}
 .mode-btn{
   position:relative;z-index:1;border:none;background:transparent;min-height:44px;padding:10px 12px;
-  font-size:13.5px;font-weight:600;color:var(--slate);cursor:pointer;
-  transition:color .22s ease;border-radius:9999px;
+  font-size:13.5px;font-weight:600;color:var(--muted);cursor:pointer;
+  transition:color .2s ease;border-radius:9999px;
 }
 .mode-btn.is-active{color:var(--white);}
 
-/* Form Header */
-.flip-stage{
-  position:relative;transition:transform .32s cubic-bezier(.22,1,.36,1),opacity .25s ease;
-}
+.flip-stage{transition:transform .28s ease,opacity .22s ease;}
 .flip-stage.is-flipping{transform:translateY(4px);opacity:.78;}
-.form-title{
-  font-family:var(--font-display);font-size:24px;font-weight:700;letter-spacing:-0.01em;color:var(--ink);
-}
-.form-sub{font-size:13.5px;color:var(--slate);margin-top:4px;margin-bottom:18px;line-height:1.45;}
+.form-title{font-family:var(--font-serif);font-size:25px;font-weight:700;color:var(--ink);}
+.form-sub{font-size:13.5px;color:var(--muted);margin-top:4px;margin-bottom:18px;line-height:1.45;}
 
-/* Banners (Soft Gold Info, Red Error, Teal Success) */
+/* Banners */
 .banner{
-  display:none;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;
+  display:none;align-items:flex-start;gap:10px;padding:12px 14px;border-radius:14px;
   font-size:12.5px;font-weight:500;line-height:1.45;margin-bottom:14px;border:1.5px solid transparent;
 }
 .banner.show{display:flex;}
-.banner.info{background:var(--pill-info-bg);color:var(--pill-info-fg);border-color:rgba(227,181,91,0.7);}
-.banner.error{background:var(--pill-danger-bg);color:var(--pill-danger-fg);border-color:rgba(180,35,24,0.32);}
-.banner.success{background:var(--pill-success-bg);color:var(--pill-success-fg);border-color:rgba(15,123,108,0.35);}
-.banner.warn{background:var(--pill-warning-bg);color:var(--pill-warning-fg);border-color:rgba(227,181,91,0.6);}
+.banner.info{background:var(--amber-soft);color:#784F10;border-color:#EAD19C;}
+.banner.error{background:var(--danger-bg);color:var(--danger);border-color:rgba(180,35,24,0.30);}
+.banner.success{background:var(--success-bg);color:var(--success);border-color:rgba(23,87,60,0.28);}
+.banner.warn{background:var(--amber-soft);color:#784F10;border-color:#EAD19C;}
 .banner-spin{
-  width:15px;height:15px;border-radius:50%;border:2px solid var(--gold-ink);border-top-color:transparent;
-  animation:spin .75s linear infinite;flex-shrink:0;
+  width:15px;height:15px;border-radius:50%;border:2px solid #8A5A12;border-top-color:transparent;
+  animation:spin .75s linear infinite;flex-shrink:0;margin-top:2px;
+}
+.retry-inline-btn{
+  margin-left:auto;border:1px solid #C98A2C;background:var(--white);color:#784F10;
+  border-radius:9999px;padding:4px 11px;font-size:11.5px;font-weight:600;cursor:pointer;flex-shrink:0;
 }
 
-/* Inputs: 52px tall, Off-white fill, 1.5px border, Teal focus */
+/* Fields: 52px tall, icon on left, uppercase label, green focus ring */
 .field-wrap{margin-bottom:14px;}
 .field-box{position:relative;width:100%;}
 .field-icon{
-  position:absolute;left:15px;top:50%;transform:translateY(-50%);color:var(--slate);
+  position:absolute;left:15px;top:50%;transform:translateY(-50%);color:var(--muted);
   pointer-events:none;transition:color .18s ease;display:grid;place-items:center;
 }
 .field-input{
   width:100%;height:52px;padding:21px 44px 7px 42px;border-radius:14px;
-  border:1.5px solid var(--border-light);background:var(--offwhite);color:var(--ink);
+  border:1.5px solid var(--border);background:var(--cream-50);color:var(--ink);
   font-size:14px;font-weight:500;outline:none;
   transition:border-color .18s ease,box-shadow .18s ease,background-color .18s ease;
 }
-.field-input:hover{border-color:#C8C0B0;}
+.field-input:hover{border-color:var(--border-strong);}
 .field-input:focus{
-  background:var(--white);border-color:var(--teal);
-  box-shadow:0 0 0 4px var(--teal-ring);
+  background:var(--white);border-color:var(--green-800);
+  box-shadow:0 0 0 4px var(--green-ring);
 }
-.field-input:focus ~ .field-icon{color:var(--teal);}
+.field-input:focus ~ .field-icon{color:var(--green-800);}
 .field-label{
   position:absolute;left:42px;top:50%;transform:translateY(-50%);
-  font-size:13.5px;font-weight:500;color:var(--slate);pointer-events:none;transform-origin:left center;
-  transition:transform .16s ease,top .16s ease,font-size .16s ease,color .16s ease,letter-spacing .16s ease;
+  font-size:13.5px;font-weight:500;color:var(--muted);pointer-events:none;transform-origin:left center;
+  transition:transform .16s ease,top .16s ease,font-size .16s ease,color .16s ease;
 }
 .field-input:focus ~ .field-label,
 .field-input:not(:placeholder-shown) ~ .field-label,
 .field-input:-webkit-autofill ~ .field-label{
   top:8px;transform:translateY(0);font-size:10px;font-weight:700;
-  letter-spacing:.08em;text-transform:uppercase;color:var(--slate);
+  letter-spacing:.08em;text-transform:uppercase;color:var(--muted);
 }
-.field-input:focus ~ .field-label{color:var(--teal);}
-.field-input:-webkit-autofill,
-.field-input:-webkit-autofill:hover,
-.field-input:-webkit-autofill:focus{
-  -webkit-box-shadow:0 0 0 60px var(--offwhite) inset!important;
+.field-input:focus ~ .field-label{color:var(--green-800);}
+.field-input:-webkit-autofill{
+  -webkit-box-shadow:0 0 0 60px var(--cream-50) inset!important;
   -webkit-text-fill-color:var(--ink)!important;
-  caret-color:var(--ink);transition:background-color 9999s ease-out 0s;
 }
 .eye-btn{
   position:absolute;right:8px;top:50%;transform:translateY(-50%);width:36px;height:36px;
-  border:none;background:transparent;color:var(--slate);border-radius:10px;cursor:pointer;
-  display:grid;place-items:center;transition:color .16s ease,background-color .16s ease;
+  border:none;background:transparent;color:var(--muted);border-radius:10px;cursor:pointer;
+  display:grid;place-items:center;
 }
-.eye-btn:hover{color:var(--ink);background:rgba(16,36,62,0.06);}
+.eye-btn:hover{color:var(--ink);background:var(--cream-100);}
 .field-err{font-size:12px;font-weight:500;color:var(--danger);margin-top:5px;display:none;}
 .field-err.show{display:block;}
-.pw-meter{display:none;align-items:center;gap:10px;margin-top:8px;font-size:11.5px;font-weight:600;color:var(--slate);}
-.pw-meter.show{display:flex;}
-.pw-track{flex:1;height:5px;border-radius:9999px;background:var(--border-light);overflow:hidden;}
-.pw-fill{
-  height:100%;width:0;border-radius:9999px;
-  background:linear-gradient(90deg,#C63D2F 0%,#E3B55B 55%,#0F7B6C 100%);
-  transition:width .25s ease,background-color .25s ease;
+
+/* Segmented Password Strength Bar + Checklist */
+.pw-meter-wrap{display:none;margin-top:8px;}
+.pw-meter-wrap.show{display:block;}
+.pw-meter{display:flex;align-items:center;gap:10px;font-size:11.5px;font-weight:600;color:var(--muted);}
+.pw-segs{flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:5px;}
+.pw-seg{height:5px;border-radius:999px;background:var(--border);transition:background-color .22s ease;}
+.pw-rules{
+  display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin-top:8px;
+  font-size:11.5px;color:var(--muted);
 }
+.pw-rule{display:inline-flex;align-items:center;gap:6px;}
+.pw-rule.ok{color:var(--green-800);font-weight:600;}
+.pw-rule-dot{width:6px;height:6px;border-radius:50%;background:var(--border-strong);flex-shrink:0;}
+.pw-rule.ok .pw-rule-dot{background:var(--green-800);}
 
 .row-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 18px;font-size:13px;}
-.check-wrap{display:inline-flex;align-items:center;gap:8px;color:var(--slate);cursor:pointer;user-select:none;min-height:36px;}
-.check-wrap input{accent-color:var(--teal);width:16px;height:16px;cursor:pointer;}
-.link-btn{border:none;background:transparent;color:var(--teal);font-size:13px;font-weight:600;cursor:pointer;padding:6px 2px;min-height:36px;}
-.link-btn:hover{text-decoration:underline;color:var(--teal-hover);}
+.check-wrap{display:inline-flex;align-items:center;gap:8px;color:var(--muted);cursor:pointer;min-height:36px;}
+.check-wrap input{accent-color:var(--green-800);width:16px;height:16px;}
+.link-btn{border:none;background:transparent;color:var(--green-800);font-size:13px;font-weight:600;cursor:pointer;padding:6px 2px;min-height:36px;}
+.link-btn:hover{text-decoration:underline;color:var(--green-900);}
 
-/* Buttons: Pill-shaped, 52px tall, Solid Teal Primary & Outlined Secondary */
+/* Pill Submit & Secondary Buttons */
 .btn-primary{
   width:100%;height:52px;border:none;border-radius:9999px;cursor:pointer;
-  background:var(--teal);color:var(--white);
-  font-size:15px;font-weight:600;letter-spacing:.01em;
-  display:inline-flex;align-items:center;justify-content:center;gap:9px;
-  box-shadow:var(--shadow-btn);
+  background:var(--green-800);color:var(--white);
+  font-size:15px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:9px;
+  box-shadow:0 10px 24px rgba(23,87,60,0.24);
   transition:transform .18s cubic-bezier(.22,1,.36,1),background-color .18s ease,box-shadow .18s ease;
 }
-.btn-primary:hover:not(:disabled){
-  background:var(--teal-hover);transform:translateY(-2px);
-  box-shadow:0 14px 28px rgba(15,123,108,0.32);
-}
-.btn-primary:active:not(:disabled){transform:translateY(0);}
+.btn-primary:hover:not(:disabled){background:var(--green-900);transform:translateY(-2px);box-shadow:0 14px 28px rgba(14,59,40,0.30);}
 .btn-primary:disabled{opacity:.68;cursor:not-allowed;box-shadow:none;}
 .spin{
   width:16px;height:16px;border-radius:50%;border:2px solid var(--white);border-top-color:transparent;
@@ -414,70 +304,56 @@ button:focus-visible,input:focus-visible{
 }
 .btn-primary.is-loading .spin{display:inline-block;}
 .ok-check{display:none;}
-.btn-primary.is-verified .ok-check{display:inline-flex;animation:popCheck .35s cubic-bezier(.22,1,.36,1) both;}
+.btn-primary.is-verified .ok-check{display:inline-flex;}
 @keyframes spin{to{transform:rotate(360deg);}}
-@keyframes popCheck{from{opacity:0;transform:scale(.6);}to{opacity:1;transform:scale(1);}}
 
 .alt-actions{display:flex;flex-direction:column;gap:10px;margin-top:14px;}
 .btn-secondary{
-  width:100%;height:52px;border-radius:9999px;border:1.5px solid var(--border-light);
+  width:100%;height:48px;border-radius:9999px;border:1.5px solid var(--border-strong);
   background:var(--white);color:var(--ink);font-size:13.5px;font-weight:600;
   display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;
-  transition:border-color .18s ease,background-color .18s ease,transform .18s cubic-bezier(.22,1,.36,1);
+  transition:border-color .18s ease,background-color .18s ease,transform .18s ease;
 }
-.btn-secondary:hover{border-color:var(--navy-900);background:var(--offwhite);transform:translateY(-1px);}
+.btn-secondary:hover{border-color:var(--green-800);background:var(--cream-50);transform:translateY(-1px);}
 
 .reset-box{
   display:none;margin-top:14px;padding:14px;border-radius:16px;
-  border:1.5px solid var(--border-light);background:var(--offwhite);
+  border:1.5px solid var(--border);background:var(--cream-50);
 }
 .reset-box.show{display:block;}
 .reset-actions{display:flex;gap:8px;margin-top:10px;}
-.reset-actions button{
-  flex:1;height:44px;border-radius:9999px;font-size:13px;font-weight:600;cursor:pointer;
-  transition:transform .16s ease,background-color .16s ease;
-}
-.btn-reset-send{border:none;background:var(--teal);color:var(--white);}
-.btn-reset-send:hover{background:var(--teal-hover);transform:translateY(-1px);}
-.btn-reset-cancel{border:1.5px solid var(--border-light);background:var(--white);color:var(--slate);}
-.btn-reset-cancel:hover{border-color:var(--ink);color:var(--ink);}
+.reset-actions button{flex:1;height:44px;border-radius:9999px;font-size:13px;font-weight:600;cursor:pointer;}
+.btn-reset-send{border:none;background:var(--green-800);color:var(--white);}
+.btn-reset-cancel{border:1.5px solid var(--border-strong);background:var(--white);color:var(--muted);}
 
 .card-footer{
-  margin-top:22px;padding-top:16px;border-top:1px solid var(--border-light);
+  margin-top:22px;padding-top:16px;border-top:1px solid var(--border);
   display:flex;align-items:center;justify-content:space-between;gap:10px;
-  font-size:12px;color:var(--slate);font-weight:500;
+  font-size:12px;color:var(--muted);font-weight:500;
 }
-.stagger{animation:fadeSlideUp .55s cubic-bezier(.22,1,.36,1) both;}
-.stagger:nth-child(1){animation-delay:.05s;}.stagger:nth-child(2){animation-delay:.10s;}
-.stagger:nth-child(3){animation-delay:.15s;}.stagger:nth-child(4){animation-delay:.20s;}
-
+@keyframes staggerIn{from{opacity:0;transform:translateY(12px);}to{opacity:1;transform:translateY(0);}}
+.stagger{animation:staggerIn .55s cubic-bezier(.22,1,.36,1) both;}
+.stagger:nth-child(1){animation-delay:.04s;}.stagger:nth-child(2){animation-delay:.09s;}
+.stagger:nth-child(3){animation-delay:.14s;}.stagger:nth-child(4){animation-delay:.19s;}
 .hidden{display:none!important;}
 
-/* Responsive: Mobile-first stack with Auth Card First */
-@media (max-width:980px){
-  .site-header{padding:12px 20px;}
-  .shell{grid-template-columns:1fr;gap:32px;padding:24px 20px 40px;}
-  .auth-pane{order:-1;}
-  .scene-pane{align-items:center;text-align:center;}
-  .hero-copy{display:flex;flex-direction:column;align-items:center;}
-  .feature-chips{justify-content:center;}
-  .stack-rig{height:230px;}
-  .stack-iso{transform:rotateX(55deg) rotateZ(-28deg) translateZ(-70px) scale(.88);}
+@media (max-width:960px){
+  .shell{grid-template-columns:1fr;}
+  .auth-pane{order:-1;padding:24px 18px 28px;}
+  .scene-pane{padding:28px 20px 36px;}
+  .stack-rig{height:210px;}
+  .stack-iso{transform:rotateX(55deg) rotateZ(-28deg) translateZ(-68px) scale(.86);}
 }
-@media (max-width:640px){
-  .top-ticker{font-size:10px;padding:7px 14px;gap:8px;}
-  .header-status{display:none;}
+@media (max-width:600px){
   .card-glass{padding:24px 20px;}
-  .stack-rig{height:200px;}
+  .pw-rules{grid-template-columns:1fr;}
   .doc-layer[data-idx="1"],.doc-layer[data-idx="2"]{display:none;}
   .doc-layer[data-idx="0"]{--lz:0px;}
   .doc-layer[data-idx="3"]{--lz:68px;}
   .doc-layer[data-idx="4"]{--lz:136px;}
 }
 @media (prefers-reduced-motion:reduce){
-  *,*::before,*::after{
-    animation:none!important;transition:none!important;
-  }
+  *,*::before,*::after{animation:none!important;transition:none!important;}
   .scan-beam{opacity:0!important;}
   .doc-layer .skel-bar{opacity:0!important;}
   .doc-layer .real-val,.doc-layer .verdict-badge{opacity:1!important;transform:none!important;}
@@ -485,258 +361,224 @@ button:focus-visible,input:focus-visible{
 </style>
 </head>
 <body>
-<div class="page-wrap">
-  <div class="top-ticker" aria-label="Platform capabilities">
-    <span>Metadata Audit</span><span class="ticker-sep"></span>
-    <span>Visual ELA Tamper Detection</span><span class="ticker-sep"></span>
-    <span>OCR Field Extraction</span><span class="ticker-sep"></span>
-    <span>Deterministic Risk Scoring</span>
-  </div>
+<div class="shell">
+  <section class="scene-pane" aria-label="Layered Document Forensics Preview">
+    <button type="button" class="back-home-btn" id="backHomeBtn">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg>
+      Back to home
+    </button>
 
-  <header class="site-header">
-    <div class="header-brand">
-      <div class="header-logo-tile" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
-      </div>
-      <div>
-        <div class="header-brand-name">DocLocker</div>
-        <div class="header-brand-tag">Defensive Forensics Console</div>
+    <div class="hero-copy">
+      <div class="scene-eyebrow stagger"><span class="pulse-dot"></span>Multi-Layer Forensic Pipeline</div>
+      <h1 class="scene-title stagger">Verify every document <em>in seconds.</em></h1>
+      <p class="scene-sub stagger">Metadata audit, visual ELA tamper detection, OCR extraction, and deterministic risk scoring in one workspace.</p>
+      <div class="feature-chips stagger">
+        <span class="feature-chip">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          Metadata Audit
+        </span>
+        <span class="feature-chip">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          ELA Tamper Detection
+        </span>
+        <span class="feature-chip">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+          OCR &amp; Risk Scoring
+        </span>
       </div>
     </div>
-    <div class="header-status">
-      <span class="header-status-dot" aria-hidden="true"></span>
-      <span>Multi-Layer Verification Active</span>
-    </div>
-  </header>
 
-  <div class="shell">
-    <section class="scene-pane" aria-label="Layered Document Forensics Preview">
-      <div class="hero-copy">
-        <div class="scene-eyebrow enter-1"><span class="pulse-dot"></span>Multi-Layer Forensic Pipeline</div>
-        <h1 class="scene-title enter-2">Verify every document <span class="scene-title-accent">in seconds.</span></h1>
-        <p class="scene-sub enter-3">Metadata audit, visual ELA tamper detection, OCR extraction, and deterministic risk scoring in one workspace.</p>
-        <div class="feature-chips enter-4">
-          <span class="feature-chip">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-            Metadata Audit
-          </span>
-          <span class="feature-chip">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-            ELA Tamper Detection
-          </span>
-          <span class="feature-chip">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
-            OCR &amp; Risk Scoring
-          </span>
-        </div>
-      </div>
-
-      <div class="stack-rig enter-4" id="stackRig">
-        <div class="stack-float">
-          <div class="stack-tilt" id="stackTilt">
-            <div class="stack-iso" id="stackIso">
-              <div class="doc-layer" data-idx="0" style="--lz:0px">
-                <div class="layer-head">
-                  <div class="layer-id">
-                    <span class="layer-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>
-                    1 · Metadata
-                  </div>
-                  <span class="layer-chip" data-chip="0">Scanning</span>
+    <div class="stack-rig" id="stackRig">
+      <div class="stack-float">
+        <div class="stack-tilt" id="stackTilt">
+          <div class="stack-iso" id="stackIso">
+            <div class="doc-layer" data-idx="0" style="--lz:0px">
+              <div class="layer-head">
+                <div class="layer-id">
+                  <span class="layer-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>
+                  1 · Metadata
                 </div>
-                <div class="layer-lines">
-                  <div class="skel-row"><div class="skel-bar" style="width:76%"></div><div class="real-val"><span class="k">Producer</span><span>Adobe PDF 1.7</span></div></div>
-                  <div class="skel-row"><div class="skel-bar" style="width:58%"></div><div class="real-val"><span class="k">Timestamp</span><span>No Drift</span></div></div>
-                  <div class="skel-row"><div class="skel-bar" style="width:68%"></div><div class="real-val"><span class="k">XMP Delta</span><span>0 Revisions</span></div></div>
-                  <div class="skel-row"><div class="skel-bar" style="width:46%"></div><div class="real-val"><span class="k">SHA-256</span><span>Verified</span></div></div>
-                </div>
+                <span class="layer-chip" data-chip="0">Scanning</span>
               </div>
-
-              <div class="doc-layer" data-idx="1" style="--lz:62px">
-                <div class="layer-head">
-                  <div class="layer-id">
-                    <span class="layer-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></span>
-                    2 · Visual Forensics
-                  </div>
-                  <span class="layer-chip" data-chip="1">Scanning</span>
-                </div>
-                <div class="layer-lines">
-                  <div class="skel-row"><div class="skel-bar" style="width:72%"></div><div class="real-val"><span class="k">ELA Variance</span><span>0.04% Normal</span></div></div>
-                  <div class="skel-row"><div class="skel-bar" style="width:62%"></div><div class="real-val"><span class="k">Clone Regions</span><span>None Found</span></div></div>
-                  <div class="skel-row"><div class="skel-bar" style="width:82%"></div><div class="real-val"><span class="k">Edge Noise</span><span>Uniform Grain</span></div></div>
-                  <div class="skel-row"><div class="skel-bar" style="width:50%"></div><div class="real-val"><span class="k">Font Kerning</span><span>Consistent</span></div></div>
-                </div>
+              <div class="layer-lines">
+                <div class="skel-row"><div class="skel-bar" style="width:76%"></div><div class="real-val"><span class="k">Producer</span><span>Verified</span></div></div>
+                <div class="skel-row"><div class="skel-bar" style="width:58%"></div><div class="real-val"><span class="k">Timestamp</span><span>No Drift</span></div></div>
+                <div class="skel-row"><div class="skel-bar" style="width:46%"></div><div class="real-val"><span class="k">SHA-256</span><span>Matched</span></div></div>
               </div>
-
-              <div class="doc-layer" data-idx="2" style="--lz:124px">
-                <div class="layer-head">
-                  <div class="layer-id">
-                    <span class="layer-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg></span>
-                    3 · OCR Extraction
-                  </div>
-                  <span class="layer-chip" data-chip="2">Scanning</span>
-                </div>
-                <div class="layer-lines">
-                  <div class="skel-row"><div class="skel-bar" style="width:80%"></div><div class="real-val"><span class="k">Entity Name</span><span>Extracted</span></div></div>
-                  <div class="skel-row"><div class="skel-bar" style="width:64%"></div><div class="real-val"><span class="k">Doc ID / UTR</span><span>14/14 Matched</span></div></div>
-                  <div class="skel-row"><div class="skel-bar" style="width:54%"></div><div class="real-val"><span class="k">Confidence</span><span>98.2% Mean</span></div></div>
-                  <div class="skel-row"><div class="skel-bar" style="width:70%"></div><div class="real-val"><span class="k">Locale / Script</span><span>Latin + Numerals</span></div></div>
-                </div>
-              </div>
-
-              <div class="doc-layer" data-idx="3" style="--lz:186px">
-                <div class="layer-head">
-                  <div class="layer-id">
-                    <span class="layer-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>
-                    4 · Rule Validation
-                  </div>
-                  <span class="layer-chip" data-chip="3">Scanning</span>
-                </div>
-                <div class="layer-lines">
-                  <div class="skel-row"><div class="skel-bar" style="width:74%"></div><div class="real-val"><span class="k">Checksum</span><span>Mod-11 Passed</span></div></div>
-                  <div class="skel-row"><div class="skel-bar" style="width:60%"></div><div class="real-val"><span class="k">Ledger Math</span><span>Balanced</span></div></div>
-                  <div class="skel-row"><div class="skel-bar" style="width:78%"></div><div class="real-val"><span class="k">Date Sequence</span><span>Chronological</span></div></div>
-                  <div class="skel-row"><div class="skel-bar" style="width:52%"></div><div class="real-val"><span class="k">Template Policy</span><span>Zero Anomalies</span></div></div>
-                </div>
-              </div>
-
-              <div class="doc-layer" data-idx="4" style="--lz:248px">
-                <div class="layer-head">
-                  <div class="layer-id">
-                    <span class="layer-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
-                    5 · Risk Score
-                  </div>
-                  <span class="layer-chip" data-chip="4">Scanning</span>
-                </div>
-                <div class="layer-lines">
-                  <div class="skel-row"><div class="skel-bar" style="width:66%"></div><div class="real-val"><span class="k">Tamper Risk</span><span>6 / 100 Low</span></div></div>
-                  <div class="skel-row"><div class="skel-bar" style="width:78%"></div><div class="real-val"><span class="k">Cross-Layer Sync</span><span>5 / 5 Passed</span></div></div>
-                  <div class="skel-row"><div class="skel-bar" style="width:56%"></div><div class="real-val"><span class="k">Decision</span><span>Clear for Audit</span></div></div>
-                </div>
-                <div class="verdict-badge">Authentic 94%</div>
-              </div>
-
-              <div class="scan-beam" id="scanBeam"></div>
             </div>
+            <div class="doc-layer" data-idx="1" style="--lz:60px">
+              <div class="layer-head">
+                <div class="layer-id"><span class="layer-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></span>2 · Visual ELA</div>
+                <span class="layer-chip" data-chip="1">Scanning</span>
+              </div>
+              <div class="layer-lines">
+                <div class="skel-row"><div class="skel-bar" style="width:72%"></div><div class="real-val"><span class="k">ELA Variance</span><span>Uniform</span></div></div>
+                <div class="skel-row"><div class="skel-bar" style="width:62%"></div><div class="real-val"><span class="k">Clone Check</span><span>Clear</span></div></div>
+              </div>
+            </div>
+            <div class="doc-layer" data-idx="2" style="--lz:120px">
+              <div class="layer-head">
+                <div class="layer-id"><span class="layer-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg></span>3 · OCR Extraction</div>
+                <span class="layer-chip" data-chip="2">Scanning</span>
+              </div>
+              <div class="layer-lines">
+                <div class="skel-row"><div class="skel-bar" style="width:80%"></div><div class="real-val"><span class="k">Tokens</span><span>Extracted</span></div></div>
+                <div class="skel-row"><div class="skel-bar" style="width:54%"></div><div class="real-val"><span class="k">Confidence</span><span>98.2%</span></div></div>
+              </div>
+            </div>
+            <div class="doc-layer" data-idx="3" style="--lz:180px">
+              <div class="layer-head">
+                <div class="layer-id"><span class="layer-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/></svg></span>4 · Rule Validation</div>
+                <span class="layer-chip" data-chip="3">Scanning</span>
+              </div>
+              <div class="layer-lines">
+                <div class="skel-row"><div class="skel-bar" style="width:74%"></div><div class="real-val"><span class="k">Checksum</span><span>Passed</span></div></div>
+                <div class="skel-row"><div class="skel-bar" style="width:60%"></div><div class="real-val"><span class="k">Arithmetic</span><span>Balanced</span></div></div>
+              </div>
+            </div>
+            <div class="doc-layer" data-idx="4" style="--lz:240px">
+              <div class="layer-head">
+                <div class="layer-id"><span class="layer-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>5 · Risk Score</div>
+                <span class="layer-chip" data-chip="4">Scanning</span>
+              </div>
+              <div class="layer-lines">
+                <div class="skel-row"><div class="skel-bar" style="width:66%"></div><div class="real-val"><span class="k">Tamper Risk</span><span>6 / 100 Low</span></div></div>
+              </div>
+              <div class="verdict-badge">Authentic</div>
+            </div>
+            <div class="scan-beam" id="scanBeam"></div>
           </div>
         </div>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <main class="auth-pane">
-      <div class="card-shell enter-card" id="cardShell">
-        <div class="card-glass">
-          <div class="card-top stagger">
-            <div class="brand">
-              <div class="brand-mark">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
-              </div>
-              <div>
-                <div class="brand-name">DocLocker</div>
-                <div class="brand-tag">Defensive Forensics Console</div>
-              </div>
+  <main class="auth-pane">
+    <div class="card-shell" id="cardShell">
+      <div class="card-glass">
+        <div class="card-top stagger">
+          <div class="brand">
+            <div class="brand-mark">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
             </div>
-            <button type="button" class="theme-btn" id="themeToggle" aria-label="Toggle color theme" title="Switch light / dark theme">
-              <svg class="ico-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-              <svg class="ico-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-            </button>
+            <div>
+              <div class="brand-name">DocLocker</div>
+              <div class="brand-tag">Defensive Forensics Console</div>
+            </div>
           </div>
+        </div>
 
-          <div class="mode-switch stagger" id="modeSwitch">
-            <div class="mode-pill"></div>
-            <button type="button" class="mode-btn is-active" id="tabSignin">Sign in</button>
-            <button type="button" class="mode-btn" id="tabSignup">Create account</button>
+        <div class="mode-switch stagger" id="modeSwitch">
+          <div class="mode-pill"></div>
+          <button type="button" class="mode-btn is-active" id="tabSignin">Sign in</button>
+          <button type="button" class="mode-btn" id="tabSignup">Create account</button>
+        </div>
+
+        <div class="flip-stage" id="flipStage">
+          <h2 class="form-title stagger" id="formTitle">Welcome back</h2>
+          <p class="form-sub stagger" id="formSub">Sign in to inspect scans, audit logs, and PDF reports.</p>
+
+          <div class="banner info" id="warmupBanner">
+            <span class="banner-spin" aria-hidden="true"></span>
+            <div>
+              <div>Waking up server &amp; connecting to workspace...</div>
+              <div style="font-size:11.5px;opacity:.88;margin-top:2px;">This can take up to 60 seconds on first load.</div>
+            </div>
           </div>
+          <div class="banner warn" id="sessionBanner">Your session timed out due to inactivity. Please sign in again.</div>
+          <div class="banner info" id="setupBanner">Sign-in is being set up. Please contact the administrator.</div>
+          <div class="banner" id="feedbackBanner"></div>
 
-          <div class="flip-stage" id="flipStage">
-            <h2 class="form-title stagger" id="formTitle">Welcome back</h2>
-            <p class="form-sub stagger" id="formSub">Sign in to inspect scans, audit logs, and PDF reports.</p>
-
-            <div class="banner info" id="warmupBanner"><span class="banner-spin" aria-hidden="true"></span><span>Waking up server... Forensic engine is warming up in the background.</span></div>
-            <div class="banner warn" id="sessionBanner">Your session timed out due to inactivity. Please sign in again.</div>
-            <div class="banner info" id="setupBanner">Sign-in is being set up. Please contact the administrator.</div>
-            <div class="banner" id="feedbackBanner"></div>
-
-            <form id="authForm" novalidate autocomplete="on">
-              <div class="field-wrap hidden" id="nameGroup">
-                <div class="field-box">
-                  <input class="field-input" id="nameInput" name="name" type="text" placeholder=" " autocomplete="name" />
-                  <span class="field-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
-                  <label class="field-label" for="nameInput">Full Name</label>
-                </div>
-                <div class="field-err" id="nameErr">Please enter your full name.</div>
+          <form id="authForm" novalidate autocomplete="on">
+            <div class="field-wrap hidden" id="nameGroup">
+              <div class="field-box">
+                <input class="field-input" id="nameInput" name="name" type="text" placeholder=" " autocomplete="name" />
+                <span class="field-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+                <label class="field-label" for="nameInput">Full Name</label>
               </div>
+              <div class="field-err" id="nameErr">Please enter your full name.</div>
+            </div>
 
-              <div class="field-wrap">
-                <div class="field-box">
-                  <input class="field-input" id="emailInput" name="email" type="email" placeholder=" " autocomplete="email" required />
-                  <span class="field-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></span>
-                  <label class="field-label" for="emailInput">Email Address</label>
-                </div>
-                <div class="field-err" id="emailErr">Enter a valid email address.</div>
+            <div class="field-wrap">
+              <div class="field-box">
+                <input class="field-input" id="emailInput" name="email" type="email" placeholder=" " autocomplete="email" required />
+                <span class="field-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></span>
+                <label class="field-label" for="emailInput">Email Address</label>
               </div>
+              <div class="field-err" id="emailErr">Enter a valid email address.</div>
+            </div>
 
-              <div class="field-wrap">
-                <div class="field-box">
-                  <input class="field-input" id="passwordInput" name="password" type="password" placeholder=" " autocomplete="current-password" required />
-                  <span class="field-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
-                  <label class="field-label" for="passwordInput">Password</label>
-                  <button type="button" class="eye-btn" id="eyeBtn" aria-label="Show password">
-                    <svg id="eyeOpen" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-                    <svg id="eyeClosed" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
-                  </button>
-                </div>
-                <div class="pw-meter" id="pwMeter">
-                  <div class="pw-track"><div class="pw-fill" id="pwFill"></div></div>
+            <div class="field-wrap">
+              <div class="field-box">
+                <input class="field-input" id="passwordInput" name="password" type="password" placeholder=" " autocomplete="current-password" required />
+                <span class="field-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+                <label class="field-label" for="passwordInput">Password</label>
+                <button type="button" class="eye-btn" id="eyeBtn" aria-label="Show password">
+                  <svg id="eyeOpen" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <svg id="eyeClosed" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
+                </button>
+              </div>
+              <div class="pw-meter-wrap" id="pwMeter">
+                <div class="pw-meter">
+                  <div class="pw-segs" id="pwSegs">
+                    <div class="pw-seg"></div><div class="pw-seg"></div><div class="pw-seg"></div><div class="pw-seg"></div>
+                  </div>
                   <span id="pwText">Weak</span>
                 </div>
-                <div class="field-err" id="pwErr">Password must be at least 6 characters.</div>
+                <div class="pw-rules" id="pwRules">
+                  <span class="pw-rule" id="rLen"><span class="pw-rule-dot"></span>10+ characters</span>
+                  <span class="pw-rule" id="rCase"><span class="pw-rule-dot"></span>Upper &amp; lowercase</span>
+                  <span class="pw-rule" id="rSym"><span class="pw-rule-dot"></span>Number or symbol</span>
+                  <span class="pw-rule" id="rCom"><span class="pw-rule-dot"></span>Not common</span>
+                </div>
               </div>
-
-              <div class="row-meta" id="metaRow">
-                <label class="check-wrap">
-                  <input type="checkbox" id="rememberChk" checked />
-                  <span>Remember email</span>
-                </label>
-                <button type="button" class="link-btn" id="forgotBtn">Forgot password?</button>
-              </div>
-
-              <button type="submit" class="btn-primary" id="submitBtn">
-                <span class="spin"></span>
-                <span class="ok-check"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="20 6 9 17 4 12"/></svg></span>
-                <span id="submitLabel">Sign in</span>
-              </button>
-            </form>
-
-            <div class="reset-box" id="resetBox">
-              <div style="font-size:12.5px;font-weight:600;margin-bottom:8px;color:var(--ink);">Reset password via email</div>
-              <div class="field-box">
-                <input class="field-input" id="resetEmailInput" type="email" placeholder=" " style="height:48px;" />
-                <span class="field-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></span>
-                <label class="field-label" for="resetEmailInput">Account Email</label>
-              </div>
-              <div class="reset-actions">
-                <button type="button" class="btn-reset-cancel" id="resetCancel">Cancel</button>
-                <button type="button" class="btn-reset-send" id="resetSend">Send reset link</button>
-              </div>
+              <div class="field-err" id="pwErr">Password must be at least 6 characters.</div>
             </div>
 
-            <div class="alt-actions hidden" id="altActions">
-              <button type="button" class="btn-secondary hidden" id="googleBtn">
-                <svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentColor" d="M21.35 11.1h-9.17v2.98h5.27c-.45 2.38-2.46 3.74-5.27 3.74a5.82 5.82 0 1 1 0-11.64c1.49 0 2.84.55 3.88 1.46l2.24-2.24A9 9 0 1 0 12.18 21c5.2 0 8.64-3.65 8.64-8.8 0-.59-.06-1.15-.17-1.1Z"/></svg>
-                Continue with Google
-              </button>
-              <button type="button" class="btn-secondary hidden" id="demoBtn">Continue as demo user</button>
+            <div class="row-meta" id="metaRow">
+              <label class="check-wrap">
+                <input type="checkbox" id="rememberChk" checked />
+                <span>Remember email</span>
+              </label>
+              <button type="button" class="link-btn" id="forgotBtn">Forgot password?</button>
+            </div>
+
+            <button type="submit" class="btn-primary" id="submitBtn">
+              <span class="spin"></span>
+              <span class="ok-check"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="20 6 9 17 4 12"/></svg></span>
+              <span id="submitLabel">Sign in</span>
+            </button>
+          </form>
+
+          <div class="reset-box" id="resetBox">
+            <div style="font-size:12.5px;font-weight:600;margin-bottom:8px;color:var(--ink);">Reset password via email</div>
+            <div class="field-box">
+              <input class="field-input" id="resetEmailInput" type="email" placeholder=" " style="height:48px;" />
+              <span class="field-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></span>
+              <label class="field-label" for="resetEmailInput">Account Email</label>
+            </div>
+            <div class="reset-actions">
+              <button type="button" class="btn-reset-cancel" id="resetCancel">Cancel</button>
+              <button type="button" class="btn-reset-send" id="resetSend">Send reset link</button>
             </div>
           </div>
 
-          <div class="card-footer">
-            <span>Powered by Quantum Coders</span>
-            <span id="verSpan">2.1.0</span>
+          <div class="alt-actions hidden" id="altActions">
+            <button type="button" class="btn-secondary hidden" id="googleBtn">
+              <svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentColor" d="M21.35 11.1h-9.17v2.98h5.27c-.45 2.38-2.46 3.74-5.27 3.74a5.82 5.82 0 1 1 0-11.64c1.49 0 2.84.55 3.88 1.46l2.24-2.24A9 9 0 1 0 12.18 21c5.2 0 8.64-3.65 8.64-8.8 0-.59-.06-1.15-.17-1.1Z"/></svg>
+              Continue with Google
+            </button>
+            <button type="button" class="btn-secondary hidden" id="demoBtn">Continue as demo user</button>
           </div>
         </div>
+
+        <div class="card-footer">
+          <span>Powered by Quantum Coders</span>
+          <span id="verSpan">2.1.0</span>
+        </div>
       </div>
-    </main>
-  </div>
+    </div>
+  </main>
 </div>
 
 <script>
@@ -755,37 +597,36 @@ button:focus-visible,input:focus-visible{
   var hasRendered=false;
   var reqSeq=0;
   var loadingTimer=0;
-
+  var slowHintTimer=0;
   var reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var isTouch=window.matchMedia&&window.matchMedia("(hover: none), (pointer: coarse)").matches;
 
-  /* Theme */
-  var themeToggle=document.getElementById("themeToggle");
-  function getTheme(){return document.documentElement.getAttribute("data-theme")==="dark"?"dark":"light";}
-  function setTheme(t,persist){
-    if(t!=="light"&&t!=="dark")return;
-    document.documentElement.setAttribute("data-theme",t);
-    if(persist){try{localStorage.setItem("docushield_theme",t);}catch(_){}}
+  /* Health Wake-Up Ping with Exponential Backoff */
+  function pingHealth(attempt){
+    if(attempt>3)return;
+    fetch("/?health=1",{method:"GET",credentials:"same-origin"}).catch(function(){
+      setTimeout(function(){pingHealth(attempt+1);},Math.min(8000,1500*Math.pow(2,attempt)));
+    });
   }
-  themeToggle.addEventListener("click",function(){
-    var next=getTheme()==="dark"?"light":"dark";
-    setTheme(next,true);
-    sendVal({mode:"theme_sync",theme:next,nonce:"t_"+Date.now()});
+
+  document.getElementById("backHomeBtn").addEventListener("click",function(){
+    reqSeq++;
+    try{window.parent.history.pushState(null,"","#home");}catch(_){}
+    sendVal({mode:"back_home",nonce:"home_"+Date.now()+"_"+reqSeq});
   });
 
-  /* Scan Beam + Layer Sequencer (pure CSS transform + lightweight 60fps loop synced cleanly) */
+  /* Calm Document Stack Loop */
   var layers=Array.prototype.slice.call(document.querySelectorAll(".doc-layer"));
   var chips=layers.map(function(l){return l.querySelector(".layer-chip");});
   var beam=document.getElementById("scanBeam");
   var tickSvg='<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>';
-  var scanSpeedMult=1,forceDone=false,seqStart=performance.now(),CYCLE=4000,rafSeq=0;
+  var scanSpeedMult=1,forceDone=false,seqStart=performance.now(),CYCLE=4200,rafSeq=0;
 
   function updateScan(now){
     if(document.hidden||reduced)return;
     var elapsed=((now-seqStart)*scanSpeedMult)%CYCLE;
     var p=elapsed/CYCLE;
-    var z=-14+p*276;
-    if(beam)beam.style.transform="translateZ("+z.toFixed(1)+"px)";
+    if(beam)beam.style.transform="translateZ("+(-12+p*264).toFixed(1)+"px)";
     if(!forceDone){
       layers.forEach(function(el,i){
         var threshold=0.10+i*0.165;
@@ -794,55 +635,39 @@ button:focus-visible,input:focus-visible{
         el.classList.toggle("is-active",active);
         el.classList.toggle("is-done",done);
         if(i===4)el.classList.toggle("show-verdict",p>0.82);
-        if(chips[i]){
-          chips[i].innerHTML=done?(tickSvg+"Verified"):(active?"Checking":"Scanning");
-        }
+        if(chips[i])chips[i].innerHTML=done?(tickSvg+"Verified"):(active?"Checking":"Scanning");
       });
     }
     rafSeq=requestAnimationFrame(updateScan);
   }
   if(!reduced)rafSeq=requestAnimationFrame(updateScan);
 
-  /* Light Mouse Tilt (desktop only, max 4 deg on card) */
-  var stackTilt=document.getElementById("stackTilt");
   var cardShell=document.getElementById("cardShell");
-  var sTX=0,sTY=0,cSX=0,cSY=0,cTX=0,cTY=0,cCX=0,cCY=0,rafTilt=0;
-
-  if(!reduced&&!isTouch&&window.innerWidth>=980){
+  var stackTilt=document.getElementById("stackTilt");
+  var cTX=0,cTY=0,cCX=0,cCY=0,sTX=0,sTY=0,cSX=0,cSY=0;
+  if(!reduced&&!isTouch&&window.innerWidth>=960){
     document.addEventListener("mousemove",function(e){
       var nx=(e.clientX/window.innerWidth-0.5)*2;
       var ny=(e.clientY/window.innerHeight-0.5)*2;
-      sTX=Math.max(-5,Math.min(5,-ny*5));
-      sTY=Math.max(-5,Math.min(5,nx*5));
+      sTX=Math.max(-4,Math.min(4,-ny*4));sTY=Math.max(-4,Math.min(4,nx*4));
       var rect=cardShell.getBoundingClientRect();
-      if(e.clientX>=rect.left-50&&e.clientX<=rect.right+50&&e.clientY>=rect.top-50&&e.clientY<=rect.bottom+50){
-        var rx=(e.clientX-rect.left)/rect.width-0.5;
-        var ry=(e.clientY-rect.top)/rect.height-0.5;
-        cTX=Math.max(-4,Math.min(4,-ry*8));
-        cTY=Math.max(-4,Math.min(4,rx*8));
+      if(e.clientX>=rect.left-40&&e.clientX<=rect.right+40&&e.clientY>=rect.top-40&&e.clientY<=rect.bottom+40){
+        cTX=Math.max(-4,Math.min(4,-((e.clientY-rect.top)/rect.height-0.5)*8));
+        cTY=Math.max(-4,Math.min(4,((e.clientX-rect.left)/rect.width-0.5)*8));
       }else{cTX=0;cTY=0;}
     },{passive:true});
-
-    function tickTilt(){
+    (function tick(){
       if(!document.hidden){
         cSX+=(sTX-cSX)*0.08;cSY+=(sTY-cSY)*0.08;
         cCX+=(cTX-cCX)*0.10;cCY+=(cTY-cCY)*0.10;
         if(stackTilt)stackTilt.style.transform="rotateX("+cSX.toFixed(2)+"deg) rotateY("+cSY.toFixed(2)+"deg)";
-        if(!cardShell.classList.contains("is-leaving")){
-          cardShell.style.transform="rotateX("+cCX.toFixed(2)+"deg) rotateY("+cCY.toFixed(2)+"deg)";
-        }
+        if(!cardShell.classList.contains("is-leaving"))cardShell.style.transform="rotateX("+cCX.toFixed(2)+"deg) rotateY("+cCY.toFixed(2)+"deg)";
       }
-      rafTilt=requestAnimationFrame(tickTilt);
-    }
-    rafTilt=requestAnimationFrame(tickTilt);
+      requestAnimationFrame(tick);
+    })();
   }
 
-  document.addEventListener("visibilitychange",function(){
-    if(!document.hidden&&!reduced){seqStart=performance.now();if(!rafSeq)rafSeq=requestAnimationFrame(updateScan);}
-    else{if(rafSeq){cancelAnimationFrame(rafSeq);rafSeq=0;}}
-  });
-
-  /* Form & Auth State */
+  /* Auth Form State */
   var mode="signin";
   var tabSignin=document.getElementById("tabSignin");
   var tabSignup=document.getElementById("tabSignup");
@@ -862,7 +687,7 @@ button:focus-visible,input:focus-visible{
   var eyeOpen=document.getElementById("eyeOpen");
   var eyeClosed=document.getElementById("eyeClosed");
   var pwMeter=document.getElementById("pwMeter");
-  var pwFill=document.getElementById("pwFill");
+  var pwSegs=Array.prototype.slice.call(document.querySelectorAll("#pwSegs .pw-seg"));
   var pwText=document.getElementById("pwText");
   var feedbackBanner=document.getElementById("feedbackBanner");
   var setupBanner=document.getElementById("setupBanner");
@@ -881,19 +706,45 @@ button:focus-visible,input:focus-visible{
   var emailErr=document.getElementById("emailErr");
   var pwErr=document.getElementById("pwErr");
   var lastNonce="";
+  var commonPw={"12345678":1,"123456789":1,"1234567890":1,"password":1,"password123":1,"password1234":1,"qwerty1234":1,"admin12345":1,"welcome123":1};
+
+  function evalPassword(v){
+    var low=(v||"").trim().toLowerCase();
+    var rLen=v.length>=10;
+    var rCase=/[A-Z]/.test(v)&&/[a-z]/.test(v);
+    var rSym=/\d/.test(v)||/[^A-Za-z0-9]/.test(v);
+    var rCom=low.length>0&&!commonPw[low]&&new Set(low.split("")).size>=4;
+    return {len:rLen,caseOk:rCase,sym:rSym,com:rCom,score:(rLen?1:0)+(rCase?1:0)+(rSym?1:0)+(rCom?1:0)};
+  }
+
+  function updateStrengthUI(){
+    if(mode!=="signup"){pwMeter.classList.remove("show");return;}
+    var v=passwordInput.value;
+    pwMeter.classList.toggle("show",v.length>0);
+    var res=evalPassword(v);
+    document.getElementById("rLen").classList.toggle("ok",res.len);
+    document.getElementById("rCase").classList.toggle("ok",res.caseOk);
+    document.getElementById("rSym").classList.toggle("ok",res.sym);
+    document.getElementById("rCom").classList.toggle("ok",res.com);
+    var colors=["#B42318","#C98A2C","#1E6E4C","#17573C"];
+    var labels=["Weak","Fair","Good","Strong"];
+    var activeCol=colors[Math.max(0,res.score-1)]||"#B42318";
+    pwSegs.forEach(function(seg,idx){seg.style.background=idx<res.score?activeCol:"var(--border)";});
+    pwText.textContent=labels[Math.max(0,res.score-1)]||"Weak";
+  }
 
   function setMode(next){
     if(mode===next)return;
     mode=next;
     flipStage.classList.add("is-flipping");
-    setTimeout(function(){flipStage.classList.remove("is-flipping");},240);
+    setTimeout(function(){flipStage.classList.remove("is-flipping");},220);
     var isUp=mode==="signup";
     modeSwitch.classList.toggle("is-signup",isUp);
     tabSignin.classList.toggle("is-active",!isUp);
     tabSignup.classList.toggle("is-active",isUp);
     nameGroup.classList.toggle("hidden",!isUp);
     metaRow.classList.toggle("hidden",isUp);
-    pwMeter.classList.toggle("show",isUp&&passwordInput.value.length>0);
+    updateStrengthUI();
     passwordInput.setAttribute("autocomplete",isUp?"new-password":"current-password");
     formTitle.textContent=isUp?"Create your account":"Welcome back";
     formSub.textContent=isUp?"Provision your DocLocker forensic workspace.":"Sign in to inspect scans, audit logs, and PDF reports.";
@@ -905,23 +756,13 @@ button:focus-visible,input:focus-visible{
   }
   tabSignin.addEventListener("click",function(){setMode("signin");});
   tabSignup.addEventListener("click",function(){setMode("signup");});
+  passwordInput.addEventListener("input",updateStrengthUI);
 
   eyeBtn.addEventListener("click",function(){
     var show=passwordInput.type==="password";
     passwordInput.type=show?"text":"password";
     eyeOpen.classList.toggle("hidden",show);
     eyeClosed.classList.toggle("hidden",!show);
-  });
-
-  passwordInput.addEventListener("input",function(){
-    if(mode!=="signup"){pwMeter.classList.remove("show");return;}
-    var v=passwordInput.value;
-    pwMeter.classList.toggle("show",v.length>0);
-    var s=0;if(v.length>=6)s++;if(v.length>=10)s++;if(/[A-Z]/.test(v)&&/[a-z]/.test(v))s++;if(/\d/.test(v)||/[^A-Za-z0-9]/.test(v))s++;
-    var w=["25%","50%","78%","100%"][Math.max(0,s-1)]||"12%";
-    var c=["#C63D2F","#D9932B","#E3B55B","#0F7B6C"][Math.max(0,s-1)]||"#C63D2F";
-    var t=["Weak","Fair","Good","Strong"][Math.max(0,s-1)]||"Weak";
-    pwFill.style.width=w;pwFill.style.background=c;pwText.textContent=t;
   });
 
   forgotBtn.addEventListener("click",function(){
@@ -932,46 +773,56 @@ button:focus-visible,input:focus-visible{
   resetCancel.addEventListener("click",function(){resetBox.classList.remove("show");sendHeight();});
   resetSend.addEventListener("click",function(){
     var em=resetEmailInput.value.trim();
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){
-      showFeedback("error","Please enter a valid email address for password reset.");return;
-    }
-    sendVal({mode:"reset",email:em,theme:getTheme(),nonce:"rst_"+Date.now()});
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){showFeedback("error","Please enter a valid email address for password reset.");return;}
+    sendVal({mode:"reset",email:em,nonce:"rst_"+Date.now()});
   });
 
-  function showFeedback(status,msg){
+  function showFeedback(status,msg,withRetry){
     if(!msg){feedbackBanner.classList.remove("show");return;}
     if(!setupBanner.classList.contains("hidden")&&msg===setupBanner.textContent)setupBanner.classList.add("hidden");
     feedbackBanner.className="banner show "+(status==="success"?"success":(status==="info"?"info":"error"));
     feedbackBanner.innerHTML="";
     if(status==="info"){
-      var sp=document.createElement("span");
-      sp.className="banner-spin";
-      sp.setAttribute("aria-hidden","true");
+      var sp=document.createElement("span");sp.className="banner-spin";sp.setAttribute("aria-hidden","true");
       feedbackBanner.appendChild(sp);
     }
-    var txt=document.createElement("span");
-    txt.textContent=msg;
-    feedbackBanner.appendChild(txt);
+    var box=document.createElement("div");
+    box.style.flex="1";
+    var t=document.createElement("div");t.textContent=msg;box.appendChild(t);
+    if(status==="info"){
+      var h=document.createElement("div");
+      h.style.fontSize="11.5px";h.style.opacity="0.88";h.style.marginTop="2px";
+      h.textContent="This can take up to 60 seconds on first load.";
+      box.appendChild(h);
+    }
+    feedbackBanner.appendChild(box);
+    if(withRetry){
+      var rb=document.createElement("button");
+      rb.type="button";rb.className="retry-inline-btn";rb.textContent="Retry";
+      rb.addEventListener("click",function(){document.getElementById("authForm").requestSubmit();});
+      feedbackBanner.appendChild(rb);
+    }
     sendHeight();
   }
 
   function setLoading(on){
     if(loadingTimer){clearTimeout(loadingTimer);loadingTimer=0;}
-    if(window._slowHintTimer){clearTimeout(window._slowHintTimer);window._slowHintTimer=0;}
+    if(slowHintTimer){clearTimeout(slowHintTimer);slowHintTimer=0;}
     submitBtn.disabled=on;
     submitBtn.classList.toggle("is-loading",on);
     if(on){
       submitBtn.classList.remove("is-verified");
-      window._slowHintTimer=setTimeout(function(){
+      pingHealth(0);
+      slowHintTimer=setTimeout(function(){
         if(submitBtn.classList.contains("is-loading")){
           showFeedback("info","Waking up server & connecting to workspace...");
         }
-      },9000);
+      },7500);
       loadingTimer=setTimeout(function(){
         submitBtn.disabled=false;
         submitBtn.classList.remove("is-loading");
-        showFeedback("error","Server took too long to respond (waking up or redeploying). Refresh the page once if needed and try again.");
-      },26000);
+        showFeedback("error","Server took too long to respond (waking up or redeploying). Click Retry or refresh once.",true);
+      },45000);
     }
   }
 
@@ -982,9 +833,15 @@ button:focus-visible,input:focus-visible{
     var em=emailInput.value.trim();
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){emailErr.classList.add("show");ok=false;}else emailErr.classList.remove("show");
     var pw=passwordInput.value;
-    var minPw=mode==="signup"?8:6;
-    if(pw.length<minPw){
-      pwErr.textContent="Password must be at least "+minPw+" characters.";
+    if(mode==="signup"){
+      var res=evalPassword(pw);
+      if(!res.len){pwErr.textContent="Password must be at least 10 characters.";pwErr.classList.add("show");ok=false;}
+      else if(!res.caseOk){pwErr.textContent="Include both uppercase and lowercase letters.";pwErr.classList.add("show");ok=false;}
+      else if(!res.sym){pwErr.textContent="Include at least one number or symbol.";pwErr.classList.add("show");ok=false;}
+      else if(!res.com){pwErr.textContent="Please choose a stronger, non-common password.";pwErr.classList.add("show");ok=false;}
+      else pwErr.classList.remove("show");
+    }else if(pw.length<6){
+      pwErr.textContent="Password must be at least 6 characters.";
       pwErr.classList.add("show");ok=false;
     }else pwErr.classList.remove("show");
     if(!ok){triggerErrorEffects();return;}
@@ -992,59 +849,36 @@ button:focus-visible,input:focus-visible{
     reqSeq++;
     sendVal({
       mode:mode,name:nameInput.value.trim(),email:em,password:pw,
-      remember:!!rememberChk.checked,theme:getTheme(),nonce:"auth_"+Date.now()+"_"+reqSeq
+      remember:!!rememberChk.checked,nonce:"auth_"+Date.now()+"_"+reqSeq
     });
   });
 
-  demoBtn.addEventListener("click",function(){
-    setLoading(true);
-    reqSeq++;
-    sendVal({mode:"demo",theme:getTheme(),nonce:"demo_"+Date.now()+"_"+reqSeq});
-  });
-  googleBtn.addEventListener("click",function(){
-    setLoading(true);
-    reqSeq++;
-    sendVal({mode:"google",theme:getTheme(),nonce:"ggl_"+Date.now()+"_"+reqSeq});
-  });
+  demoBtn.addEventListener("click",function(){setLoading(true);reqSeq++;sendVal({mode:"demo",nonce:"demo_"+Date.now()+"_"+reqSeq});});
+  googleBtn.addEventListener("click",function(){setLoading(true);reqSeq++;sendVal({mode:"google",nonce:"ggl_"+Date.now()+"_"+reqSeq});});
 
   function triggerErrorEffects(){
-    cardShell.classList.remove("is-shaking");
-    void cardShell.offsetWidth;
-    cardShell.classList.add("is-shaking");
+    cardShell.classList.remove("is-shaking");void cardShell.offsetWidth;cardShell.classList.add("is-shaking");
     var top=layers[layers.length-1];
     if(top){top.classList.add("is-error-flash");setTimeout(function(){top.classList.remove("is-error-flash");},900);}
   }
   function triggerSuccessTransition(){
-    forceDone=true;scanSpeedMult=3.2;
-    submitBtn.classList.add("is-verified");
+    forceDone=true;scanSpeedMult=3.2;submitBtn.classList.add("is-verified");
     layers.forEach(function(l,i){
-      l.classList.remove("is-error-flash","is-active");
-      l.classList.add("is-done");
+      l.classList.remove("is-error-flash","is-active");l.classList.add("is-done");
       if(i===4)l.classList.add("show-verdict");
       if(chips[i])chips[i].innerHTML=tickSvg+"Verified";
     });
     setTimeout(function(){cardShell.classList.add("is-leaving");},420);
-    setTimeout(function(){
-      reqSeq++;
-      sendVal({mode:"complete_transition",theme:getTheme(),nonce:"ok_"+Date.now()+"_"+reqSeq});
-    },780);
-    setTimeout(function(){
-      reqSeq++;
-      sendVal({mode:"complete_transition",theme:getTheme(),nonce:"ok_retry_"+Date.now()+"_"+reqSeq});
-    },2600);
+    setTimeout(function(){reqSeq++;sendVal({mode:"complete_transition",nonce:"ok_"+Date.now()+"_"+reqSeq});},780);
+    setTimeout(function(){reqSeq++;sendVal({mode:"complete_transition",nonce:"ok_retry_"+Date.now()+"_"+reqSeq});},2600);
   }
 
-  /* Streamlit Component Render Event */
   window.addEventListener("message",function(event){
     var d=event.data;
     if(!d||d.type!=="streamlit:render")return;
     hasRendered=true;
     var a=d.args||{};
     if(a.version)verSpan.textContent=a.version;
-    if(a.ui_theme==="light"||a.ui_theme==="dark"){
-      var saved=null;try{saved=localStorage.getItem("docushield_theme");}catch(_){}
-      if(!saved)setTheme(a.ui_theme,false);
-    }
     var hasAnyAlt=!!(a.demo_enabled||a.google_enabled);
     altActions.classList.toggle("hidden",!hasAnyAlt);
     demoBtn.classList.toggle("hidden",!a.demo_enabled);
@@ -1054,7 +888,6 @@ button:focus-visible,input:focus-visible{
     sessionBanner.classList.toggle("show",!!a.session_expired_notice);
     warmupBanner.classList.toggle("show",!!a.warmup_slow);
     if(a.remembered_email&&!emailInput.value)emailInput.value=a.remembered_email;
-
     if(a.result_nonce&&a.result_nonce!==lastNonce){
       lastNonce=a.result_nonce;
       setLoading(false);
@@ -1071,7 +904,6 @@ button:focus-visible,input:focus-visible{
     sendHeight();
   });
   window.addEventListener("resize",sendHeight);
-  /* Signal componentReady ONLY after message listener is registered, and retry briefly until streamlit:render arrives */
   postMsg("streamlit:componentReady",{apiVersion:1});
   var readyRetries=0;
   var readyTimer=setInterval(function(){

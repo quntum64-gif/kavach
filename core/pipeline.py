@@ -192,6 +192,17 @@ def analyze_document(
 ) -> AnalysisOutput:
     """Validate, inspect, extract, route to pluggable detector, score, report, and optionally persist."""
     validation = validate_upload(filename, file_bytes)
+    try:
+        from services.auth import check_rate_limit, record_failed_attempt
+
+        up_limited, up_wait = check_rate_limit(scope="upload")
+        if up_limited:
+            raise ValueError(f"Upload rate limit reached. Please wait {up_wait}s before scanning another file.")
+        record_failed_attempt(scope="upload")
+    except ValueError:
+        raise
+    except Exception:
+        pass
     sha256_hash = compute_sha256(file_bytes)
     cache_key = (sha256_hash, bool(force_ocr))
     cached_stage = _EXTRACTION_CACHE.get(cache_key)
@@ -497,6 +508,7 @@ def analyze_document(
             indicators=tampering.indicators,
             risk=risk,
             annotated_pages_rgb=annotated_pages,
+            sha256_hash=sha256_hash,
         )
     )
 
@@ -604,6 +616,7 @@ def analyze_document(
                         "verdict": risk.verdict,
                         "sha256_hash": sha256_hash,
                     },
+                    owner_uid=owner_uid or analyst_id,
                 )
             return ok_p, msg_p
 

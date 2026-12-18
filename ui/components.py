@@ -1,4 +1,4 @@
-"""Reusable 3Dulpin-styled UI components using st.container(border=True) uniformly."""
+"""Reusable UI components in Deep Green & Warm Cream theme using st.container(border=True)."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def format_relative_time(ts: Any) -> str:
 
 
 def render_verdict_pill(score: int) -> str:
-    """Return subtle tinted pill HTML (Teal-Green=Low Risk, Gold=Mid Risk, Red=High Risk)."""
+    """Return high-contrast status pill HTML (Green=Low Risk, Amber=Review, Red=Flagged)."""
     if score <= 30:
         return f'<span class="ds-pill success">{lucide_svg("check-circle-2", 12, "currentColor")} Low Risk</span>'
     if score <= 65:
@@ -54,41 +54,46 @@ def render_topbar(
     active_key: str,
     admin_configured: bool = False,
 ) -> None:
-    """Render slim dark capability ticker + crisp white brand/navigation bar."""
+    """Render workspace top bar: brand tile + Back to Home | Search | Alerts | User menu."""
     _ = admin_configured
-    is_dark = st.session_state.get("ui_theme", "dark") == "dark"
     flagged = [r for r in records if int(r.get("risk_score", 0) or 0) > 65]
     review_cnt = sum(1 for r in records if 30 < int(r.get("risk_score", 0) or 0) <= 65)
 
-    render_html(
-        "<div class='ds-ticker-bar'>"
-        "<span>Metadata Audit</span><span class='ds-ticker-dot'></span>"
-        "<span>Visual ELA Tamper Detection</span><span class='ds-ticker-dot'></span>"
-        "<span>OCR Field Extraction</span><span class='ds-ticker-dot'></span>"
-        "<span>Deterministic Risk Scoring</span>"
-        "</div>"
-    )
-
-    col_crumb, col_search, col_theme, col_bell, col_avatar = st.columns(
-        [2.25, 2.85, 0.72, 0.9, 1.35], vertical_alignment="center"
+    col_crumb, col_home, col_search, col_bell, col_avatar = st.columns(
+        [2.05, 0.95, 2.55, 0.85, 1.3], vertical_alignment="center"
     )
     with col_crumb:
-        shield_svg = lucide_svg("shield-check", 17, "#E3B55B")
+        shield_svg = lucide_svg("shield-check", 17, "#FFFFFF")
         render_html(
             "<div class='ds-header-brand'>"
             f"<div class='ds-header-tile'>{shield_svg}</div>"
             "<div style='min-width:0;'>"
-            "<div style='font-family:var(--font-display); font-size:17px; font-weight:700; color:#10243E; line-height:1.1;'>DocLocker</div>"
-            "<div style='font-size:9.5px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:#5B6B7C; margin-top:2px;'>"
-            f"Defensive Forensics Console &rsaquo; <span class='ds-header-sec' style='color:#0F7B6C;'>{esc(section_name)}</span></div>"
+            "<div style='font-family:var(--font-display); font-size:17px; font-weight:700; color:#14241D; line-height:1.1;'>DocLocker</div>"
+            "<div style='font-size:10px; font-weight:700; letter-spacing:0.10em; text-transform:uppercase; color:#55665E; margin-top:2px;'>"
+            f"Workspace &rsaquo; <span style='color:#17573C;'>{esc(section_name)}</span></div>"
             "</div></div>"
+        )
+
+    with col_home:
+        def _back_home_cb() -> None:
+            st.session_state["view_mode"] = "home"
+            try:
+                st.query_params.pop("view", None)
+            except Exception:
+                pass
+
+        st.button(
+            "Back to home",
+            key=f"tb_home_{active_key}",
+            **STRETCH_KW,
+            on_click=_back_home_cb,
         )
 
     with col_search:
         q = st.text_input(
             "Global Search",
             value=st.session_state.get("global_search", ""),
-            placeholder="Search documents, IDs, UTRs...  (Ctrl+K)",
+            placeholder="Search documents, IDs, UTRs...",
             label_visibility="collapsed",
             key=f"tb_search_{active_key}",
         )
@@ -97,43 +102,6 @@ def render_topbar(
             if q.strip() and st.session_state.get("nav_page") not in ("Verification History", "Overview"):
                 st.session_state["nav_page"] = "Verification History"
                 st.rerun()
-
-    with col_theme:
-        theme_lbl = "Light" if is_dark else "Navy"
-        help_lbl = "Switch to Off-White Mode" if is_dark else "Switch to Navy Mode"
-
-        def _toggle_theme_cb(next_val: str) -> None:
-            st.session_state["ui_theme"] = next_val
-            st.session_state["_sync_theme_ls"] = next_val
-
-        try:
-            st.button(
-                theme_lbl,
-                icon=":material/light_mode:" if is_dark else ":material/dark_mode:",
-                key=f"tb_theme_{active_key}",
-                help=help_lbl,
-                **STRETCH_KW,
-                on_click=_toggle_theme_cb,
-                args=("light" if is_dark else "dark",),
-            )
-        except TypeError:
-            st.button(
-                theme_lbl,
-                key=f"tb_theme_{active_key}",
-                help=help_lbl,
-                **STRETCH_KW,
-                on_click=_toggle_theme_cb,
-                args=("light" if is_dark else "dark",),
-            )
-
-    sync_theme = st.session_state.pop("_sync_theme_ls", None)
-    if sync_theme in ("light", "dark"):
-        import streamlit.components.v1 as components
-
-        components.html(
-            f"<script>try{{localStorage.setItem('docushield_theme','{sync_theme}');}}catch(_){{}}</script>",
-            height=0,
-        )
 
     with col_bell:
         bell_label = f"Alerts ({len(flagged)})" if flagged else "Alerts"
@@ -156,6 +124,10 @@ def render_topbar(
                     def _inspect_alert_cb(doc_id_val: str) -> None:
                         st.session_state["selected_report_doc_id"] = doc_id_val
                         st.session_state["nav_page"] = "Reports"
+                        try:
+                            st.query_params["view"] = "reports"
+                        except Exception:
+                            pass
 
                     c_act.button(
                         "Inspect",
@@ -185,6 +157,10 @@ def render_topbar(
 
             def _goto_settings_cb() -> None:
                 st.session_state["nav_page"] = "Settings"
+                try:
+                    st.query_params["view"] = "settings"
+                except Exception:
+                    pass
 
             st.button(
                 "Workspace Settings",
@@ -193,24 +169,14 @@ def render_topbar(
                 on_click=_goto_settings_cb,
             )
             if st.button("Logout", key=f"tb_out_{active_key}", **STRETCH_KW):
-                for _k in (
-                    "user",
-                    "last_activity_ts",
-                    "_login_feedback",
-                    "_last_login_nonce",
-                    "_active_owner_uid",
-                    "session_results",
-                    "last_analysis",
-                    "last_input_payload",
-                    "selected_report_doc_id",
-                    "_fb_records_session",
-                    "_fb_records_session_owner",
-                    "_fb_records_session_gen",
-                    "_merged_records_cache",
-                    "_warm_loaded",
-                    "global_search",
-                ):
-                    st.session_state.pop(_k, None)
+                from services.auth import clear_user_session_state
+
+                clear_user_session_state()
+                st.session_state["view_mode"] = "home"
+                try:
+                    st.query_params.pop("view", None)
+                except Exception:
+                    pass
                 st.rerun()
 
     st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
@@ -225,7 +191,7 @@ def render_kpi_card(
     icon_color: str,
     spark_values: List[int],
 ) -> None:
-    """Render an equal-height 3Dulpin white KPI card inside st.container(border=True)."""
+    """Render an equal-height white KPI card inside st.container(border=True)."""
     with st.container(border=True):
         render_html(
             f"""
@@ -234,7 +200,7 @@ def render_kpi_card(
                     <div class="ds-kpi-label">{esc(label)}</div>
                     <div class="ds-kpi-val">{esc(value)}</div>
                 </div>
-                <span style="width:36px; height:36px; border-radius:10px; background:var(--surface-2); border:1px solid var(--border); display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
+                <span style="width:36px; height:36px; border-radius:10px; background:var(--cream-50); border:1px solid var(--border); display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
                     {lucide_svg(icon_name, 16, icon_color)}
                 </span>
             </div>
@@ -257,9 +223,9 @@ def render_verdict_card(
     """Render designed verdict card inside st.container(border=True) with risk ring + bar gauge."""
     clamped = max(0, min(100, int(score)))
     if clamped <= 30:
-        verdict_label, tone, ring_col = "Low Risk · Authentic", "success", "#0F7B6C"
+        verdict_label, tone, ring_col = "Low Risk · Authentic", "success", "#17573C"
     elif clamped <= 65:
-        verdict_label, tone, ring_col = "Mid Risk · Needs Review", "warning", "#D49724"
+        verdict_label, tone, ring_col = "Mid Risk · Needs Review", "warning", "#C98A2C"
     else:
         verdict_label, tone, ring_col = "High Risk · Tampered / Edited", "danger", "#B42318"
 
@@ -270,7 +236,7 @@ def render_verdict_card(
         if duplicate_hit
         else ""
     )
-    t_icon = lucide_svg(doc_type_icon(doc_type), 14, "#9A6C14")
+    t_icon = lucide_svg(doc_type_icon(doc_type), 14, "#17573C")
 
     with st.container(border=True):
         render_html(
@@ -299,16 +265,16 @@ def render_verdict_card(
                     </div>
                     <p style="font-size:13.5px; color:var(--muted); margin:8px 0 0 0; line-height:1.5;">{esc(summary)}</p>
                     <div style="margin-top:12px;">
-                        <div style="height:7px; border-radius:9999px; background:var(--surface-2); border:1px solid var(--border); overflow:hidden;">
+                        <div style="height:7px; border-radius:9999px; background:var(--cream-50); border:1px solid var(--border); overflow:hidden;">
                             <div style="height:100%; width:{max(3, clamped)}%; background:{ring_col}; border-radius:9999px;"></div>
                         </div>
                         <div style="display:flex; justify-content:space-between; font-size:10.5px; font-weight:600; color:var(--muted); margin-top:4px;">
-                            <span>0 · Verified</span><span>31 · Review</span><span>66–100 · Flagged</span>
+                            <span>0 · Authentic</span><span>31 · Review</span><span>66–100 · High Risk</span>
                         </div>
                     </div>
                 </div>
             </div>
-            <div style="margin-top:14px; padding:10px 14px; border-radius:12px; background:var(--surface-2); border:1px solid var(--border); font-size:12px; color:var(--muted);">
+            <div style="margin-top:14px; padding:10px 14px; border-radius:12px; background:var(--cream-50); border:1px solid var(--border); font-size:12px; color:var(--muted);">
                 {esc(SHORT_DISCLAIMER)}
             </div>
             """
@@ -345,8 +311,8 @@ def render_extracted_details_grid(
         for k, v in clean_detected.items():
             label = k.replace("_", " ").title() if "_" in k else k
             items_html += (
-                "<div style='padding:11px 14px; border-radius:14px; background:var(--surface-2); border:1px solid var(--border);'>"
-                f"<div style='font-size:10.5px; text-transform:uppercase; letter-spacing:0.08em; color:var(--gold-ink); font-weight:700;'>{esc(label)}</div>"
+                "<div style='padding:11px 14px; border-radius:14px; background:var(--cream-50); border:1px solid var(--border);'>"
+                f"<div style='font-size:10.5px; text-transform:uppercase; letter-spacing:0.08em; color:var(--green-800); font-weight:700;'>{esc(label)}</div>"
                 f"<div style='font-size:14px; color:var(--text); font-weight:600; margin-top:3px; word-break:break-word;'>{esc(v)}</div>"
                 "</div>"
             )
@@ -367,7 +333,7 @@ def render_empty_state(icon_name: str, title: str, subtitle: str, bordered: bool
     """Render restrained empty-state placeholder cleanly (optional outer border)."""
     inner = (
         f'<div style="text-align:center; padding:24px 12px;">'
-        f'<div style="width:44px; height:44px; border-radius:12px; margin:0 auto 12px auto; background:#0B2545; color:#E3B55B; display:flex; align-items:center; justify-content:center;">'
+        f'<div style="width:44px; height:44px; border-radius:12px; margin:0 auto 12px auto; background:var(--primary-soft); color:var(--green-800); display:flex; align-items:center; justify-content:center;">'
         f'{lucide_svg(icon_name, 19, "currentColor")}'
         f'</div>'
         f'<div style="font-family:var(--font-display); font-size:17px; font-weight:700; color:var(--text);">{esc(title)}</div>'

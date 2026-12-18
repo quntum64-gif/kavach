@@ -210,10 +210,10 @@ def render_report_body(
 
             for ind in out.tampering.indicators:
                 tone = "danger" if ind.severity == "High" else ("warning" if ind.severity == "Medium" else "info")
-                col_h = "#B42318" if ind.severity == "High" else ("#B47B14" if ind.severity == "Medium" else "#0B2545")
+                col_h = "#B42318" if ind.severity == "High" else ("#C98A2C" if ind.severity == "Medium" else "#17573C")
                 ic = lucide_svg("alert-triangle", 15, col_h)
                 render_html(
-                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:11px 13px; margin-bottom:8px; border-radius:12px; background:var(--surface-2); border:1px solid var(--border);'>"
+                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:11px 13px; margin-bottom:8px; border-radius:12px; background:var(--cream-50); border:1px solid var(--border);'>"
                     f"<div style='padding-top:2px;'>{ic}</div>"
                     f"<div style='flex:1; min-width:0;'>"
                     f"<div style='display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;'>"
@@ -224,13 +224,13 @@ def render_report_body(
                 )
             for chk in flagged_chks:
                 ic_k, tone, col_h = (
-                    ("alert-triangle", "warning", "#B47B14")
+                    ("alert-triangle", "warning", "#C98A2C")
                     if (chk.status or "").strip().lower() in ("warning", "warn")
                     else ("x-circle", "danger", "#B42318")
                 )
                 ic = lucide_svg(ic_k, 15, col_h)
                 render_html(
-                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:11px 13px; margin-bottom:8px; border-radius:12px; background:var(--surface-2); border:1px solid var(--border);'>"
+                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:11px 13px; margin-bottom:8px; border-radius:12px; background:var(--cream-50); border:1px solid var(--border);'>"
                     f"<div style='padding-top:2px;'>{ic}</div>"
                     f"<div style='flex:1; min-width:0;'>"
                     f"<div style='display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;'>"
@@ -240,9 +240,9 @@ def render_report_body(
                     f"</div></div>"
                 )
             for chk in passed_chks:
-                ic = lucide_svg("check-circle-2", 15, "#0F7B6C")
+                ic = lucide_svg("check-circle-2", 15, "#17573C")
                 render_html(
-                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:11px 13px; margin-bottom:8px; border-radius:12px; background:var(--surface-2); border:1px solid var(--border);'>"
+                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:11px 13px; margin-bottom:8px; border-radius:12px; background:var(--cream-50); border:1px solid var(--border);'>"
                     f"<div style='padding-top:2px;'>{ic}</div>"
                     f"<div style='flex:1; min-width:0;'>"
                     f"<div style='display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;'>"
@@ -254,7 +254,7 @@ def render_report_body(
             if skipped_chks:
                 with st.expander(f"Checks skipped / external info ({len(skipped_chks)})", expanded=False):
                     for chk in skipped_chks:
-                        ic = lucide_svg("minus-circle", 15, "#5B6B7C")
+                        ic = lucide_svg("minus-circle", 15, "#55665E")
                         render_html(
                             f"<div style='display:flex; gap:10px; align-items:flex-start; padding:8px 10px; margin-bottom:6px; border-radius:8px; background:var(--surface-2); border:1px solid var(--border);'>"
                             f"<div style='padding-top:2px;'>{ic}</div>"
@@ -397,7 +397,7 @@ def render(
 
     render_html(
         "<div class='ds-eyebrow'>Evidence &amp; Explainability</div>"
-        "<h1 class='ds-page-title'>Forensic <span class='ds-gold-accent'>Reports</span></h1>"
+        "<h1 class='ds-page-title'>Forensic <span class='ds-accent-it'>Reports</span></h1>"
         "<p class='ds-subtitle'>Inspect score evidence, tamper overlays, and verified extracted attributes.</p>"
     )
     st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
@@ -430,10 +430,12 @@ def render(
 
     # Designed view for historical Firestore record (never raw top-level st.json!)
     rec = next((r for r in records if str(r.get("document_id")) == chosen_id), {})
+    user_obj = st.session_state.get("user") or {}
+    owner_uid = str(user_obj.get("uid") or user_obj.get("email") or analyst_id).strip()
     detail_cache = st.session_state.setdefault("_archived_detail_cache", {})
     if chosen_id not in detail_cache:
         detail_cache[chosen_id] = (
-            fb_service.fetch_analysis_detail(chosen_id)
+            fb_service.fetch_analysis_detail(chosen_id, owner_uid=owner_uid)
             if fb_service and fb_service.is_connected
             else None
         )

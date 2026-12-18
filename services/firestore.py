@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 _MEM_RECENT_CACHE: Dict[Tuple[int, str], Tuple[float, List[Dict[str, Any]], Optional[str]]] = {}
+_MEM_AUDIT_LOG: List[Dict[str, Any]] = []
 _MEM_CACHE_TTL_SEC = 300.0
 _CACHE_GENERATION = 0
 
@@ -254,18 +255,48 @@ def log_audit_event(
     event_type: str,
     analyst_id: Optional[str],
     details: Dict[str, Any],
+    owner_uid: Optional[str] = None,
 ) -> None:
-    """Persist masked verification audit event cleanly without throwing."""
+    """Persist masked verification audit event to local audit ring and Cloud Firestore."""
+    payload = {
+        "document_id": document_id,
+        "event_type": event_type,
+        "analyst_id": analyst_id or "anonymous",
+        "owner_uid": owner_uid or analyst_id or "",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "details": build_masked_audit_metadata(details),
+    }
+    _MEM_AUDIT_LOG.insert(0, payload)
+    if len(_MEM_AUDIT_LOG) > 200:
+        del _MEM_AUDIT_LOG[200:]
     if not service or not service.is_connected:
         return
     try:
-        payload = {
-            "document_id": document_id,
-            "event_type": event_type,
-            "analyst_id": analyst_id or "anonymous",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "details": build_masked_audit_metadata(details),
-        }
-        service._db.collection("audit_logs").document(f"{document_id}_{event_type}").set(payload)
+        doc_key = f"{document_id}_{event_type}_{int(time.time() * 1000)}"
+        service._db.collection("audit_logs").document(doc_key).set(payload)
     except Exception:
         pass
+
+
+def fetch_recent_audit_events(
+    service: Optional[FirebaseService] = None,
+    owner_uid: Optional[str] = None,
+    limit: int = 25,
+) -> List[Dict[str, Any]]:
+    """Return recent audit log entries scoped to owner_uid."""
+    rows: List[Dict[str, Any]] = []
+    if service and service.is_connected:
+        try:
+            col = service._db.collection("audit_logs")
+            q = _where_eq(col, "owner_uid", owner_uid).limit(limit) if owner_uid else col.limit(limit)
+            rows = [d.to_dict() for d in q.stream()]
+            rows.sort(key=lambda r: str(r.get("timestamp") or ""), reverse=True)
+        except Exception:
+            rows = []
+    if not rows:
+        rows = [
+            ev
+            for ev in _MEM_AUDIT_LOG
+            if not owner_uid or str(ev.get("owner_uid") or "") in ("", owner_uid)
+        ][:limit]
+    return rows[:limit]

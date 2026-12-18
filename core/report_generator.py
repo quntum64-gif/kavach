@@ -47,23 +47,27 @@ def generate_pdf_report(
     indicators: list[TamperingIndicator],
     risk: RiskAssessment,
     annotated_pages_rgb: Dict[int, np.ndarray],
+    sha256_hash: str = "",
 ) -> bytes:
     """Build a multi-section executive PDF report and return raw PDF bytes."""
     pdf = FPDF(orientation="P", unit="mm", format="A4")
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
 
-    # Executive Dark Blue Header Banner
-    pdf.set_fill_color(11, 29, 58)
-    pdf.rect(10, 10, 190, 26, style="F")
-    pdf.set_xy(14, 14)
+    # Executive Deep Green Header Banner
+    pdf.set_fill_color(23, 87, 60)
+    pdf.rect(10, 10, 190, 28, style="F")
+    pdf.set_xy(14, 13)
     pdf.set_text_color(255, 255, 255)
     pdf.set_font("Helvetica", "B", 15)
-    pdf.cell(0, 7, _safe_latin1("KAVACH - Defensive Document Forensic Report"), ln=True)
+    pdf.cell(0, 7, _safe_latin1("DocLocker - Defensive Document Forensic Report"), ln=True)
     pdf.set_x(14)
-    pdf.set_font("Helvetica", "", 9)
+    pdf.set_font("Helvetica", "", 8.5)
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-    pdf.cell(0, 6, _safe_latin1(f"Report ID: {document_id} | Version: {APP_VERSION} | Generated: {ts}"), ln=True)
+    pdf.cell(0, 5.5, _safe_latin1(f"Report ID: {document_id} | Version: {APP_VERSION} | Generated: {ts}"), ln=True)
+    if sha256_hash:
+        pdf.set_x(14)
+        pdf.cell(0, 5.5, _safe_latin1(f"SHA-256 Digest: {sha256_hash}"), ln=True)
 
     pdf.set_y(42)
     pdf.set_text_color(15, 23, 42)

@@ -75,8 +75,9 @@ from services.auth import check_and_touch_inactivity, restore_session_from_token
 def _init_session_state() -> None:
     defaults = {
         "user": None,
-        "nav_page": "Overview",
-        "ui_theme": "dark",
+        "view_mode": "home",
+        "nav_page": "Verify Document",
+        "ui_theme": "light",
         "analyst_id": "Arpit Patil",
         "session_results": [],
         "last_analysis": None,
@@ -88,6 +89,16 @@ def _init_session_state() -> None:
     for k, v in defaults.items():
         if k not in st.session_state:
             st.session_state[k] = v
+
+
+_VIEW_PARAM_TO_PAGE = {
+    "overview": "Overview",
+    "verify": "Verify Document",
+    "history": "Verification History",
+    "reports": "Reports",
+    "settings": "Settings",
+}
+_PAGE_TO_HASH = {v: f"#{k}" for k, v in _VIEW_PARAM_TO_PAGE.items()}
 
 
 def _merge_records(fb_records: List[Dict[str, Any]], is_demo: bool = False) -> List[Dict[str, Any]]:
@@ -169,13 +180,44 @@ def main() -> None:
     if not st.session_state.get("user"):
         restore_session_from_token()
 
-    # STRICT AUTH GATE + Inactivity Auto-Logout (no heavy dashboard imports before login)
-    if check_and_touch_inactivity() or not st.session_state.get("user"):
+    # Sync URL query view parameter for direct refresh/back-button navigation
+    req_view = str(st.query_params.get("view") or "").strip().lower()
+    if req_view in _VIEW_PARAM_TO_PAGE:
+        mapped_pg = _VIEW_PARAM_TO_PAGE[req_view]
+        st.session_state["nav_page"] = mapped_pg
+        if st.session_state.get("view_mode") == "home":
+            if st.session_state.get("user"):
+                st.session_state["view_mode"] = "dashboard"
+            else:
+                st.session_state["post_login_nav"] = mapped_pg
+                st.session_state["post_login_hash"] = f"#{req_view}"
+                st.session_state["view_mode"] = "login"
+    elif req_view == "login" and not st.session_state.get("user"):
+        st.session_state["view_mode"] = "login"
+
+    # Inactivity auto-logout returns cleanly to Login with notice
+    if check_and_touch_inactivity():
+        st.session_state["view_mode"] = "login"
+        try:
+            st.query_params.pop("view", None)
+        except Exception:
+            pass
+
+    view_mode = str(st.session_state.get("view_mode") or "home")
+    if view_mode == "home":
+        from pages.home import render_home
+
+        render_home()
+        return
+
+    # STRICT AUTH GATE before rendering any dashboard data or markup
+    if view_mode == "login" or not st.session_state.get("user"):
         from pages.login import render_login
 
         render_login()
         return
 
+    import streamlit.components.v1 as _components
     from services.firestore import (
         clear_firestore_cache,
         fetch_recent_analyses_cached,
@@ -185,8 +227,13 @@ def main() -> None:
     from ui.icons import lucide_svg
     from ui.theme import STRETCH_KW, inject_theme_css, render_html
 
-    is_dark = st.session_state.get("ui_theme", "dark") == "dark"
+    is_dark = False
     inject_theme_css(is_dark)
+    cur_hash = _PAGE_TO_HASH.get(st.session_state.get("nav_page", "Verify Document"), "#verify")
+    _components.html(
+        f"<script>try{{if(window.parent&&window.parent.location&&window.parent.location.hash!=='{cur_hash}'){{window.parent.history.replaceState(null,'','{cur_hash}');}}}}catch(_){{}}</script>",
+        height=0,
+    )
     user = st.session_state["user"]
 
     is_demo = bool(user.get("is_demo", False))
@@ -251,20 +298,29 @@ def main() -> None:
         st.session_state["_merged_records_cache"] = (cache_sig, all_records)
 
     with st.sidebar:
-        shield_svg = lucide_svg("shield-check", size=18, color="#E3B55B")
+        shield_svg = lucide_svg("shield-check", size=18, color="#FFFFFF")
         render_html(
             f"""
-            <div style="display:flex; align-items:center; gap:11px; padding:4px 4px 16px 4px;">
-                <div style="width:36px; height:36px; border-radius:10px; background:#0B2545; border:1px solid rgba(227,181,91,0.45); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+            <div style="display:flex; align-items:center; gap:11px; padding:4px 4px 14px 4px;">
+                <div style="width:36px; height:36px; border-radius:10px; background:#17573C; border:1px solid rgba(255,255,255,0.28); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
                     {shield_svg}
                 </div>
                 <div>
                     <div style="font-family:var(--font-display); font-size:18px; font-weight:700; color:#FFFFFF; letter-spacing:-0.01em; line-height:1.1;">DocLocker</div>
-                    <div style="font-size:10px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:#E3B55B; margin-top:2px;">Defensive Forensics</div>
+                    <div style="font-size:10px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:#D6E4DC; margin-top:2px;">Defensive Forensics</div>
                 </div>
             </div>
             """
         )
+
+        def _sb_back_home_cb() -> None:
+            st.session_state["view_mode"] = "home"
+            try:
+                st.query_params.pop("view", None)
+            except Exception:
+                pass
+
+        st.button("← Back to home", key="sb_back_home_btn", **STRETCH_KW, on_click=_sb_back_home_cb)
 
         nav_specs = [
             ("Overview", ":material/dashboard:"),
@@ -275,6 +331,11 @@ def main() -> None:
         ]
         def _set_nav(target_page: str) -> None:
             st.session_state["nav_page"] = target_page
+            try:
+                h_slug = _PAGE_TO_HASH.get(target_page, "#verify").lstrip("#")
+                st.query_params["view"] = h_slug
+            except Exception:
+                pass
 
         active_nav = st.session_state.get("nav_page", "Overview")
         for label, mat_icon in nav_specs:
@@ -304,9 +365,9 @@ def main() -> None:
 
         if is_demo:
             render_html(
-                f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:12px; background:rgba(19,49,92,0.72); border:1px solid rgba(227,181,91,0.28); margin-bottom:8px;'>"
-                f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:#E3B55B;'>{lucide_svg('database', 13, 'currentColor')} Demo Mode</span>"
-                f"<span style='font-size:11px; color:#CBD5E1;'>Read-only</span></div>"
+                f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:12px; background:rgba(255,255,255,0.10); border:1px solid rgba(255,255,255,0.18); margin-bottom:8px;'>"
+                f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:#F2D299;'>{lucide_svg('database', 13, 'currentColor')} Demo Mode</span>"
+                f"<span style='font-size:11px; color:#D6E4DC;'>Read-only</span></div>"
             )
             sync_fb = False
             upload_storage = False
@@ -314,15 +375,15 @@ def main() -> None:
             if fb_service.is_connected:
                 proj = html.escape(fb_service.status.project_id or "Cloud")
                 render_html(
-                    f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:12px; background:rgba(19,49,92,0.72); border:1px solid rgba(15,123,108,0.45); margin-bottom:10px;'>"
-                    f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:#34D399;'>{lucide_svg('database', 13, 'currentColor')} Firestore</span>"
-                    f"<span style='font-size:11px; color:#CBD5E1;'>{proj}</span></div>"
+                    f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:12px; background:rgba(255,255,255,0.10); border:1px solid rgba(255,255,255,0.22); margin-bottom:10px;'>"
+                    f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:#FFFFFF;'>{lucide_svg('database', 13, 'currentColor')} Firestore</span>"
+                    f"<span style='font-size:11px; color:#D6E4DC;'>{proj}</span></div>"
                 )
             else:
                 render_html(
-                    f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:12px; background:rgba(19,49,92,0.72); border:1px solid rgba(227,181,91,0.35); margin-bottom:8px;'>"
-                    f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:#E3B55B;'>{lucide_svg('database', 13, 'currentColor')} Local Session</span>"
-                    f"<span style='font-size:11px; color:#CBD5E1;'>Offline</span></div>"
+                    f"<div style='display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:12px; background:rgba(255,255,255,0.10); border:1px solid rgba(255,255,255,0.20); margin-bottom:8px;'>"
+                    f"<span style='display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:#F2D299;'>{lucide_svg('database', 13, 'currentColor')} Local Session</span>"
+                    f"<span style='font-size:11px; color:#D6E4DC;'>Offline</span></div>"
                 )
                 if st.button("Reconnect Firestore", key="sb_reconnect", **STRETCH_KW):
                     st.cache_resource.clear()
@@ -344,14 +405,14 @@ def main() -> None:
 
         st.divider()
 
-        user_svg = lucide_svg("user", size=14, color="#E3B55B")
+        user_svg = lucide_svg("user", size=14, color="#FFFFFF")
         role_lbl = "Read-only Demo" if is_demo else (user.get("email") or "Authenticated")
         render_html(
-            f"<div style='display:flex; align-items:center; gap:10px; padding:10px; border-radius:12px; background:rgba(19,49,92,0.72); border:1px solid rgba(227,181,91,0.22); margin-bottom:8px;'>"
-            f"<div style='width:30px; height:30px; border-radius:8px; background:#0B2545; border:1px solid rgba(227,181,91,0.35); display:flex; align-items:center; justify-content:center; flex-shrink:0;'>{user_svg}</div>"
+            f"<div style='display:flex; align-items:center; gap:10px; padding:10px; border-radius:12px; background:rgba(255,255,255,0.10); border:1px solid rgba(255,255,255,0.18); margin-bottom:8px;'>"
+            f"<div style='width:30px; height:30px; border-radius:8px; background:#17573C; border:1px solid rgba(255,255,255,0.28); display:flex; align-items:center; justify-content:center; flex-shrink:0;'>{user_svg}</div>"
             f"<div style='min-width:0; flex:1;'>"
             f"<div style='font-size:13px; font-weight:600; color:#FFFFFF; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;'>{html.escape(analyst_id)}</div>"
-            f"<div style='font-size:11px; color:#CBD5E1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;'>{html.escape(str(role_lbl))}</div></div></div>"
+            f"<div style='font-size:11px; color:#D6E4DC; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;'>{html.escape(str(role_lbl))}</div></div></div>"
         )
         try:
             logout_clicked = st.button("Logout", icon=":material/logout:", key="sb_logout_btn", **STRETCH_KW)
@@ -361,11 +422,16 @@ def main() -> None:
             from services.auth import clear_user_session_state
 
             clear_user_session_state()
+            st.session_state["view_mode"] = "home"
+            try:
+                st.query_params.pop("view", None)
+            except Exception:
+                pass
             st.rerun()
 
         render_html(
-            "<div style='font-size:11px; color:#CBD5E1; text-align:center; margin-top:14px; letter-spacing:0.04em;'>"
-            "Powered by <span style='color:#E3B55B; font-weight:700;'>Quantum Coders</span></div>"
+            "<div style='font-size:11px; color:#D6E4DC; text-align:center; margin-top:14px; letter-spacing:0.04em;'>"
+            "Powered by <span style='color:#FFFFFF; font-weight:700;'>Quantum Coders</span></div>"
         )
 
     # Lazy Page Routing (only import the active page)

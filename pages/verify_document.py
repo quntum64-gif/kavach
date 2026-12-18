@@ -54,7 +54,7 @@ def render(
 
     render_html(
         "<div class='ds-eyebrow'>Multi-Layer Scan Pipeline</div>"
-        "<h1 class='ds-page-title'>Verify <span class='ds-gold-accent'>Document</span></h1>"
+        "<h1 class='ds-page-title'>Verify <span class='ds-accent-it'>Document</span></h1>"
         "<p class='ds-subtitle'>Select a document template or use Auto-detect to run multi-layer pixel and rule forensics.</p>"
     )
     st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
@@ -78,15 +78,15 @@ def render(
     for idx, dtype in enumerate(DOCUMENT_TYPES):
         icon_name, desc = _DOC_TYPE_META.get(dtype, ("file-text", "Standard document checks"))
         is_sel = dtype == selected_type
-        border_col = "#0F7B6C" if is_sel else "#E2DDD2"
-        bg_col = "#FFFFFF" if is_sel else "#F8F6F1"
-        ico_col = "#0F7B6C" if is_sel else "#9A6C14"
+        border_col = "#17573C" if is_sel else "#E4DFD4"
+        bg_col = "#FFFFFF" if is_sel else "#FAF8F3"
+        ico_col = "#17573C" if is_sel else "#C98A2C"
         with slots[idx]:
             render_html(
-                f"<div style='padding:13px 15px; border-radius:18px; border:1.5px solid {border_col}; background:{bg_col}; margin-bottom:6px; min-height:78px; box-shadow:0 4px 14px rgba(6,24,46,0.12);'>"
-                f"<div style='display:flex; align-items:center; gap:7px; font-size:13px; font-weight:700; color:#10243E;'>"
+                f"<div style='padding:13px 15px; border-radius:18px; border:1.5px solid {border_col}; background:{bg_col}; margin-bottom:6px; min-height:78px; box-shadow:0 4px 12px rgba(20,36,29,0.06);'>"
+                f"<div style='display:flex; align-items:center; gap:7px; font-size:13px; font-weight:700; color:#14241D;'>"
                 f"{lucide_svg(icon_name, 15, ico_col)} {html.escape(dtype)}</div>"
-                f"<div style='font-size:11.5px; color:#5B6B7C; margin-top:4px; line-height:1.35;'>{html.escape(desc)}</div>"
+                f"<div style='font-size:11.5px; color:#55665E; margin-top:4px; line-height:1.35;'>{html.escape(desc)}</div>"
                 "</div>"
             )
             st.button(

@@ -36,7 +36,7 @@ def render(
 
     render_html(
         "<div class='ds-eyebrow'>Audit Archive</div>"
-        "<h1 class='ds-page-title'>Verification <span class='ds-gold-accent'>History</span></h1>"
+        "<h1 class='ds-page-title'>Verification <span class='ds-accent-it'>History</span></h1>"
         "<p class='ds-subtitle'>Complete audit trail of analyzed documents across Cloud Firestore and active session. Click any row to open its report.</p>"
     )
     st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
@@ -254,3 +254,30 @@ def render(
                 unsafe_allow_html=True,
             )
             p3.button("Next →", disabled=cur_pg >= total_pages, key="vh_next", on_click=_vh_set_page, args=(cur_pg + 1,))
+
+    with st.expander("Security & Verification Audit Log", expanded=False):
+        from services.firestore import fetch_recent_audit_events, get_firestore_service
+
+        u_obj = st.session_state.get("user") or {}
+        u_owner = str(u_obj.get("uid") or u_obj.get("email") or analyst_id).strip()
+        audit_rows = fetch_recent_audit_events(
+            get_firestore_service() if fb_connected else None,
+            owner_uid=u_owner,
+            limit=20,
+        )
+        if not audit_rows:
+            st.caption("No audit events recorded in this session yet.")
+        else:
+            st.dataframe(
+                [
+                    {
+                        "Timestamp": str(ev.get("timestamp") or "")[:19].replace("T", " "),
+                        "Event": str(ev.get("event_type") or ""),
+                        "Document / Auth ID": str(ev.get("document_id") or ""),
+                        "Actor": str(ev.get("analyst_id") or ""),
+                    }
+                    for ev in audit_rows
+                ],
+                **STRETCH_KW,
+                hide_index=True,
+            )

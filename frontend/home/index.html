@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DocLocker — Defensive Document Forensics</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" crossorigin />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,600&family=Inter:wght@400;500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,600&family=Inter:wght@400;500;600;700&display=swap" /></noscript>
+<style>
+:root{
+  --green-900:#0E3B28;
+  --green-800:#17573C;
+  --green-700:#1E6E4C;
+  --green-soft:rgba(23,87,60,0.10);
+  --cream-50:#FAF8F3;
+  --cream-100:#F2EFE7;
+  --white:#FFFFFF;
+  --amber:#C98A2C;
+  --amber-soft:#FDF5E6;
+  --ink:#14241D;
+  --muted:#55665E;
+  --border:#E4DFD4;
+  --border-strong:#CEC7B8;
+  --shadow-sm:0 4px 14px rgba(20,36,29,0.06);
+  --shadow-md:0 14px 36px rgba(20,36,29,0.09),0 3px 10px rgba(20,36,29,0.05);
+  --shadow-lg:0 24px 54px rgba(14,59,40,0.14),0 6px 18px rgba(20,36,29,0.06);
+  --font-serif:"Fraunces","Playfair Display",Georgia,serif;
+  --font-sans:"Inter","DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+html{scroll-behavior:smooth;}
+body{
+  font-family:var(--font-sans);
+  background:var(--cream-50);
+  color:var(--ink);
+  line-height:1.55;
+  overflow-x:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+a,button,input,textarea{font-family:inherit;}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{
+  outline:2.5px solid var(--green-800);
+  outline-offset:2px;
+}
+
+/* Sticky Top Navbar */
+.navbar{
+  position:sticky;top:0;z-index:50;
+  background:rgba(250,248,243,0.94);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  border-bottom:1px solid var(--border);
+}
+.nav-inner{
+  max-width:1240px;margin:0 auto;padding:12px 24px;
+  display:flex;align-items:center;justify-content:space-between;gap:16px;
+}
+.brand{
+  display:flex;align-items:center;gap:11px;text-decoration:none;color:var(--ink);flex-shrink:0;
+}
+.brand-tile{
+  width:40px;height:40px;border-radius:12px;
+  background:var(--green-800);color:var(--white);
+  display:grid;place-items:center;box-shadow:0 6px 16px rgba(23,87,60,0.22);
+}
+.brand-title{font-family:var(--font-serif);font-size:21px;font-weight:700;line-height:1.1;color:var(--ink);}
+.brand-sub{font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-top:2px;}
+
+.nav-links{display:flex;align-items:center;gap:6px;}
+.nav-link{
+  padding:8px 15px;border-radius:9999px;font-size:13.5px;font-weight:600;
+  color:var(--muted);text-decoration:none;min-height:40px;
+  display:inline-flex;align-items:center;
+  transition:background-color .18s ease,color .18s ease;
+}
+.nav-link:hover{color:var(--ink);background:var(--cream-100);}
+.nav-link.is-active{background:var(--green-800);color:var(--white);}
+
+.nav-actions{display:flex;align-items:center;gap:10px;flex-shrink:0;}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:44px;padding:10px 20px;border-radius:9999px;
+  font-size:14px;font-weight:600;cursor:pointer;border:1.5px solid transparent;text-decoration:none;
+  transition:transform .2s cubic-bezier(.22,1,.36,1),background-color .18s ease,border-color .18s ease,box-shadow .18s ease;
+}
+.btn-primary{
+  background:var(--green-800);color:var(--white);box-shadow:0 8px 20px rgba(23,87,60,0.24);
+}
+.btn-primary:hover{background:var(--green-900);transform:translateY(-2px);box-shadow:0 12px 26px rgba(14,59,40,0.28);}
+.btn-outline{
+  background:var(--white);color:var(--ink);border-color:var(--border-strong);box-shadow:var(--shadow-sm);
+}
+.btn-outline:hover{border-color:var(--green-800);background:var(--cream-100);transform:translateY(-2px);}
+.user-chip{
+  display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:9999px;
+  background:var(--white);border:1px solid var(--border);font-size:13px;font-weight:600;color:var(--ink);
+}
+.user-dot{width:8px;height:8px;border-radius:50%;background:var(--green-800);}
+
+.mobile-toggle{
+  display:none;width:44px;height:44px;border-radius:12px;border:1.5px solid var(--border-strong);
+  background:var(--white);color:var(--ink);place-items:center;cursor:pointer;
+}
+.mobile-drawer{
+  display:none;padding:12px 24px 18px;border-top:1px solid var(--border);background:var(--cream-50);
+  flex-direction:column;gap:8px;
+}
+.mobile-drawer.open{display:flex;}
+
+/* Shared Section Spacing & Typography */
+.container{max-width:1240px;margin:0 auto;padding:0 24px;}
+.section{padding:72px 0;}
+.eyebrow{
+  display:inline-flex;align-items:center;gap:8px;
+  font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--green-800);margin-bottom:10px;
+}
+.eyebrow-bar{width:18px;height:2px;border-radius:99px;background:var(--amber);display:inline-block;}
+.sec-heading{
+  font-family:var(--font-serif);font-size:clamp(28px,3.2vw,40px);font-weight:700;
+  line-height:1.15;letter-spacing:-0.015em;color:var(--ink);
+}
+.sec-sub{font-size:15.5px;color:var(--muted);max-width:600px;margin-top:10px;}
+
+/* Hero Section */
+.hero{padding:64px 0 56px;}
+.hero-grid{
+  display:grid;grid-template-columns:1.15fr 0.85fr;gap:48px;align-items:center;
+}
+.hero-title{
+  font-family:var(--font-serif);font-size:clamp(36px,4.4vw,56px);font-weight:700;
+  line-height:1.08;letter-spacing:-0.02em;color:var(--ink);
+}
+.hero-title em{
+  font-style:italic;color:var(--green-800);font-weight:600;
+}
+.hero-sub{
+  font-size:16.5px;color:var(--muted);margin-top:18px;max-width:540px;line-height:1.65;
+}
+.hero-ctas{
+  display:flex;flex-wrap:wrap;gap:12px;margin-top:28px;
+}
+.hero-ctas .btn{min-height:50px;padding:12px 24px;}
+
+/* Hero Right: Calm Layered Document Stack Card (No Dashboard Data) */
+.hero-visual{
+  position:relative;perspective:1100px;display:flex;justify-content:center;
+}
+.stack-scene{
+  position:relative;width:100%;max-width:440px;padding:28px;border-radius:26px;
+  background:linear-gradient(155deg,var(--green-800) 0%,var(--green-900) 100%);
+  box-shadow:var(--shadow-lg);color:var(--white);
+  transform-style:preserve-3d;
+  transition:transform .3s cubic-bezier(.22,1,.36,1);
+}
+.stack-scene:hover{transform:translateY(-4px) rotateX(2deg) rotateY(-2deg);}
+.stack-card-back{
+  background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.22);
+  border-radius:16px;padding:14px 16px;margin-bottom:12px;
+}
+.stack-card-front{
+  background:var(--white);color:var(--ink);border-radius:18px;padding:20px;
+  box-shadow:0 16px 34px rgba(14,59,40,0.28);border:1px solid var(--border);
+}
+.stack-row{
+  display:flex;align-items:center;justify-content:space-between;padding:9px 0;
+  border-bottom:1px solid var(--border);font-size:13px;
+}
+.stack-row:last-child{border-bottom:none;padding-bottom:0;}
+.pill-badge{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:9999px;
+  font-size:11.5px;font-weight:600;
+}
+.pill-ok{background:#E6F3EC;color:#125036;}
+.pill-warm{background:var(--amber-soft);color:#8A5A12;}
+
+/* Stats Strip */
+.stats-grid{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-top:8px;
+}
+.stat-card{
+  background:var(--white);border:1px solid var(--border);border-radius:20px;
+  padding:22px 24px;box-shadow:var(--shadow-sm);
+  transition:transform .22s cubic-bezier(.22,1,.36,1),box-shadow .22s ease;
+}
+.stat-card:hover{transform:translateY(-3px);box-shadow:var(--shadow-md);}
+.stat-val{font-family:var(--font-serif);font-size:30px;font-weight:700;color:var(--green-800);line-height:1.1;}
+.stat-lbl{font-size:12.5px;font-weight:600;color:var(--ink);margin-top:6px;}
+.stat-desc{font-size:12px;color:var(--muted);margin-top:3px;}
+
+/* 4-Step Pipeline Grid */
+.steps-grid{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-top:32px;
+}
+.card-elevated{
+  background:var(--white);border:1px solid var(--border);border-radius:22px;padding:24px;
+  box-shadow:var(--shadow-sm);
+  transition:transform .24s cubic-bezier(.22,1,.36,1),box-shadow .24s ease,border-color .24s ease;
+}
+.card-elevated:hover{
+  transform:translateY(-4px) rotateX(1.5deg);
+  box-shadow:var(--shadow-md);border-color:rgba(23,87,60,0.32);
+}
+.step-num{
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:4px 11px;border-radius:9999px;background:var(--amber-soft);color:#8A5A12;
+  font-size:11px;font-weight:700;letter-spacing:.08em;margin-bottom:14px;
+}
+.ico-box{
+  width:42px;height:42px;border-radius:12px;background:var(--green-soft);color:var(--green-800);
+  display:grid;place-items:center;margin-bottom:14px;
+}
+.card-h{font-family:var(--font-serif);font-size:19px;font-weight:700;color:var(--ink);margin-bottom:8px;}
+.card-p{font-size:13.5px;color:var(--muted);line-height:1.55;}
+
+/* Features Filter Pills + Grid */
+.filter-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px;}
+.filter-pill{
+  min-height:40px;padding:8px 16px;border-radius:9999px;border:1.5px solid var(--border-strong);
+  background:var(--white);color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;
+  transition:all .18s ease;
+}
+.filter-pill:hover{border-color:var(--green-800);color:var(--ink);}
+.filter-pill.is-active{background:var(--green-800);color:var(--white);border-color:var(--green-800);}
+.feat-grid{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:24px;
+}
+
+/* FAQ Accordion */
+.faq-list{margin-top:28px;display:flex;flex-direction:column;gap:12px;max-width:860px;}
+.faq-item{
+  background:var(--white);border:1px solid var(--border);border-radius:18px;
+  padding:4px 20px;box-shadow:var(--shadow-sm);
+}
+.faq-item summary{
+  list-style:none;cursor:pointer;padding:16px 0;font-weight:600;font-size:15px;color:var(--ink);
+  display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;
+}
+.faq-item summary::-webkit-details-marker{display:none;}
+.faq-plus{color:var(--green-800);transition:transform .2s ease;flex-shrink:0;}
+.faq-item[open] .faq-plus{transform:rotate(45deg);}
+.faq-body{padding:0 0 18px;font-size:14px;color:var(--muted);line-height:1.6;}
+
+/* Contact Card */
+.contact-card{
+  background:var(--white);border:1px solid var(--border);border-radius:24px;
+  padding:32px;box-shadow:var(--shadow-md);
+  display:grid;grid-template-columns:1fr 1.15fr;gap:32px;margin-top:28px;
+}
+.input-ctrl{
+  width:100%;min-height:48px;padding:12px 14px;border-radius:12px;
+  border:1.5px solid var(--border);background:var(--cream-50);color:var(--ink);
+  font-size:14px;margin-top:6px;margin-bottom:14px;
+}
+.input-ctrl:focus{border-color:var(--green-800);background:var(--white);}
+.lbl-sm{font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);}
+
+/* Footer */
+.footer{
+  background:var(--green-900);color:#E5ECE8;padding:48px 0 32px;margin-top:40px;
+}
+.footer-grid{
+  display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:32px;padding-bottom:28px;
+  border-bottom:1px solid rgba(255,255,255,0.14);
+}
+.footer-link{
+  display:block;color:#C8D8CE;text-decoration:none;font-size:13.5px;margin-top:8px;cursor:pointer;
+  background:none;border:none;text-align:left;padding:2px 0;
+}
+.footer-link:hover{color:var(--white);text-decoration:underline;}
+.footer-bottom{
+  padding-top:20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  font-size:12px;color:#B5C8BD;
+}
+
+/* Floating Back-to-Top */
+.back-top{
+  position:fixed;right:24px;bottom:24px;z-index:60;
+  width:46px;height:46px;border-radius:50%;border:1.5px solid rgba(255,255,255,0.25);
+  background:var(--green-800);color:var(--white);box-shadow:var(--shadow-md);
+  display:grid;place-items:center;cursor:pointer;
+  opacity:0;pointer-events:none;transform:translateY(10px);
+  transition:opacity .22s ease,transform .22s ease,background-color .18s ease;
+}
+.back-top.visible{opacity:1;pointer-events:auto;transform:translateY(0);}
+.back-top:hover{background:var(--green-900);transform:translateY(-2px);}
+
+/* Scroll Reveal & Hero Stagger */
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px);}to{opacity:1;transform:translateY(0);}}
+.stagger-1{animation:fadeUp .65s cubic-bezier(.22,1,.36,1) .04s both;}
+.stagger-2{animation:fadeUp .65s cubic-bezier(.22,1,.36,1) .12s both;}
+.stagger-3{animation:fadeUp .65s cubic-bezier(.22,1,.36,1) .20s both;}
+.stagger-4{animation:fadeUp .65s cubic-bezier(.22,1,.36,1) .28s both;}
+.reveal{opacity:0;transform:translateY(16px);transition:opacity .55s cubic-bezier(.22,1,.36,1),transform .55s cubic-bezier(.22,1,.36,1);}
+.reveal.in-view{opacity:1;transform:translateY(0);}
+.hidden{display:none!important;}
+
+@media (max-width:980px){
+  .nav-links,.nav-actions{display:none;}
+  .mobile-toggle{display:grid;}
+  .hero-grid,.contact-card,.footer-grid{grid-template-columns:1fr;}
+  .stats-grid,.steps-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .feat-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media (max-width:600px){
+  .section{padding:52px 0;}
+  .hero{padding:40px 0 36px;}
+  .stats-grid,.steps-grid,.feat-grid{grid-template-columns:1fr;}
+  .hero-ctas .btn{width:100%;}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto;}
+  *,*::before,*::after{animation:none!important;transition:none!important;}
+  .reveal{opacity:1!important;transform:none!important;}
+}
+</style>
+</head>
+<body>
+<header class="navbar">
+  <div class="nav-inner">
+    <a href="#top" class="brand">
+      <div class="brand-tile" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+      </div>
+      <div>
+        <div class="brand-title">DocLocker</div>
+        <div class="brand-sub">Defensive Forensics Console</div>
+      </div>
+    </a>
+
+    <nav class="nav-links" aria-label="Primary navigation">
+      <a href="#top" class="nav-link is-active" data-spy="top">Home</a>
+      <a href="#how-it-works" class="nav-link" data-spy="how-it-works">How it works</a>
+      <a href="#features" class="nav-link" data-spy="features">Features</a>
+      <a href="#faq" class="nav-link" data-spy="faq">FAQ</a>
+      <a href="#contact" class="nav-link" data-spy="contact">Contact</a>
+    </nav>
+
+    <div class="nav-actions" id="navActions">
+      <button type="button" class="btn btn-outline" id="navLoginBtn">Login</button>
+      <button type="button" class="btn btn-primary" data-route="Verify Document" data-hash="#verify">Verify Document</button>
+    </div>
+
+    <button type="button" class="mobile-toggle" id="mobileToggle" aria-label="Toggle navigation menu" aria-expanded="false">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+    </button>
+  </div>
+
+  <div class="mobile-drawer" id="mobileDrawer">
+    <a href="#top" class="nav-link" data-spy="top">Home</a>
+    <a href="#how-it-works" class="nav-link" data-spy="how-it-works">How it works</a>
+    <a href="#features" class="nav-link" data-spy="features">Features</a>
+    <a href="#faq" class="nav-link" data-spy="faq">FAQ</a>
+    <a href="#contact" class="nav-link" data-spy="contact">Contact</a>
+    <div id="mobileAuthRow" style="display:flex;gap:8px;margin-top:6px;">
+      <button type="button" class="btn btn-outline" id="mobLoginBtn" style="flex:1;">Login</button>
+      <button type="button" class="btn btn-primary" data-route="Verify Document" data-hash="#verify" style="flex:1;">Verify Document</button>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="container hero-grid">
+      <div>
+        <div class="eyebrow stagger-1"><span class="eyebrow-bar"></span>Forensic Document Verification</div>
+        <h1 class="hero-title stagger-2">Verify every document <em>with forensic certainty.</em></h1>
+        <p class="hero-sub stagger-3">Metadata audit, visual ELA tamper detection, OCR extraction, and deterministic risk scoring in one workspace.</p>
+        <div class="hero-ctas stagger-4">
+          <button type="button" class="btn btn-primary" data-route="Verify Document" data-hash="#verify">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/></svg>
+            Verify Document
+          </button>
+          <button type="button" class="btn btn-outline" data-route="Reports" data-hash="#reports">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            My Reports
+          </button>
+          <button type="button" class="btn btn-outline" data-route="Verification History" data-hash="#history">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+            Analytics / History
+          </button>
+        </div>
+      </div>
+
+      <div class="hero-visual stagger-3" aria-hidden="true">
+        <div class="stack-scene">
+          <div class="stack-card-back">
+            <div style="font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;opacity:.85;">Pipeline Overview</div>
+            <div style="font-size:14px;font-weight:600;margin-top:4px;">Deterministic Multi-Layer Audit</div>
+          </div>
+          <div class="stack-card-front">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+              <span style="font-family:var(--font-serif);font-size:16px;font-weight:700;color:var(--ink);">Verification Blueprint</span>
+              <span class="pill-badge pill-ok">0–100 Scale</span>
+            </div>
+            <div class="stack-row"><span>1. Metadata &amp; PDF Structure</span><span class="pill-badge pill-ok">Audit</span></div>
+            <div class="stack-row"><span>2. Error Level &amp; Noise Analysis</span><span class="pill-badge pill-ok">Pixel</span></div>
+            <div class="stack-row"><span>3. Spatial OCR &amp; Checksums</span><span class="pill-badge pill-ok">Rules</span></div>
+            <div class="stack-row"><span>4. Tamper-Evident PDF Report</span><span class="pill-badge pill-warm">SHA-256</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top:16px;padding-bottom:32px;">
+    <div class="container">
+      <div class="stats-grid reveal">
+        <div class="stat-card">
+          <div class="stat-val">4 Layers</div>
+          <div class="stat-lbl">Forensic Pipeline</div>
+          <div class="stat-desc">Metadata, ELA pixels, OCR &amp; rules</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val">6 Templates</div>
+          <div class="stat-lbl">Auto-Classified Types</div>
+          <div class="stat-desc">Invoices, marksheets, IDs, banks &amp; UPI</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val">SHA-256</div>
+          <div class="stat-lbl">Duplicate &amp; Replay Guard</div>
+          <div class="stat-desc">Cryptographic + perceptual dHash match</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val">0–100</div>
+          <div class="stat-lbl">Explainable Risk Score</div>
+          <div class="stat-desc">Weighted signals with exact bounding boxes</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="how-it-works">
+    <div class="container">
+      <div class="reveal">
+        <div class="eyebrow"><span class="eyebrow-bar"></span>How It Works</div>
+        <h2 class="sec-heading">Four-stage verification pipeline</h2>
+        <p class="sec-sub">Every uploaded PDF or image passes through four deterministic inspection stages before a risk score is assigned.</p>
+      </div>
+      <div class="steps-grid">
+        <article class="card-elevated reveal">
+          <span class="step-num">STEP 01</span>
+          <div class="ico-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>
+          <h3 class="card-h">Metadata Audit</h3>
+          <p class="card-p">Inspects magic bytes, PDF %%EOF incremental saves, creation vs. modification drift, EXIF tags, and font subsets.</p>
+        </article>
+        <article class="card-elevated reveal">
+          <span class="step-num">STEP 02</span>
+          <div class="ico-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></div>
+          <h3 class="card-h">ELA Tamper Detection</h3>
+          <p class="card-p">Analyzes Error Level Analysis residuals, watermark-masked local noise variance, ORB cloning, and numeric whiteouts.</p>
+        </article>
+        <article class="card-elevated reveal">
+          <span class="step-num">STEP 03</span>
+          <div class="ico-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg></div>
+          <h3 class="card-h">OCR Extraction</h3>
+          <p class="card-p">Extracts text and spatial row tokens via PyMuPDF and RapidOCR, validating GSTIN Mod-36, Aadhaar Verhoeff, PAN, and arithmetic.</p>
+        </article>
+        <article class="card-elevated reveal">
+          <span class="step-num">STEP 04</span>
+          <div class="ico-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></div>
+          <h3 class="card-h">Risk Scoring</h3>
+          <p class="card-p">Combines multi-signal evidence into a reproducible 0–100 score, Low/Review/High verdict, and downloadable PDF audit report.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="features">
+    <div class="container">
+      <div class="reveal">
+        <div class="eyebrow"><span class="eyebrow-bar"></span>Capabilities</div>
+        <h2 class="sec-heading">Designed for accuracy and explainability</h2>
+        <div class="filter-row" role="tablist" aria-label="Filter features">
+          <button type="button" class="filter-pill is-active" data-filter="all">All Features</button>
+          <button type="button" class="filter-pill" data-filter="visual">Visual Forensics</button>
+          <button type="button" class="filter-pill" data-filter="rules">Content Rules</button>
+          <button type="button" class="filter-pill" data-filter="security">Security &amp; Audit</button>
+        </div>
+      </div>
+
+      <div class="feat-grid" id="featGrid">
+        <article class="card-elevated reveal" data-cat="visual">
+          <div class="ico-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></div>
+          <h3 class="card-h">Watermark-Aware ELA</h3>
+          <p class="card-p">Masks institutional seals and pale watermarks before computing ELA contours, eliminating false alarms on authentic documents.</p>
+        </article>
+        <article class="card-elevated reveal" data-cat="rules">
+          <div class="ico-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div>
+          <h3 class="card-h">Row Arithmetic &amp; Checksums</h3>
+          <p class="card-p">Cross-checks marksheet internal+external totals, invoice tax slabs, bank running balances, and Indian ID checksums.</p>
+        </article>
+        <article class="card-elevated reveal" data-cat="security">
+          <div class="ico-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+          <h3 class="card-h">Per-User Isolation &amp; Redaction</h3>
+          <p class="card-p">Masks sensitive Aadhaar, PAN, and bank digits before persistence and scopes every saved record and report strictly to its owner.</p>
+        </article>
+        <article class="card-elevated reveal" data-cat="visual">
+          <div class="ico-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg></div>
+          <h3 class="card-h">Multi-Signal Region Localization</h3>
+          <p class="card-p">Highlights exact edited regions with IND badges only when corroborating signals agree, avoiding noisy single-pixel boxes.</p>
+        </article>
+        <article class="card-elevated reveal" data-cat="rules">
+          <div class="ico-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><path d="M3 14h7v7H3z"/></svg></div>
+          <h3 class="card-h">QR &amp; Duplicate Detection</h3>
+          <p class="card-p">Decodes embedded QR payloads and catches duplicate SHA-256 uploads, UTR replays, and visually modified near-duplicates.</p>
+        </article>
+        <article class="card-elevated reveal" data-cat="security">
+          <div class="ico-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></svg></div>
+          <h3 class="card-h">Tamper-Evident Reports</h3>
+          <p class="card-p">Exports PDF and JSON forensic briefs embedding the SHA-256 file hash, timestamp, rule table, and annotated evidence image.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq">
+    <div class="container">
+      <div class="reveal">
+        <div class="eyebrow"><span class="eyebrow-bar"></span>FAQ</div>
+        <h2 class="sec-heading">Common questions</h2>
+      </div>
+      <div class="faq-list reveal">
+        <details class="faq-item" open>
+          <summary>Which file formats and document types are supported? <span class="faq-plus">+</span></summary>
+          <div class="faq-body">DocLocker accepts PDF, JPG, JPEG, and PNG files up to 15 MB (and up to 10 PDF pages) validated by binary magic bytes. Built-in templates cover Business Invoices, Bank Statements, UPI Payment Screenshots, Academic Marksheets, Government IDs, and Payslips, plus universal checks for any general document.</div>
+        </details>
+        <details class="faq-item">
+          <summary>Does a High Risk score prove forgery on its own? <span class="faq-plus">+</span></summary>
+          <div class="faq-body">No. DocLocker is a defensive triage console. Visual artifacts like ELA or local noise can be caused by normal scanning or re-saving, so every finding lists its exact rationale and score points for human analyst verification.</div>
+        </details>
+        <details class="faq-item">
+          <summary>How is sensitive PII handled during analysis and storage? <span class="faq-plus">+</span></summary>
+          <div class="faq-body">Aadhaar, PAN, Driving Licence, and bank account digits are masked before audit logs and Firestore summaries are saved, and all dashboard records are strictly isolated per authenticated user account.</div>
+        </details>
+        <details class="faq-item">
+          <summary>Why might first-time sign-in take a few seconds? <span class="faq-plus">+</span></summary>
+          <div class="faq-body">On free cloud tiers, the container wakes from idle spin-down on the first request. DocLocker shows a calm progress status while establishing the workspace and Firestore connection.</div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="contact">
+    <div class="container">
+      <div class="reveal">
+        <div class="eyebrow"><span class="eyebrow-bar"></span>Contact</div>
+        <h2 class="sec-heading">Workspace &amp; security support</h2>
+      </div>
+      <div class="contact-card reveal">
+        <div>
+          <h3 class="card-h" style="font-size:22px;">Quantum Coders Forensics Team</h3>
+          <p class="card-p" style="margin-top:8px;">Need help configuring Firebase authentication, custom institutional templates, or false-positive calibration for your document workflows?</p>
+          <div style="margin-top:20px;display:flex;flex-direction:column;gap:10px;font-size:13.5px;color:var(--ink);">
+            <div><strong>Verification Limits:</strong> 15 MB max · PDF, JPG, PNG</div>
+            <div><strong>Retention Policy:</strong> In-memory scan buffers cleared immediately after processing</div>
+            <div><strong>Version:</strong> <span id="contactVer">2.1.0</span></div>
+          </div>
+        </div>
+        <form id="contactForm" novalidate>
+          <label class="lbl-sm" for="cName">Your Name</label>
+          <input class="input-ctrl" id="cName" type="text" placeholder="Analyst name" required />
+          <label class="lbl-sm" for="cEmail">Work Email</label>
+          <input class="input-ctrl" id="cEmail" type="email" placeholder="analyst@organization.com" required />
+          <label class="lbl-sm" for="cMsg">Message</label>
+          <textarea class="input-ctrl" id="cMsg" rows="3" placeholder="Tell us about your document verification use case..." required></textarea>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Send Message</button>
+          <div id="contactNote" style="margin-top:10px;font-size:13px;font-weight:600;color:var(--green-800);display:none;"></div>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div>
+        <div style="font-family:var(--font-serif);font-size:22px;font-weight:700;color:#FFFFFF;">DocLocker</div>
+        <p style="font-size:13px;color:#C8D8CE;margin-top:8px;max-width:360px;line-height:1.6;">Defensive Document Forensics Console by Quantum Coders. Heuristic analysis and rule verification for human-in-the-loop review.</p>
+      </div>
+      <div>
+        <div style="font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#F2EFE7;">Workspace Routes</div>
+        <button type="button" class="footer-link" data-route="Verify Document" data-hash="#verify">Verify Document</button>
+        <button type="button" class="footer-link" data-route="Reports" data-hash="#reports">My Reports</button>
+        <button type="button" class="footer-link" data-route="Verification History" data-hash="#history">Analytics / History</button>
+      </div>
+      <div>
+        <div style="font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#F2EFE7;">Documentation</div>
+        <a href="#how-it-works" class="footer-link">How it works</a>
+        <a href="#features" class="footer-link">Features</a>
+        <a href="#faq" class="footer-link">FAQ</a>
+        <a href="#contact" class="footer-link">Contact</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>Powered by Quantum Coders</span>
+      <span id="verSpan">v2.1.0</span>
+    </div>
+  </div>
+</footer>
+
+<button type="button" class="back-top" id="backToTop" aria-label="Back to top">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="18 15 12 9 6 15"/></svg>
+</button>
+
+<script>
+(function(){
+  "use strict";
+  function postMsg(type,extra){
+    var msg=Object.assign({isStreamlitMessage:true,type:type},extra||{});
+    window.parent.postMessage(msg,"*");
+  }
+  function sendHeight(){
+    postMsg("streamlit:setFrameHeight",{height:Math.max(window.innerHeight,document.documentElement.scrollHeight)});
+  }
+  function sendVal(v){
+    postMsg("streamlit:setComponentValue",{value:v});
+  }
+
+  var reqSeq=0;
+  var hasRendered=false;
+
+  function syncParentHash(h){
+    if(!h)return;
+    try{
+      if(window.parent&&window.parent.location&&window.parent.location.hash!==h){
+        window.parent.history.pushState(null,"",h);
+      }
+    }catch(_){
+      try{window.parent.location.hash=h;}catch(__){}
+    }
+  }
+
+  function navigateToRoute(target,hashVal){
+    reqSeq++;
+    syncParentHash(hashVal||"");
+    sendVal({action:"nav",target:target,hash:hashVal||"",nonce:"nav_"+Date.now()+"_"+reqSeq});
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-route]"),function(btn){
+    btn.addEventListener("click",function(){
+      navigateToRoute(btn.getAttribute("data-route"),btn.getAttribute("data-hash"));
+    });
+  });
+
+  function triggerLogin(){
+    reqSeq++;
+    syncParentHash("#login");
+    sendVal({action:"login",hash:"#login",nonce:"lgn_"+Date.now()+"_"+reqSeq});
+  }
+  function triggerLogout(){
+    reqSeq++;
+    syncParentHash("#home");
+    sendVal({action:"logout",hash:"#home",nonce:"out_"+Date.now()+"_"+reqSeq});
+  }
+
+  var navLoginBtn=document.getElementById("navLoginBtn");
+  var mobLoginBtn=document.getElementById("mobLoginBtn");
+  if(navLoginBtn)navLoginBtn.addEventListener("click",triggerLogin);
+  if(mobLoginBtn)mobLoginBtn.addEventListener("click",triggerLogin);
+
+  /* Mobile Menu Drawer */
+  var mobileToggle=document.getElementById("mobileToggle");
+  var mobileDrawer=document.getElementById("mobileDrawer");
+  mobileToggle.addEventListener("click",function(){
+    var isOpen=mobileDrawer.classList.toggle("open");
+    mobileToggle.setAttribute("aria-expanded",isOpen?"true":"false");
+  });
+  Array.prototype.forEach.call(mobileDrawer.querySelectorAll("a"),function(a){
+    a.addEventListener("click",function(){
+      mobileDrawer.classList.remove("open");
+      mobileToggle.setAttribute("aria-expanded","false");
+    });
+  });
+
+  /* Feature Category Filter Pills */
+  var filterPills=Array.prototype.slice.call(document.querySelectorAll(".filter-pill"));
+  var featCards=Array.prototype.slice.call(document.querySelectorAll("#featGrid [data-cat]"));
+  filterPills.forEach(function(pill){
+    pill.addEventListener("click",function(){
+      var f=pill.getAttribute("data-filter");
+      filterPills.forEach(function(p){p.classList.toggle("is-active",p===pill);});
+      featCards.forEach(function(c){
+        var show=f==="all"||c.getAttribute("data-cat")===f;
+        c.classList.toggle("hidden",!show);
+      });
+    });
+  });
+
+  /* Contact Form */
+  var contactForm=document.getElementById("contactForm");
+  var contactNote=document.getElementById("contactNote");
+  contactForm.addEventListener("submit",function(e){
+    e.preventDefault();
+    var em=document.getElementById("cEmail").value.trim();
+    var nm=document.getElementById("cName").value.trim();
+    if(nm.length<2||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){
+      contactNote.style.color="#B42318";
+      contactNote.textContent="Please provide your name and a valid work email address.";
+      contactNote.style.display="block";
+      return;
+    }
+    contactNote.style.color="#17573C";
+    contactNote.textContent="Inquiry logged for Quantum Coders workspace team.";
+    contactNote.style.display="block";
+    contactForm.reset();
+  });
+
+  /* Scroll Reveal & Active Nav Pill + Back-to-Top */
+  var backBtn=document.getElementById("backToTop");
+  window.addEventListener("scroll",function(){
+    backBtn.classList.toggle("visible",window.scrollY>320);
+  },{passive:true});
+  backBtn.addEventListener("click",function(){window.scrollTo({top:0,behavior:"smooth"});});
+
+  var reveals=Array.prototype.slice.call(document.querySelectorAll(".reveal"));
+  if("IntersectionObserver" in window){
+    var io=new IntersectionObserver(function(entries){
+      entries.forEach(function(en){
+        if(en.isIntersecting){en.target.classList.add("in-view");io.unobserve(en.target);}
+      });
+    },{threshold:0.12});
+    reveals.forEach(function(el){io.observe(el);});
+  }else{
+    reveals.forEach(function(el){el.classList.add("in-view");});
+  }
+
+  var spyLinks=Array.prototype.slice.call(document.querySelectorAll(".nav-links .nav-link[data-spy]"));
+  var spyTargets=["top","how-it-works","features","faq","contact"].map(function(id){return document.getElementById(id);}).filter(Boolean);
+  if("IntersectionObserver" in window&&spyTargets.length){
+    var spyIo=new IntersectionObserver(function(entries){
+      entries.forEach(function(en){
+        if(en.isIntersecting){
+          var id=en.target.id;
+          spyLinks.forEach(function(l){l.classList.toggle("is-active",l.getAttribute("data-spy")===id);});
+        }
+      });
+    },{rootMargin:"-30% 0px -55% 0px"});
+    spyTargets.forEach(function(el){spyIo.observe(el);});
+  }
+
+  /* Sync Logged-in vs Logged-out Header + Respect Parent URL Hash Routes (#verify, #reports, #history, #login) */
+  function renderAuthHeader(a){
+    var navAct=document.getElementById("navActions");
+    var mobRow=document.getElementById("mobileAuthRow");
+    if(a.logged_in){
+      var uname=(a.user_name||"Analyst").replace(/[<>&"']/g,"");
+      navAct.innerHTML='<span class="user-chip"><span class="user-dot"></span>'+uname+'</span>'+
+        '<button type="button" class="btn btn-primary" id="navWsBtn">Workspace</button>'+
+        '<button type="button" class="btn btn-outline" id="navOutBtn">Logout</button>';
+      document.getElementById("navWsBtn").addEventListener("click",function(){navigateToRoute("Verify Document","#verify");});
+      document.getElementById("navOutBtn").addEventListener("click",triggerLogout);
+      mobRow.innerHTML='<button type="button" class="btn btn-primary" id="mobWsBtn" style="flex:1;">Workspace</button>'+
+        '<button type="button" class="btn btn-outline" id="mobOutBtn" style="flex:1;">Logout</button>';
+      document.getElementById("mobWsBtn").addEventListener("click",function(){navigateToRoute("Verify Document","#verify");});
+      document.getElementById("mobOutBtn").addEventListener("click",triggerLogout);
+    }
+  }
+
+  var hashHandled=false;
+  function checkParentHash(){
+    if(hashHandled)return;
+    try{
+      var h=(window.parent.location.hash||"").toLowerCase();
+      var map={"#verify":"Verify Document","#reports":"Reports","#history":"Verification History","#overview":"Overview","#settings":"Settings"};
+      if(map[h]){hashHandled=true;navigateToRoute(map[h],h);}
+      else if(h==="#login"){hashHandled=true;triggerLogin();}
+    }catch(_){}
+  }
+
+  window.addEventListener("message",function(event){
+    var d=event.data;
+    if(!d||d.type!=="streamlit:render")return;
+    hasRendered=true;
+    var a=d.args||{};
+    if(a.version){
+      document.getElementById("verSpan").textContent="v"+a.version;
+      document.getElementById("contactVer").textContent=a.version;
+    }
+    renderAuthHeader(a);
+    checkParentHash();
+    sendHeight();
+  });
+
+  postMsg("streamlit:componentReady",{apiVersion:1});
+  var readyTries=0;
+  var readyTimer=setInterval(function(){
+    readyTries++;
+    if(hasRendered||readyTries>=8){clearInterval(readyTimer);return;}
+    postMsg("streamlit:componentReady",{apiVersion:1});
+  },300);
+  sendHeight();
+})();
+</script>
+</body>
+</html>

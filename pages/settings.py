@@ -103,24 +103,11 @@ def render(
 
     with c2:
         with st.container(border=True):
-            render_html("<div class='ds-section-title' style='margin-bottom:4px;'>Appearance &amp; Scan Defaults</div>")
+            render_html("<div class='ds-section-title' style='margin-bottom:4px;'>Scan Defaults &amp; Behavior</div>")
             render_html(
                 "<div style='font-size:12px; color:var(--muted); margin-bottom:12px;'>"
-                "Customize workspace theme and default verification behavior.</div>"
+                "Customize default verification templates and forensic inspection options.</div>"
             )
-
-            cur_theme = st.session_state.get("ui_theme", "dark")
-            theme_choice = st.radio(
-                "Theme Mode",
-                options=["dark", "light"],
-                index=0 if cur_theme == "dark" else 1,
-                format_func=lambda t: "Dark Mode" if t == "dark" else "Light Mode",
-                horizontal=True,
-                key="st_radio_theme",
-            )
-            if theme_choice != cur_theme:
-                st.session_state["ui_theme"] = theme_choice
-                st.rerun()
 
             cur_dtype = st.session_state.get("selected_doc_type", DOCUMENT_TYPES[0])
             if cur_dtype not in DOCUMENT_TYPES:
@@ -259,6 +246,6 @@ def render(
         st.caption(fb_service.status.message)
 
     render_html(
-        "<div style='font-size:12px; color:var(--canvas-muted); text-align:center; margin-top:22px; padding:8px 0; letter-spacing:0.04em;'>"
-        "Powered by <span style='color:var(--eyebrow-fg); font-weight:700;'>Quantum Coders</span></div>"
+        "<div style='font-size:12px; color:var(--muted); text-align:center; margin-top:22px; padding:8px 0; letter-spacing:0.04em;'>"
+        "Powered by <span style='color:var(--green-800); font-weight:700;'>Quantum Coders</span></div>"
     )

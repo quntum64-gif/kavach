@@ -8,11 +8,13 @@ toolbarMode = "minimal"
 [server]
 headless = true
 port = 8501
+enableCORS = false
+enableXsrfProtection = true
 
 [theme]
 base = "light"
-primaryColor = "#0F7B6C"
-backgroundColor = "#0B2545"
+primaryColor = "#17573C"
+backgroundColor = "#FAF8F3"
 secondaryBackgroundColor = "#FFFFFF"
-textColor = "#10243E"
+textColor = "#14241D"
 font = "sans serif"

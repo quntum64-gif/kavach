@@ -710,3 +710,65 @@ def test_vtu_pdf_with_embedded_watermark_and_edited_overlay_accuracy():
     assert ss_out.risk.level == "Low Risk"
     assert ss_out.risk.score <= 20
     assert [i for i in ss_out.tampering.indicators if i.bbox is not None and i.severity in ("High", "Medium")] == []
+
+
+def test_security_password_policy_bcrypt_token_pair_ownership_and_audit(monkeypatch):
+    from types import SimpleNamespace
+    from core.firebase_service import FirebaseService
+    from core.risk_scorer import RISK_WEIGHT_TABLE, compute_risk_score
+    from services import auth, firestore as fs_svc
+
+    # 1. Password policy (min 10 chars, mixed case, digit/symbol, reject common passwords)
+    assert auth.validate_password_strength("Short1!")[0] is False
+    assert auth.validate_password_strength("alllowercase12")[0] is False
+    assert auth.validate_password_strength("NoDigitsOrSymsHere")[0] is False
+    assert auth.validate_password_strength("Password123")[0] is False
+    assert auth.validate_password_strength("DocLocker#2026Valid")[0] is True
+
+    # 2. Bcrypt hash + verification + PBKDF2 legacy backward compatibility
+    salt_b, digest_b = auth._hash_password_bcrypt("StrongPass!2026")
+    assert digest_b.startswith(("$2a$", "$2b$", "$2y$"))
+    assert auth._verify_password_stored("StrongPass!2026", salt_b, digest_b) is True
+    assert auth._verify_password_stored("WrongPass!2026", salt_b, digest_b) is False
+    salt_p, digest_p = auth._hash_password_pbkdf2("LegacyPass!2026")
+    assert auth._verify_password_stored("LegacyPass!2026", salt_p, digest_p) is True
+
+    # 3. Access + Refresh token pair, refresh exchange, and revocation on logout
+    monkeypatch.setenv("SESSION_SECRET", "unit-test-secret-key-2026")
+    u = {"uid": "user-alpha", "email": "alpha@example.com", "display_name": "Alpha", "provider": "firestore_pbkdf2"}
+    pair = auth.issue_token_pair(u)
+    assert pair and pair["access_token"] and pair["refresh_token"]
+    assert auth.verify_session_token(pair["access_token"], expected_type="access")["uid"] == "user-alpha"
+    assert auth.verify_session_token(pair["access_token"], expected_type="refresh") is None
+    refreshed = auth.refresh_access_token(pair["refresh_token"])
+    assert refreshed and refreshed["user"]["uid"] == "user-alpha"
+    auth.revoke_token(pair["refresh_token"])
+    assert auth.verify_session_token(pair["refresh_token"], expected_type="refresh") is None
+
+    # 4. Per-user ownership enforcement on fetch_analysis_detail
+    fake_svc = FirebaseService.__new__(FirebaseService)
+    fake_svc.status = SimpleNamespace(connected=True)
+    fake_svc._db = SimpleNamespace(
+        collection=lambda _c: SimpleNamespace(
+            document=lambda _id: SimpleNamespace(
+                get=lambda: SimpleNamespace(
+                    exists=True,
+                    to_dict=lambda: {"document_id": "KVC-1", "owner_uid": "user-alpha", "risk_score": 12},
+                )
+            )
+        )
+    )
+    assert fake_svc.fetch_analysis_detail("KVC-1", owner_uid="user-alpha")["risk_score"] == 12
+    assert fake_svc.fetch_analysis_detail("KVC-1", owner_uid="user-beta") is None
+
+    # 5. Scoped audit log recording & deterministic risk table reproducibility
+    fs_svc._MEM_AUDIT_LOG.clear()
+    fs_svc.log_audit_event(None, "KVC-1", "scan_completed", "Alpha", {"account_number": "123456789012"}, owner_uid="user-alpha")
+    evs_a = fs_svc.fetch_recent_audit_events(None, owner_uid="user-alpha")
+    evs_b = fs_svc.fetch_recent_audit_events(None, owner_uid="user-beta")
+    assert len(evs_a) == 1 and evs_a[0]["details"]["account_number"] == "********9012"
+    assert evs_b == []
+    assert len(RISK_WEIGHT_TABLE) >= 5
+    r1 = compute_risk_score([], [])
+    r2 = compute_risk_score([], [])
+    assert r1.score == r2.score and r1.verdict == r2.verdict

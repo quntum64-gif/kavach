@@ -74,7 +74,7 @@ def _cached_activity_fig(compact_rows: Tuple[Tuple[str, int], ...], days: int, i
 
     pt = get_plotly_theme(is_dark)
     base_layout = _plotly_layout_base(is_dark)
-    fill_area = "rgba(15, 123, 108, 0.14)"
+    fill_area = "rgba(23, 87, 60, 0.14)"
     x_labels, y_totals, y_susp = _cached_activity_series(compact_rows, days)
     fig_area = go.Figure()
     fig_area.add_trace(
@@ -520,7 +520,7 @@ def render(
     with r1_l:
         render_html(
             "<div class='ds-eyebrow'>Forensic Workspace</div>"
-            "<h1 class='ds-page-title'>Document <span class='ds-gold-accent'>verification</span></h1>"
+            "<h1 class='ds-page-title'>Document <span class='ds-accent-it'>verification</span></h1>"
             "<p class='ds-subtitle'>Track scans, tampering alerts and risk scores in one place.</p>"
         )
     with r1_r:
@@ -552,7 +552,7 @@ def render(
             f"{total} total" if total else "No scans",
             "info",
             "file-text",
-            "#0B2545",
+            "#17573C",
             [1, 2, 2, 3, max(1, total)],
         )
     with k2:
@@ -562,7 +562,7 @@ def render(
             f"{round((auth_cnt / total) * 100)}% · 0–30" if total else "Score 0–30",
             "success",
             "check-circle-2",
-            "#0F7B6C",
+            "#17573C",
             [1, 2, 1, 3, max(0, auth_cnt)],
         )
     with k3:
@@ -572,7 +572,7 @@ def render(
             f"{round((rev_cnt / total) * 100)}% · 31–65" if total else "Score 31–65",
             "warning",
             "alert-triangle",
-            "#B47B14",
+            "#C98A2C",
             [0, 1, 2, 1, max(0, rev_cnt)],
         )
     with k4:
@@ -592,7 +592,7 @@ def render(
             "Out of 100" if avg_score is not None else "No data",
             "primary" if (avg_score or 0) <= 30 else ("warning" if (avg_score or 0) <= 65 else "danger"),
             "activity",
-            "#9A6C14",
+            "#0E3B28",
             [20, 18, 25, int(avg_score or 12)],
         )
 
