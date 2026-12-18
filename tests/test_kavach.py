@@ -587,3 +587,126 @@ def test_duplicate_and_pdf_subset_tamper_detection(monkeypatch):
     assert out1.sha256_hash != out2.sha256_hash
     assert any(c.check_name == "Near-Duplicate Altered Document Replay" and c.status == "fail" for c in out2.consistency_checks)
     assert out2.risk.score >= 31
+
+
+def test_vtu_pdf_with_embedded_watermark_and_edited_overlay_accuracy():
+    import io
+    import pymupdf as fitz
+    from PIL import Image, ImageDraw
+    import core.pipeline as pipe
+
+    pipe._RECENT_HASH_HISTORY.clear()
+    pipe._EXTRACTION_CACHE.clear()
+
+    # Build a realistic VTU Provisional Results PDF with an embedded circular pink raster watermark behind the table
+    wm_img = Image.new("RGBA", (320, 320), (255, 255, 255, 0))
+    wm_draw = ImageDraw.Draw(wm_img)
+    wm_draw.ellipse((15, 15, 305, 305), outline=(225, 175, 185, 130), width=10)
+    wm_draw.ellipse((45, 45, 275, 275), outline=(225, 175, 185, 110), width=4)
+    wm_buf = io.BytesIO()
+    wm_img.save(wm_buf, format="PNG")
+    wm_bytes = wm_buf.getvalue()
+
+    doc = fitz.open()
+    pg = doc.new_page(width=595, height=842)
+    # Place watermark over 30% of page behind text spans (mimicking VTU PDF portal export)
+    pg.insert_image(fitz.Rect(175, 175, 540, 595), stream=wm_bytes, overlay=False)
+    pg.insert_text((80, 70), "VISVESVARAYA TECHNOLOGICAL UNIVERSITY, BELAGAVI", fontsize=14, fontname="helv")
+    pg.insert_text((90, 95), "VTU PROVISIONAL RESULTS OF UG / PG EXAMINATION", fontsize=11, fontname="helv")
+    pg.insert_text((60, 195), "University Seat Number", fontsize=10, fontname="helv")
+    pg.insert_text((310, 195), ": 2AG24AD007", fontsize=10, fontname="helv")
+    pg.insert_text((60, 215), "Student Name", fontsize=10, fontname="helv")
+    pg.insert_text((310, 215), ": ARPIT ANIL PATIL", fontsize=10, fontname="helv")
+    pg.insert_text((250, 250), "Semester : 1", fontsize=10, fontname="helv")
+
+    vtu_rows = [
+        ("BMATS101", "MATHEMATICS FOR CSE", "41", "35", "76", "P", "2025-03-13"),
+        ("BPHYS102", "PHYSICS FOR CSE", "37", "28", "65", "P", "2025-03-13"),
+        ("BPOPS103", "PROGRAMMING USING C", "38", "13", "51", "F", "2025-03-13"),
+        ("BENGK106", "COMMUNICATIVE ENGLISH", "44", "28", "72", "P", "2025-03-13"),
+        ("BICOK107", "INDIAN CONSTITUTION", "48", "15", "63", "F", "2025-03-13"),
+        ("BSFHK158", "SCIENTIFIC HEALTH", "28", "36", "64", "P", "2025-03-13"),
+    ]
+    for idx, (code, name, im, ex, tot, res, dt) in enumerate(vtu_rows):
+        y = 300 + idx * 45
+        pg.insert_text((45, y), code, fontsize=9.5, fontname="helv")
+        pg.insert_text((115, y), name, fontsize=9.5, fontname="helv")
+        pg.insert_text((260, y), im, fontsize=9.5, fontname="helv")
+        pg.insert_text((320, y), ex, fontsize=9.5, fontname="helv")
+        pg.insert_text((380, y), tot, fontsize=9.5, fontname="helv")
+        pg.insert_text((430, y), res, fontsize=9.5, fontname="helv")
+        pg.insert_text((475, y), dt, fontsize=9.5, fontname="helv")
+
+    clean_pdf_bytes = doc.tobytes()
+    doc.close()
+
+    clean_out = pipe.analyze_document(
+        "vtu_clean_result.pdf",
+        clean_pdf_bytes,
+        "Auto-detect",
+        persist_to_firebase=False,
+        owner_uid="vtu-test-user",
+        skip_pdf=True,
+    )
+    assert clean_out.document_type == "Marksheet / Academic Transcript"
+    assert clean_out.risk.level == "Low Risk"
+    assert clean_out.risk.score <= 15
+    assert [i for i in clean_out.tampering.indicators if i.bbox is not None] == []
+
+    # Now simulate a real small opaque cover-up patch pasted over one mark ('51' -> '78')
+    doc_tamp = fitz.open(stream=clean_pdf_bytes, filetype="pdf")
+    pt = doc_tamp.load_page(0)
+    patch_img = Image.new("RGB", (60, 24), (255, 255, 255))
+    ImageDraw.Draw(patch_img).text((6, 4), "78", fill=(0, 0, 0))
+    pb = io.BytesIO()
+    patch_img.save(pb, format="PNG")
+    pt.insert_image(fitz.Rect(374, 378, 412, 396), stream=pb.getvalue(), overlay=True)
+    tamp_pdf_bytes = doc_tamp.tobytes()
+    doc_tamp.close()
+
+    tamp_out = pipe.analyze_document(
+        "vtu_tampered_result.pdf",
+        tamp_pdf_bytes,
+        "Marksheet / Academic Transcript",
+        persist_to_firebase=False,
+        owner_uid="vtu-test-user",
+        skip_pdf=True,
+    )
+    assert tamp_out.risk.score >= 31
+    assert any(i.category == "PDF Raster Overlay" and i.bbox is not None for i in tamp_out.tampering.indicators)
+
+    # Also verify a re-compressed VTU screenshot PNG whose pink watermark seal crosses '65' & '72'
+    ss = Image.new("RGB", (520, 660), (255, 255, 255))
+    sd = ImageDraw.Draw(ss)
+    sd.ellipse((150, 195, 455, 495), outline=(228, 185, 192), width=12)
+    sd.ellipse((190, 235, 415, 455), outline=(232, 195, 200), width=5)
+    sd.text((80, 40), "VISVESVARAYA TECHNOLOGICAL UNIVERSITY", fill=(20, 20, 20))
+    sd.text((60, 140), "University Seat Number : 2AG24AD007", fill=(20, 20, 20))
+    for idx, (code, im, ex, tot, res, dt) in enumerate(
+        [
+            ("BMATS101", "41", "35", "76", "P", "2025-03-13"),
+            ("BPHYS102", "37", "28", "65", "P", "2025-03-13"),
+            ("BPOPS103", "38", "13", "51", "F", "2025-03-13"),
+            ("BENGK106", "44", "28", "72", "P", "2025-03-13"),
+            ("BICOK107", "48", "15", "63", "F", "2025-03-13"),
+            ("BSFHK158", "28", "36", "64", "P", "2025-03-13"),
+        ]
+    ):
+        ry = 205 + idx * 52
+        sd.line((30, ry + 26, 490, ry + 26), fill=(185, 185, 185), width=1)
+        sd.text((40, ry), f"{code}   {im}   {ex}   {tot}   {res}   {dt}", fill=(25, 25, 25))
+    jpg_buf = io.BytesIO()
+    ss.save(jpg_buf, format="JPEG", quality=82)
+    png_buf = io.BytesIO()
+    Image.open(io.BytesIO(jpg_buf.getvalue())).save(png_buf, format="PNG")
+    ss_out = pipe.analyze_document(
+        "vtu_clean_screenshot.png",
+        png_buf.getvalue(),
+        "Marksheet / Academic Transcript",
+        persist_to_firebase=False,
+        owner_uid="vtu-ss-user",
+        skip_pdf=True,
+    )
+    assert ss_out.risk.level == "Low Risk"
+    assert ss_out.risk.score <= 20
+    assert [i for i in ss_out.tampering.indicators if i.bbox is not None and i.severity in ("High", "Medium")] == []

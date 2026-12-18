@@ -90,17 +90,29 @@ def check_bbox_font_uniformity(
     value_substrings: List[str],
     label: str,
 ) -> Optional[ConsistencyCheckResult]:
-    """Compare OCR token heights for critical values vs peer tokens on the same page."""
+    """Compare OCR token heights for critical values vs peer numeric/body tokens on the same page."""
     if len(tokens) < 4 or not value_substrings:
         return None
-    heights = [max(1, t.bbox[3] - t.bbox[1]) for t in tokens if len(t.text.strip()) >= 2]
+    digit_heights = [
+        max(1, t.bbox[3] - t.bbox[1])
+        for t in tokens
+        if t.text.strip().replace(".", "", 1).isdigit() and 1 <= len(t.text.strip()) <= 5
+    ]
+    heights = digit_heights if len(digit_heights) >= 4 else [
+        max(1, t.bbox[3] - t.bbox[1]) for t in tokens if len(t.text.strip()) >= 2
+    ]
     if len(heights) < 4:
         return None
     median_h = float(np.median(heights))
     anomalies: List[str] = []
     for tok in tokens:
         clean = tok.text.strip().lower()
-        if any(sub.lower() in clean for sub in value_substrings if sub):
+        matched = any(
+            (clean == sub.lower()) if sub.isdigit() else (sub.lower() in clean)
+            for sub in value_substrings
+            if sub
+        )
+        if matched:
             tok_h = max(1, tok.bbox[3] - tok.bbox[1])
             ratio = tok_h / max(1.0, median_h)
             if ratio < 0.62:
@@ -132,6 +144,9 @@ def check_localized_ela_around_tokens(
 ) -> Optional[ConsistencyCheckResult]:
     """Compare JPEG Error Level Analysis intensity inside critical token bboxes vs page background."""
     if not doc.pages or not tokens or not substrings:
+        return None
+    # Native vector PDFs render synthetic crisp glyphs over seals/watermarks; structural font/overlay checks apply instead
+    if doc.is_pdf and len(getattr(doc.pages[0], "text_spans", []) or []) >= 15:
         return None
     img = doc.pages[0].image_rgb
     if img is None or img.size == 0:
@@ -184,7 +199,7 @@ def check_localized_ela_around_tokens(
                 continue
             checked += 1
             z = (float(np.mean(patch)) - global_mean) / global_std
-            if z > 2.4:
+            if z > 3.4:
                 suspicious_regions.append(f"'{tok.text}' (ELA z={z:.2f})")
 
         if checked == 0:
@@ -192,14 +207,14 @@ def check_localized_ela_around_tokens(
         if suspicious_regions:
             return ConsistencyCheckResult(
                 check_name=f"{label} Localized ELA Integrity",
-                status="fail",
+                status="warning",
                 scope=label,
-                severity="High",
+                severity="Low",
                 details=(
-                    "Localized compression residual spike around key fields (consistent with edited text): "
+                    "Localized compression residual variance around key fields (weak pixel signal; verify against content math): "
                     + ", ".join(suspicious_regions[:3])
                 ),
-                points=18,
+                points=8,
             )
         return ConsistencyCheckResult(
             check_name=f"{label} Localized ELA Integrity",

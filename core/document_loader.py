@@ -32,6 +32,7 @@ class LoadedPage:
     drawings: List[Dict[str, Any]] = field(default_factory=list)
     annotations: List[Dict[str, Any]] = field(default_factory=list)
     image_rects: List[Tuple[int, int, int, int]] = field(default_factory=list)
+    image_info: List[Dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -181,17 +182,30 @@ def _load_pdf(validation: ValidationResult, file_bytes: bytes) -> LoadedDocument
                 pass
 
             image_rects: List[Tuple[int, int, int, int]] = []
+            image_info: List[Dict[str, Any]] = []
             try:
-                for info in page.get_image_info(xrefs=False) or []:
+                try:
+                    raw_imgs = page.get_image_info(xrefs=True) or []
+                except TypeError:
+                    raw_imgs = page.get_image_info(xrefs=False) or []
+                for info in raw_imgs:
                     bb = info.get("bbox")
                     if bb and len(bb) >= 4:
-                        image_rects.append(
-                            (
-                                int(bb[0] * zoom),
-                                int(bb[1] * zoom),
-                                int(bb[2] * zoom),
-                                int(bb[3] * zoom),
-                            )
+                        scaled_box = (
+                            int(bb[0] * zoom),
+                            int(bb[1] * zoom),
+                            int(bb[2] * zoom),
+                            int(bb[3] * zoom),
+                        )
+                        image_rects.append(scaled_box)
+                        image_info.append(
+                            {
+                                "bbox": scaled_box,
+                                "xref": int(info.get("xref") or 0),
+                                "smask": int(info.get("smask") or 0),
+                                "width": int(info.get("width") or 0),
+                                "height": int(info.get("height") or 0),
+                            }
                         )
             except Exception:
                 pass
@@ -207,6 +221,7 @@ def _load_pdf(validation: ValidationResult, file_bytes: bytes) -> LoadedDocument
                     drawings=drawings,
                     annotations=annots,
                     image_rects=image_rects,
+                    image_info=image_info,
                 )
             )
     finally:

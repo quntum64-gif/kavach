@@ -123,18 +123,30 @@ class MarksheetDetector(BaseDocumentDetector):
                 r.sort(key=lambda t: t.bbox[0])
                 row_text = " ".join((t.text or "") for t in r)
                 low_row = row_text.lower()
-                if any(hdr in low_row for hdr in ("max marks", "marks obtained", "external", "internal")):
+                if any(
+                    hdr in low_row
+                    for hdr in (
+                        "max marks",
+                        "marks obtained",
+                        "external",
+                        "internal",
+                        "university seat",
+                        "student name",
+                        "semester :",
+                        "provisional result",
+                    )
+                ):
                     continue
                 d_match = re.search(r"\b(20\d{2}[-/]\d{1,2}[-/]\d{1,2})\b", row_text)
                 if d_match:
                     row_dates.append(d_match.group(1))
                 sc_match = re.search(r"\b([A-Z]{2,6}\d{2,4}[A-Z]?)\b", row_text)
-                if sc_match and not sc_match.group(1).startswith("2AG"):
+                if sc_match and not re.fullmatch(r"[1-4][A-Z]{2}\d{2}[A-Z]{2,4}\d{2,4}", sc_match.group(1)):
                     subject_codes.append(sc_match.group(1))
-                # Strip full or line-wrapped dates (e.g. '2026-07-23' or '2026-07- 23') before counting marks
-                cleaned_row = re.sub(r"\b\d{4}[-/]\d{1,2}(?:[-/]\d{1,2}|[-/]\s+\d{1,2})?\b", " ", row_text)
-                # Strip subject codes like BCS401, BYOK459, BDSL456B so digits inside codes aren't counted
-                cleaned_row = re.sub(r"\b[A-Za-z]{2,8}\d{2,4}[A-Za-z]?\b", " ", cleaned_row)
+                # Strip full, partial, or line-wrapped dates (e.g. '2025-03-13', '2025-03-1 3') before counting marks
+                cleaned_row = re.sub(r"\b\d{4}[-/]\d{1,2}(?:[-/]\s*\d{1,2})?\b", " ", row_text)
+                # Strip subject codes (joined or OCR space-split like 'BMATS 101') so digits inside codes aren't counted
+                cleaned_row = re.sub(r"\b[A-Za-z]{2,8}\s*\d{2,4}[A-Za-z]?\b", " ", cleaned_row)
                 nums = [int(n) for n in re.findall(r"\b(\d{1,3})\b", cleaned_row) if int(n) <= 999]
                 res_m = re.search(r"\b(P|F|A|W|PASS|FAIL)\b", cleaned_row)
                 res_grade = (res_m.group(1)[0].upper() if res_m else "")
@@ -152,6 +164,8 @@ class MarksheetDetector(BaseDocumentDetector):
                         row_fails.append(f"{ext_obt}+{int_obt}!={tot_obt}")
                 elif 3 <= len(nums) <= 4:
                     a, b, c = nums[:3]
+                    if len(nums) == 4 and (a + b != c) and (nums[1] + nums[2] == nums[3]):
+                        a, b, c = nums[1], nums[2], nums[3]
                     if a <= 150 and b <= 150 and c <= 250 and (c >= 10 or a + b >= 10):
                         subject_row_totals.append(c)
                         row_num_strs.extend([str(a), str(b), str(c)])

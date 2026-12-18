@@ -55,9 +55,12 @@ def compute_risk_score(
     insufficient_evidence: bool = False,
 ) -> RiskAssessment:
     """Aggregate heuristic points from tampering indicators and consistency failures with multi-signal calibration."""
-    has_rule_fail = any(c.status == "fail" for c in checks)
+    has_rule_fail = any(
+        (c.status or "").strip().lower() == "fail" and "ela" not in (c.check_name or "").lower()
+        for c in checks
+    )
     verified_math_pass = any(
-        c.status == "pass"
+        (c.status or "").strip().lower() == "pass"
         and any(k in c.check_name for k in ("Arithmetic", "Consistency", "Balance", "Line-Item", "Tax"))
         for c in checks
     )

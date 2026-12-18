@@ -197,7 +197,7 @@ class GovernmentIDDetector(BaseDocumentDetector):
                 z_left = (float(np.mean(left_box)) - global_mean) / global_std if left_box.size else 0.0
                 z_right = (float(np.mean(right_box)) - global_mean) / global_std if right_box.size else 0.0
                 max_z = max(z_left, z_right)
-                if max_z > 2.3:
+                if max_z > 4.0:
                     checks.append(
                         ConsistencyCheckResult(
                             check_name="ID Photo-Region Tampering Check",
@@ -208,7 +208,20 @@ class GovernmentIDDetector(BaseDocumentDetector):
                                 f"Elevated ELA error anomaly in candidate portrait region (z={max_z:.2f}); "
                                 "possible photo replacement."
                             ),
-                            points=24,
+                            points=22,
+                        )
+                    )
+                elif max_z > 3.2:
+                    checks.append(
+                        ConsistencyCheckResult(
+                            check_name="ID Photo-Region Tampering Check",
+                            status="warning",
+                            scope="Visual Portrait",
+                            severity="Low",
+                            details=(
+                                f"Moderate ELA residual variance in portrait area (z={max_z:.2f}); weak pixel signal."
+                            ),
+                            points=8,
                         )
                     )
                 else:

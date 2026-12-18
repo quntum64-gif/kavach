@@ -64,12 +64,24 @@ EDITING_SOFTWARE_KEYWORDS = (
     "phantompdf",
     "pdfelement",
     "wondershare",
-    "pypdf",
-    "qpdf",
-    "reportlab",
-    "fpdf",
-    "pdfkit",
 )
+
+
+def _parse_pdf_date_ts(val: str) -> Optional[int]:
+    """Parse PDF metadata timestamp prefix D:YYYYMMDDHHMMSS into comparable integer seconds."""
+    m = re.search(r"D:(\d{4})(\d{2})(\d{2})(\d{2})?(\d{2})?(\d{2})?", val or "")
+    if not m:
+        return None
+    try:
+        from datetime import datetime as _dt
+
+        yr, mo, dy = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        hh = int(m.group(4) or 0)
+        mm = int(m.group(5) or 0)
+        ss = int(m.group(6) or 0)
+        return int(_dt(yr, mo, dy, hh, mm, ss).timestamp())
+    except Exception:
+        return None
 
 
 def _is_non_document_edge_region(bbox: Tuple[int, int, int, int], w: int, h: int) -> bool:
@@ -84,22 +96,35 @@ def _is_non_document_edge_region(bbox: Tuple[int, int, int, int], w: int, h: int
 
 
 def _corroborate_multi_signal_regions(indicators: List[TamperingIndicator]) -> None:
-    """Layer 5 rule: require 2+ independent signals for MID/HIGH on noisy ELA/noise regions; single weak => LOW."""
+    """Layer 5 rule: require 2+ independent localized signals for MID/HIGH on noisy ELA/noise regions; single weak => LOW."""
     weak_cats = {"Compression Anomaly (ELA)", "Noise Floor Anomaly"}
     for idx, ind in enumerate(indicators):
         if ind.category not in weak_cats or ind.bbox is None:
             continue
         ax1, ay1, ax2, ay2 = ind.bbox
+        area_a = max(1, (ax2 - ax1) * (ay2 - ay1))
         has_corroboration = False
         for jdx, other in enumerate(indicators):
             if idx == jdx or other.page != ind.page or other.category == ind.category:
                 continue
-            if other.bbox is None:
+            if other.bbox is None or other.points < 10:
                 continue
             bx1, by1, bx2, by2 = other.bbox
-            if max(ax1, bx1) < min(ax2, bx2) and max(ay1, by1) < min(ay2, by2):
-                has_corroboration = True
-                break
+            iw = min(ax2, bx2) - max(ax1, bx1)
+            ih = min(ay2, by2) - max(ay1, by1)
+            if iw <= 0 or ih <= 0:
+                continue
+            inter_area = iw * ih
+            area_b = max(1, (bx2 - bx1) * (by2 - by1))
+            if inter_area < 0.20 * min(area_a, area_b):
+                continue
+            # Prevent a tiny single numeric dot from escalating an unrelated giant background region
+            if area_a > 10.0 * area_b and other.category in weak_cats:
+                continue
+            if area_a > 12.0 * area_b and other.points < 18:
+                continue
+            has_corroboration = True
+            break
         if has_corroboration:
             ind.severity = "High"
             ind.points = max(ind.points, 22)
@@ -205,13 +230,14 @@ def append_ocr_alignment_indicators(
                     existing_boxes.add(key)
                 counter += 1
 
+        is_vector_pdf = bool(doc.is_pdf and len(page.text_spans) >= 15)
         num_tokens = list(page_tokens)
         if not num_tokens and doc.is_pdf and page.text_spans:
             num_tokens = [
                 OCRToken(page=page.page_number, text=sp["text"], confidence=0.99, bbox=sp["bbox"])
                 for sp in page.text_spans
             ]
-        num_inds = _analyze_numeric_token_forensics(page, num_tokens, start_idx=counter)
+        num_inds = _analyze_numeric_token_forensics(page, num_tokens, start_idx=counter, is_vector_pdf=is_vector_pdf)
         for ind in num_inds:
             key = (ind.page, tuple(ind.bbox)) if ind.bbox is not None else None
             if key and key in existing_boxes:
@@ -296,7 +322,10 @@ def _analyze_pdf_structure(doc: LoadedDocument, start_idx: int) -> List[Tamperin
 
     c_date = str(meta.get("creationDate") or "")
     m_date = str(meta.get("modDate") or "")
-    if c_date and m_date and c_date != m_date:
+    c_ts = _parse_pdf_date_ts(c_date)
+    m_ts = _parse_pdf_date_ts(m_date)
+    date_diverged = bool(c_date and m_date and c_date != m_date and (c_ts is None or m_ts is None or abs(m_ts - c_ts) > 120))
+    if date_diverged:
         inds.append(
             TamperingIndicator(
                 id=f"IND-{idx:02d}",
@@ -419,16 +448,52 @@ def _analyze_pdf_structure(doc: LoadedDocument, start_idx: int) -> List[Tamperin
                     if idx - start_idx > 8:
                         break
 
-        # Embedded small raster image patches covering existing PDF text spans (pasted edit regions)
+        # Embedded small raster image patches covering existing PDF text spans (distinguish edits from background watermarks)
+        img_meta_by_box = {
+            tuple(m["bbox"]): m
+            for m in (getattr(page, "image_info", []) or [])
+            if m.get("bbox")
+        }
+        gray_pg = cv2.cvtColor(page.image_rgb, cv2.COLOR_RGB2GRAY) if page.image_rgb is not None and page.image_rgb.size else None
+        page_area = float(max(1, page.width * page.height))
         for ix1, iy1, ix2, iy2 in getattr(page, "image_rects", []) or []:
             iw, ih = ix2 - ix1, iy2 - iy1
-            if iw < 20 or ih < 10 or (iw * ih) > (page.width * page.height * 0.45):
+            if iw < 20 or ih < 10 or (iw * ih) > (page_area * 0.45):
                 continue
             covered = [
                 sp
                 for sp in page.text_spans
                 if not (sp["bbox"][2] < ix1 + 3 or sp["bbox"][0] > ix2 - 3 or sp["bbox"][3] < iy1 + 3 or sp["bbox"][1] > iy2 - 3)
             ]
+            if not covered:
+                continue
+
+            # Exempt genuine institutional background watermarks / transparent seals behind multi-row vector text
+            meta_entry = img_meta_by_box.get((ix1, iy1, ix2, iy2), {})
+            has_smask = int(meta_entry.get("smask") or 0) > 0
+            box_area = float(iw * ih)
+            is_watermark_seal = False
+            if gray_pg is not None and (has_smask or (len(covered) >= 4 and box_area >= page_area * 0.05)):
+                rx1, ry1 = max(0, int(ix1)), max(0, int(iy1))
+                rx2, ry2 = min(page.width, int(ix2)), min(page.height, int(iy2))
+                roi_g = gray_pg[ry1:ry2, rx1:rx2]
+                if roi_g.size > 0:
+                    dark_frac = float(np.mean(roi_g < 120))
+                    mean_lum = float(np.mean(roi_g))
+                    crisp_spans = 0
+                    for sp in covered[:20]:
+                        sx1, sy1, sx2, sy2 = sp["bbox"]
+                        sp_patch = gray_pg[max(0, int(sy1)) : min(page.height, int(sy2)), max(0, int(sx1)) : min(page.width, int(sx2))]
+                        if sp_patch.size > 0 and float(np.min(sp_patch)) < 125.0 and float(np.max(sp_patch)) >= 180.0:
+                            crisp_spans += 1
+                    crisp_ratio = crisp_spans / float(min(len(covered), 20))
+                    # Background watermark: faint bright image with readable vector text printed cleanly on top
+                    if (has_smask or (mean_lum >= 185.0 and dark_frac < 0.14)) and crisp_ratio >= 0.70 and eof_count <= 1:
+                        is_watermark_seal = True
+
+            if is_watermark_seal:
+                continue
+
             if covered:
                 inds.append(
                     TamperingIndicator(
@@ -477,9 +542,17 @@ def _analyze_ela(page: LoadedPage, is_pdf: bool, start_idx: int) -> Tuple[np.nda
     if std_val < 0.5:
         return heatmap_rgb, inds
 
+    # Mask pale colored watermark / seal strokes so faint institutional watermarks don't bloat ELA contours
+    rgb_i = rgb.astype(np.int16)
+    chroma = np.max(rgb_i, axis=2) - np.min(rgb_i, axis=2)
+    gray_rgb = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    wm_mask = ((chroma >= 8) & (gray_rgb >= 165)).astype(np.uint8)
+    wm_dilated = cv2.dilate(wm_mask, np.ones((5, 5), np.uint8)) > 0
+
     thresh_val = max(mean_val + 3.0 * std_val, 14.0)
     _, mask = cv2.threshold(gray_diff, thresh_val, 255, cv2.THRESH_BINARY)
-    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (13, 13))
+    mask[wm_dilated] = 0
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (11, 11))
     closed = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)
 
     contours, _ = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -487,12 +560,12 @@ def _analyze_ela(page: LoadedPage, is_pdf: bool, start_idx: int) -> Tuple[np.nda
     page_area = float(h * w)
     idx = start_idx
 
-    # Sort contours by outlier intensity and keep up to 5 edited regions
+    # Sort contours by outlier intensity and keep up to 5 localized edited regions
     valid_contours = []
     for cnt in contours:
         x, y, cw, ch = cv2.boundingRect(cnt)
         area = cw * ch
-        if 220 <= area <= page_area * 0.25 and cw >= 16 and ch >= 10:
+        if 220 <= area <= page_area * 0.14 and cw >= 16 and ch >= 10:
             roi_mean = float(np.mean(gray_diff[y : y + ch, x : x + cw]))
             valid_contours.append((roi_mean, (x, y, x + cw, y + ch)))
 
@@ -589,9 +662,14 @@ def _analyze_local_noise(page: LoadedPage, is_pdf: bool, start_idx: int) -> List
     gray = cv2.cvtColor(page.image_rgb, cv2.COLOR_RGB2GRAY)
     lap = np.abs(cv2.Laplacian(gray, cv2.CV_32F))
 
-    # Mask out printed text strokes, table borders, and 3px JPEG ringing halos so only smooth background grain is measured
+    # Mask out printed text strokes, table borders, pale watermarks, and 3px JPEG ringing halos
+    rgb_i = page.image_rgb.astype(np.int16)
+    chroma = np.max(rgb_i, axis=2) - np.min(rgb_i, axis=2)
     med_bg = cv2.medianBlur(gray, 5)
-    edge_raw = (np.abs(gray.astype(np.int16) - med_bg.astype(np.int16)) > 12).astype(np.uint8)
+    edge_raw = (
+        (np.abs(gray.astype(np.int16) - med_bg.astype(np.int16)) > 12)
+        | ((chroma >= 8) & (gray >= 165))
+    ).astype(np.uint8)
     edge_mask = cv2.dilate(edge_raw, np.ones((7, 7), np.uint8))
 
     h, w = gray.shape
@@ -882,8 +960,12 @@ def _analyze_numeric_token_forensics(
     page: LoadedPage,
     tokens: List[OCRToken],
     start_idx: int,
+    is_vector_pdf: bool = False,
 ) -> List[TamperingIndicator]:
     """Compare standalone numeric OCR/PDF tokens against document & column peers for splice/whiteout/ink edits."""
+    # Native vector PDFs are verified via PDF font/subset/color/overlay structure rather than synthetic raster grain
+    if is_vector_pdf:
+        return []
     num_tokens = [
         t
         for t in tokens
@@ -934,14 +1016,21 @@ def _analyze_numeric_token_forensics(
             ink_px = patch_rgb[ink_mask]
             ink_tint = float(np.median(np.max(ink_px, axis=1) - np.min(ink_px, axis=1)))
 
-        # Outer 3px ring excluding inner box for clean background step comparison
+        # Outer 3px ring excluding inner box and colored watermark rings for clean neutral paper comparison
         ox1, oy1 = max(0, x1c - 3), max(0, y1c - 3)
         ox2, oy2 = min(w_img, x2c + 3), min(h_img, y2c + 3)
         outer_mask = np.ones((oy2 - oy1, ox2 - ox1), dtype=bool)
         outer_mask[y1c - oy1 : y2c - oy1, x1c - ox1 : x2c - ox1] = False
         outer_vals = gray[oy1:oy2, ox1:ox2][outer_mask]
-        # Exclude dark border/watermark strokes (<205) so table borders & central seals aren't treated as dark paper
-        light_outer = outer_vals[outer_vals >= 205.0] if outer_vals.size > 0 else np.array([], dtype=np.float32)
+        outer_rgb = rgb[oy1:oy2, ox1:ox2][outer_mask].astype(np.int16)
+        outer_chroma = (
+            np.max(outer_rgb, axis=1) - np.min(outer_rgb, axis=1)
+            if outer_rgb.size > 0
+            else np.array([], dtype=np.int16)
+        )
+        # Exclude dark border strokes (<205) and tinted watermark strokes (chroma > 8 on pale background)
+        neutral_mask = (outer_vals >= 205.0) & (outer_chroma <= 8) if outer_vals.size > 0 else np.array([], dtype=bool)
+        light_outer = outer_vals[neutral_mask] if outer_vals.size > 0 else np.array([], dtype=np.float32)
         if light_outer.size >= 6:
             outer_top = light_outer[light_outer >= float(np.percentile(light_outer, 45))]
             bg_out = float(np.median(outer_top))
@@ -1028,7 +1117,7 @@ def _analyze_numeric_token_forensics(
         whiteout_hit = bool(
             s["valid_ring"]
             and s["bg_in"] >= 245.0
-            and s["bg_out"] >= 210.0
+            and 205.0 <= s["bg_out"] <= 243.0
             and (
                 (s["bg_diff"] >= 12.0 and s["smooth_ratio"] <= 0.44)
                 or (s["bg_out_std"] >= 4.0 and s["smooth_ratio"] <= 0.28 and s["bg_diff"] >= 6.0)
@@ -1059,8 +1148,11 @@ def _analyze_numeric_token_forensics(
         if align_hit:
             cues.append("column alignment/height shift")
 
-        # Require strong ELA/whiteout evidence OR >=2 independent numeric cues so natural seal rings don't false-trigger
-        if (ela_hit and ela_z >= 5.2 and s["ela"] >= 12.0) or (whiteout_hit and s["bg_diff"] >= 12.0) or len(cues) >= 2:
+        # Require >=2 independent localized cues OR extreme ELA/noisy-grain whiteout contrast
+        strong_whiteout_only = bool(
+            whiteout_hit and s["bg_diff"] >= 15.0 and s["bg_out_std"] >= 3.2 and s["smooth_ratio"] <= 0.22
+        )
+        if (ela_hit and ela_z >= 5.2 and s["ela"] >= 13.0) or strong_whiteout_only or len(cues) >= 2:
             score_w = (2.0 if ela_hit else 0.0) + (1.8 if whiteout_hit else 0.0) + (1.4 if sharp_hit else 0.0) + (1.2 if ink_hit else 0.0) + (1.1 if align_hit else 0.0)
             sev = "High" if (len(cues) >= 2 or ela_z >= 5.2) else "Medium"
             pts = 26 if sev == "High" else 18
