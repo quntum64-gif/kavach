@@ -11,7 +11,6 @@ DOCUMENT_TYPES = [
     "Marksheet / Academic Transcript",
     "Government ID (Aadhaar / PAN / DL)",
     "Salary Slip / Payslip",
-    "Certificate / General Document",
 ]
 
 ALLOWED_EXTENSIONS = {"pdf", "jpg", "jpeg", "png"}

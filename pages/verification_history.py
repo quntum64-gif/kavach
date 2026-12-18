@@ -9,7 +9,7 @@ from typing import Any, Dict, List
 
 import streamlit as st
 
-from ui.components import _go, render_empty_state, render_topbar
+from ui.components import render_empty_state, render_topbar
 from ui.theme import STRETCH_KW, render_html
 
 
@@ -32,12 +32,11 @@ def render(
     admin_configured: bool = False,
 ) -> None:
     """Render searchable, filterable verification audit trail with click-to-open report table."""
-    render_topbar("Document History", fb_connected, analyst_id, records, "vh", admin_configured)
+    render_topbar("History", fb_connected, analyst_id, records, "vh", admin_configured)
 
     render_html(
-        "<div class='ds-eyebrow'>Document Archive</div>"
-        "<h1 class='ds-page-title'>Document <span class='ds-accent-it'>History</span></h1>"
-        "<p class='ds-subtitle'>Complete history of analyzed documents across Cloud Firestore and active session. Click any row to open its report.</p>"
+        "<h1 class='ds-page-title'>Verification History</h1>"
+        "<p class='ds-subtitle'>Complete audit trail of analyzed documents across Cloud Firestore and active session. Click any row to open its report.</p>"
     )
     st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
 
@@ -195,7 +194,7 @@ def render(
 
         def _open_selected_report_cb(doc_id_val: str) -> None:
             st.session_state["selected_report_doc_id"] = doc_id_val
-            _go("Reports")
+            st.session_state["nav_page"] = "Reports"
 
         a_open, a_del, a_clr = st.columns([1.2, 1.4, 1.2], vertical_alignment="center")
         a_open.button(
@@ -254,30 +253,3 @@ def render(
                 unsafe_allow_html=True,
             )
             p3.button("Next →", disabled=cur_pg >= total_pages, key="vh_next", on_click=_vh_set_page, args=(cur_pg + 1,))
-
-    with st.expander("Security & Verification Audit Log", expanded=False):
-        from services.firestore import fetch_recent_audit_events, get_firestore_service
-
-        u_obj = st.session_state.get("user") or {}
-        u_owner = str(u_obj.get("uid") or u_obj.get("email") or analyst_id).strip()
-        audit_rows = fetch_recent_audit_events(
-            get_firestore_service() if fb_connected else None,
-            owner_uid=u_owner,
-            limit=20,
-        )
-        if not audit_rows:
-            st.caption("No audit events recorded in this session yet.")
-        else:
-            st.dataframe(
-                [
-                    {
-                        "Timestamp": str(ev.get("timestamp") or "")[:19].replace("T", " "),
-                        "Event": str(ev.get("event_type") or ""),
-                        "Document / Auth ID": str(ev.get("document_id") or ""),
-                        "Actor": str(ev.get("analyst_id") or ""),
-                    }
-                    for ev in audit_rows
-                ],
-                **STRETCH_KW,
-                hide_index=True,
-            )

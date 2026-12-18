@@ -42,18 +42,12 @@ _WARMUP_START_TS = 0.0
 
 
 def _background_warmup_worker() -> None:
-    """Quietly warm Firestore summary cache & RapidOCR engine while user signs in."""
+    """Quietly warm lightweight Firestore summary records while user types credentials."""
     global _WARMUP_DONE
     try:
         from services.firestore import prewarm_recent_analyses
 
         prewarm_recent_analyses(limit=50)
-    except Exception:
-        pass
-    try:
-        from services.ocr import get_cached_rapidocr_engine
-
-        get_cached_rapidocr_engine()
     except Exception:
         pass
     _WARMUP_DONE = True
@@ -151,19 +145,6 @@ def render_login() -> None:
     if action == "theme_sync":
         return
 
-    if action == "back_home":
-        st.session_state["view_mode"] = "home"
-        st.session_state["_clear_hash_on_home"] = True
-        st.session_state.pop("post_login_nav", None)
-        st.session_state.pop("post_login_hash", None)
-        st.session_state.pop("post_login_doc_type", None)
-        try:
-            st.query_params.pop("view", None)
-        except Exception:
-            pass
-        st.rerun()
-        return
-
     # Hand-off after 900ms 3D success camera transition finishes
     if action == "complete_transition":
         pending = st.session_state.pop("_pending_auth_user", None)
@@ -173,19 +154,6 @@ def render_login() -> None:
             st.session_state["last_activity_ts"] = time.time()
             persist_session_token(pending)
             st.session_state.pop("_login_feedback", None)
-            target_nav = st.session_state.pop("post_login_nav", None) or "Overview"
-            target_hash = st.session_state.pop("post_login_hash", None) or "#overview"
-            post_dtype = st.session_state.pop("post_login_doc_type", None)
-            if post_dtype:
-                st.session_state["selected_doc_type"] = post_dtype
-            st.session_state["nav_page"] = target_nav
-            st.session_state["view_mode"] = "dashboard"
-            slug = target_hash.lstrip("#")
-            st.session_state["_last_qp_view"] = slug
-            try:
-                st.query_params["view"] = slug
-            except Exception:
-                pass
             st.rerun()
         return
 
@@ -235,16 +203,6 @@ def render_login() -> None:
     if action == "signup":
         outcome = create_account_email_password(email, password, name)
         if outcome.success and outcome.user:
-            from services.firestore import get_firestore_service, log_audit_event
-
-            log_audit_event(
-                get_firestore_service(),
-                document_id=f"AUTH-{int(time.time())}",
-                event_type="auth_signup",
-                analyst_id=outcome.user.get("display_name") or "Analyst",
-                details={"provider": outcome.user.get("provider")},
-                owner_uid=outcome.user.get("uid"),
-            )
             st.session_state["_pending_auth_user"] = outcome.user
             st.session_state["_login_feedback"] = {
                 "nonce": ev_nonce,
@@ -263,16 +221,6 @@ def render_login() -> None:
     # Default: signin
     outcome = sign_in_email_password(email, password)
     if outcome.success and outcome.user:
-        from services.firestore import get_firestore_service, log_audit_event
-
-        log_audit_event(
-            get_firestore_service(),
-            document_id=f"AUTH-{int(time.time())}",
-            event_type="auth_signin",
-            analyst_id=outcome.user.get("display_name") or "Analyst",
-            details={"provider": outcome.user.get("provider")},
-            owner_uid=outcome.user.get("uid"),
-        )
         if remember:
             st.session_state["remembered_email"] = email
         else:

@@ -13,10 +13,21 @@ from core.config import ALLOWED_EXTENSIONS, DOCUMENT_TYPES, MAX_FILE_SIZE_MB
 from core.firebase_service import FirebaseService
 from pages.reports import render_report_body
 from ui.components import render_empty_state, render_topbar
+from ui.icons import lucide_svg
 from ui.theme import STRETCH_KW, render_html
 
 if TYPE_CHECKING:
     from core.pipeline import AnalysisOutput
+
+_DOC_TYPE_META = {
+    "Auto-detect": ("sparkles", "Auto-classify before running checks"),
+    "Business Invoice": ("file-text", "GSTIN Mod-36 & line-item arithmetic"),
+    "Bank Statement": ("landmark", "Running balance & IFSC/PAN"),
+    "Payment / UPI Screenshot": ("smartphone", "VPA, 12-digit UTR, colors & replay"),
+    "Marksheet / Academic Transcript": ("graduation-cap", "Marks sum, %/CGPA & seal check"),
+    "Government ID (Aadhaar / PAN / DL)": ("id-card", "Verhoeff/PAN checksum, QR & photo"),
+    "Salary Slip / Payslip": ("wallet", "Gross - deductions = net pay"),
+}
 
 
 def _np_to_data_uri(img_rgb) -> str:
@@ -42,19 +53,53 @@ def render(
     render_topbar("Verify Document", fb_service.is_connected, analyst_id, records, "vf", admin_configured)
 
     render_html(
-        "<div class='ds-eyebrow'>Document Verification</div>"
-        "<h1 class='ds-page-title'>Verify <span class='ds-accent-it'>Document</span></h1>"
-        "<p class='ds-subtitle'>Upload any PDF or image to scan rapidly, highlight tampered or edited areas, and download the marked image &amp; PDF report.</p>"
+        "<h1 class='ds-page-title'>Verify Document</h1>"
+        "<p class='ds-subtitle'>Select a document template or use Auto-detect to run multi-layer pixel and rule forensics.</p>"
     )
-    st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
 
+    # 1. Document Type Picker as Icon Cards (Auto-detect + 6 document types)
+    render_html(
+        "<div style='font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:0.04em; color:var(--muted); margin-bottom:8px;'>"
+        "1. Document Type</div>"
+    )
     selected_type = st.session_state.get("selected_doc_type", DOCUMENT_TYPES[0])
     if selected_type not in DOCUMENT_TYPES:
         selected_type = DOCUMENT_TYPES[0]
         st.session_state["selected_doc_type"] = selected_type
 
-    # Clean Upload Card + Compact Demo Samples (No cluttered 8-card grid)
-    col_up, col_demo = st.columns([1.85, 1.0], gap="medium")
+    def _pick_dtype_cb(chosen: str) -> None:
+        st.session_state["selected_doc_type"] = chosen
+
+    row1 = st.columns(4, gap="small")
+    row2 = st.columns(4, gap="small")
+    slots = row1 + row2
+    for idx, dtype in enumerate(DOCUMENT_TYPES):
+        icon_name, desc = _DOC_TYPE_META.get(dtype, ("file-text", "Standard document checks"))
+        is_sel = dtype == selected_type
+        border_col = "var(--primary)" if is_sel else "var(--border)"
+        bg_col = "var(--primary-soft)" if is_sel else "var(--surface)"
+        with slots[idx]:
+            render_html(
+                f"<div style='padding:12px 14px; border-radius:12px; border:1px solid {border_col}; background:{bg_col}; margin-bottom:6px; min-height:76px;'>"
+                f"<div style='display:flex; align-items:center; gap:7px; font-size:13px; font-weight:600; color:var(--text);'>"
+                f"{lucide_svg(icon_name, 14, '#0EA5E9' if is_sel else '#8FA3BF')} {html.escape(dtype)}</div>"
+                f"<div style='font-size:11px; color:var(--muted); margin-top:4px; line-height:1.35;'>{html.escape(desc)}</div>"
+                "</div>"
+            )
+            st.button(
+                "Selected" if is_sel else "Select",
+                key=f"dtype_btn_{dtype}",
+                type="primary" if is_sel else "secondary",
+                **STRETCH_KW,
+                on_click=_pick_dtype_cb,
+                args=(dtype,),
+            )
+
+    st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
+
+    # 2. Large Drag-and-Drop Card + Safe Synthetic Demo Suite
+    col_up, col_demo = st.columns([1.7, 1.0], gap="medium")
     with col_up:
         with st.container(border=True):
             ext_chips = "".join(
@@ -63,20 +108,10 @@ def render(
             )
             render_html(
                 f"<div style='display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;'>"
-                f"<div class='ds-section-title'>Upload Document</div>"
+                f"<div class='ds-section-title'>2. Upload Document</div>"
                 f"<div style='font-size:12px; color:var(--muted);'>Max {MAX_FILE_SIZE_MB} MB</div>"
                 f"</div><div style='display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;'>{ext_chips}</div>"
             )
-            chosen_sel = st.selectbox(
-                "Document Type (Auto-detect works for marksheets, IDs, invoices, certificates & more)",
-                options=DOCUMENT_TYPES,
-                index=DOCUMENT_TYPES.index(selected_type),
-                key="vf_doc_type_select",
-            )
-            if chosen_sel != selected_type:
-                selected_type = chosen_sel
-                st.session_state["selected_doc_type"] = chosen_sel
-
             uploaded = st.file_uploader(
                 "Drop PDF or image file here",
                 type=sorted(ALLOWED_EXTENSIONS),
@@ -129,35 +164,19 @@ def render(
         fn, raw = generate_synthetic_invoice_png(tampered=True)
         st.session_state["pending_demo"] = (fn, raw, "Business Invoice")
 
-    def _queue_demo_clean_ms() -> None:
-        from core.sample_generator import generate_synthetic_marksheet_png
-
-        fn, raw = generate_synthetic_marksheet_png(tampered=False)
-        st.session_state["pending_demo"] = (fn, raw, "Marksheet / Academic Transcript")
-
-    def _queue_demo_tamp_ms() -> None:
-        from core.sample_generator import generate_synthetic_marksheet_png
-
-        fn, raw = generate_synthetic_marksheet_png(tampered=True)
-        st.session_state["pending_demo"] = (fn, raw, "Marksheet / Academic Transcript")
-
     with col_demo:
         with st.container(border=True):
             render_html(
                 "<div class='ds-section-title'>Synthetic Test Samples</div>"
-                "<div style='font-size:12px; color:var(--muted); margin:2px 0 12px 0;'>Safe demo invoices &amp; marksheets to test forensic rules immediately.</div>"
+                "<div style='font-size:12px; color:var(--muted); margin:2px 0 12px 0;'>Watermarked demo invoices to validate forensic rules safely.</div>"
             )
-            st.button("Load Demo PDF (Invoice)", **STRETCH_KW, key="btn_demo_pdf", on_click=_queue_demo_pdf)
+            st.button("Load Demo PDF", **STRETCH_KW, key="btn_demo_pdf", on_click=_queue_demo_pdf)
             d1, d2 = st.columns(2, gap="small")
-            d1.button("Clean Invoice", **STRETCH_KW, key="btn_demo_clean", on_click=_queue_demo_clean)
-            d2.button("Tampered Invoice", **STRETCH_KW, key="btn_demo_tamp", on_click=_queue_demo_tampered)
-            m1, m2 = st.columns(2, gap="small")
-            m1.button("Clean Marksheet", **STRETCH_KW, key="btn_demo_ms_clean", on_click=_queue_demo_clean_ms)
-            m2.button("Tampered Marksheet", **STRETCH_KW, key="btn_demo_ms_tamp", on_click=_queue_demo_tamp_ms)
+            d1.button("Clean PNG", **STRETCH_KW, key="btn_demo_clean", on_click=_queue_demo_clean)
+            d2.button("Tampered PNG", **STRETCH_KW, key="btn_demo_tamp", on_click=_queue_demo_tampered)
 
     # Resolve scan target (on_click callback ensures first click always executes immediately)
     target_payload: Optional[tuple] = None
-    is_rescan_req = False
     scan_req = st.session_state.pop("_scan_requested", False)
     if scan_req and (uploaded is not None or st.session_state.get("_staged_upload")):
         if uploaded is not None:
@@ -172,7 +191,6 @@ def render(
         prev_fn, prev_bytes, prev_type = st.session_state["last_input_payload"]
         override_type = st.session_state.pop("trigger_rescan_type", None) or prev_type
         target_payload = (prev_fn, prev_bytes, override_type)
-        is_rescan_req = True
 
     if target_payload is not None:
         fname, fbytes, dtype_arg = target_payload
@@ -205,8 +223,6 @@ def render(
                 analyst_id=analyst_id,
                 persist_async=not bool(upload_storage),
                 owner_uid=owner_uid,
-                is_rescan=is_rescan_req,
-                known_records=records,
             )
             status_slot.empty()
             st.session_state["last_analysis"] = output

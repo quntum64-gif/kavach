@@ -52,7 +52,6 @@ def render(
     render_topbar("Settings", fb_service.is_connected, analyst_id, records, "st", admin_configured)
 
     render_html(
-        "<div class='ds-eyebrow'>Workspace Configuration</div>"
         "<h1 class='ds-page-title'>Settings</h1>"
         "<p class='ds-subtitle'>Manage your profile, appearance, scan defaults, security timeout, and data exports.</p>"
     )
@@ -98,16 +97,29 @@ def render(
                 st.session_state["pref_display_name"] = clean_name
                 st.session_state["analyst_id"] = clean_name
                 st.session_state["pref_session_timeout_mins"] = int(chosen_timeout)
-                st.toast("Account & security preferences saved.")
+                st.toast("Account & security preferences saved.", icon="✅")
                 st.rerun()
 
     with c2:
         with st.container(border=True):
-            render_html("<div class='ds-section-title' style='margin-bottom:4px;'>Scan Defaults &amp; Behavior</div>")
+            render_html("<div class='ds-section-title' style='margin-bottom:4px;'>Appearance &amp; Scan Defaults</div>")
             render_html(
                 "<div style='font-size:12px; color:var(--muted); margin-bottom:12px;'>"
-                "Customize default verification templates and forensic inspection options.</div>"
+                "Customize workspace theme and default verification behavior.</div>"
             )
+
+            cur_theme = st.session_state.get("ui_theme", "dark")
+            theme_choice = st.radio(
+                "Theme Mode",
+                options=["dark", "light"],
+                index=0 if cur_theme == "dark" else 1,
+                format_func=lambda t: "Dark Mode" if t == "dark" else "Light Mode",
+                horizontal=True,
+                key="st_radio_theme",
+            )
+            if theme_choice != cur_theme:
+                st.session_state["ui_theme"] = theme_choice
+                st.rerun()
 
             cur_dtype = st.session_state.get("selected_doc_type", DOCUMENT_TYPES[0])
             if cur_dtype not in DOCUMENT_TYPES:
@@ -203,13 +215,13 @@ def render(
             if ac1.button("Clear Session Scans", **STRETCH_KW, key="st_clr_sess"):
                 st.session_state["session_results"] = []
                 st.session_state["last_analysis"] = None
-                st.toast("Cleared in-memory session scans.")
+                st.toast("Cleared in-memory session scans.", icon="🧹")
                 st.rerun()
             if ac2.button("Refresh Cloud Sync", **STRETCH_KW, key="st_ref_fb"):
                 from services.firestore import clear_firestore_cache
 
                 clear_firestore_cache()
-                st.toast("Cloud records refreshed.")
+                st.toast("Cloud records refreshed.", icon="🔄")
                 st.rerun()
 
             st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
@@ -224,7 +236,7 @@ def render(
                 ):
                     st.session_state.pop(_pk, None)
                 st.session_state["selected_doc_type"] = DOCUMENT_TYPES[0]
-                st.toast("Preferences restored to defaults.")
+                st.toast("Preferences restored to defaults.", icon="↩️")
                 st.rerun()
             if b_out.button("Sign Out", type="primary", **STRETCH_KW, key="st_sign_out"):
                 from services.auth import clear_user_session_state
@@ -246,6 +258,6 @@ def render(
         st.caption(fb_service.status.message)
 
     render_html(
-        "<div style='font-size:12px; color:var(--muted); text-align:center; margin-top:22px; padding:8px 0; letter-spacing:0.04em;'>"
-        "Powered by <span style='color:var(--green-800); font-weight:700;'>Quantum Coders</span></div>"
+        "<div style='font-size:12px; color:var(--muted); text-align:center; margin-top:22px; padding:8px 0; letter-spacing:0.03em;'>"
+        "Powered by <span style='color:var(--primary-text); font-weight:600;'>Quantum Coders</span></div>"
     )

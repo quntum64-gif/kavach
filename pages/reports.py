@@ -13,7 +13,6 @@ from core.firebase_service import FirebaseService
 if TYPE_CHECKING:
     from core.pipeline import AnalysisOutput
 from ui.components import (
-    _go,
     render_empty_state,
     render_extracted_details_grid,
     render_topbar,
@@ -132,20 +131,6 @@ def render_report_body(
                     **STRETCH_KW,
                     caption=cap,
                 )
-            if sel_pg in out.annotated_pages_rgb:
-                from PIL import Image as _PilImg
-
-                _png_buf = io.BytesIO()
-                _PilImg.fromarray(out.annotated_pages_rgb[sel_pg]).save(_png_buf, format="PNG")
-                st.download_button(
-                    f"Download Marked Image (Page {sel_pg} PNG)",
-                    data=_png_buf.getvalue(),
-                    file_name=f"{out.document_id}_page{sel_pg}_marked.png",
-                    mime="image/png",
-                    type="primary",
-                    **STRETCH_KW,
-                    key=f"{key_prefix}_dl_marked_png_{out.document_id}_{sel_pg}",
-                )
             if marked_inds or failed_checks:
                 loc_lines = "".join(
                     f"<span class='ds-pill {'danger' if ind.severity == 'High' else 'warning'}'>"
@@ -180,8 +165,8 @@ def render_report_body(
         src_cls = str((out.tampering.metadata_summary or {}).get("source_classification") or "Document")
         c_cls_l, c_cls_m, c_cls_r = st.columns([1.8, 1.2, 0.75], vertical_alignment="center")
         c_cls_l.markdown(
-            f"<div style='font-size:12.5px; color:var(--canvas-muted);'>"
-            f"Type: <strong style='color:var(--canvas-text);'>{html.escape(out.document_type)}</strong> "
+            f"<div style='font-size:12.5px; color:var(--muted);'>"
+            f"Type: <strong style='color:var(--text);'>{html.escape(out.document_type)}</strong> "
             f"<span class='ds-pill primary' style='margin-left:4px;'>{conf_pct}%</span> "
             f"<span class='ds-pill' style='margin-left:4px;'>{html.escape(src_cls)}</span> "
             f"<span class='ds-pill' style='margin-left:4px;'>Verdict Conf: {verdict_conf}%</span></div>",
@@ -197,9 +182,10 @@ def render_report_body(
             label_visibility="collapsed",
         )
         if c_cls_r.button("Override", key=f"{key_prefix}_ov_btn_{out.document_id}", **STRETCH_KW):
+            st.session_state["selected_doc_type"] = picked_ov
             st.session_state["trigger_rescan_type"] = picked_ov
             st.session_state["trigger_rescan"] = True
-            _go("Verify Document", picked_ov)
+            st.session_state["nav_page"] = "Verify Document"
             st.rerun()
 
         if out.classification_unsure and out.suggested_type:
@@ -208,9 +194,10 @@ def render_report_body(
                 f"Moderate match ({conf_pct}%). Suggested: **{out.suggested_type}**."
             )
             if c_fix.button(f"Use {out.suggested_type}", key=f"{key_prefix}_switch_type_{out.document_id}", **STRETCH_KW):
+                st.session_state["selected_doc_type"] = out.suggested_type
                 st.session_state["trigger_rescan_type"] = out.suggested_type
                 st.session_state["trigger_rescan"] = True
-                _go("Verify Document", out.suggested_type)
+                st.session_state["nav_page"] = "Verify Document"
                 st.rerun()
 
         with st.container(border=True):
@@ -223,10 +210,10 @@ def render_report_body(
 
             for ind in out.tampering.indicators:
                 tone = "danger" if ind.severity == "High" else ("warning" if ind.severity == "Medium" else "info")
-                col_h = "#B91C1C" if ind.severity == "High" else ("#B45309" if ind.severity == "Medium" else "#1D4ED8")
+                col_h = "#FB7185" if ind.severity == "High" else ("#F5B94C" if ind.severity == "Medium" else "#60A5FA")
                 ic = lucide_svg("alert-triangle", 15, col_h)
                 render_html(
-                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:11px 13px; margin-bottom:8px; border-radius:10px; background:var(--stone-50); border:1px solid var(--border);'>"
+                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:10px 12px; margin-bottom:8px; border-radius:10px; background:var(--surface-2); border:1px solid var(--border);'>"
                     f"<div style='padding-top:2px;'>{ic}</div>"
                     f"<div style='flex:1; min-width:0;'>"
                     f"<div style='display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;'>"
@@ -237,13 +224,13 @@ def render_report_body(
                 )
             for chk in flagged_chks:
                 ic_k, tone, col_h = (
-                    ("alert-triangle", "warning", "#B45309")
+                    ("alert-triangle", "warning", "#F5B94C")
                     if (chk.status or "").strip().lower() in ("warning", "warn")
-                    else ("x-circle", "danger", "#B91C1C")
+                    else ("x-circle", "danger", "#FB7185")
                 )
                 ic = lucide_svg(ic_k, 15, col_h)
                 render_html(
-                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:11px 13px; margin-bottom:8px; border-radius:10px; background:var(--stone-50); border:1px solid var(--border);'>"
+                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:10px 12px; margin-bottom:8px; border-radius:10px; background:var(--surface-2); border:1px solid var(--border);'>"
                     f"<div style='padding-top:2px;'>{ic}</div>"
                     f"<div style='flex:1; min-width:0;'>"
                     f"<div style='display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;'>"
@@ -253,9 +240,9 @@ def render_report_body(
                     f"</div></div>"
                 )
             for chk in passed_chks:
-                ic = lucide_svg("check-circle-2", 15, "#15803D")
+                ic = lucide_svg("check-circle-2", 15, "#34D399")
                 render_html(
-                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:11px 13px; margin-bottom:8px; border-radius:10px; background:var(--stone-50); border:1px solid var(--border);'>"
+                    f"<div style='display:flex; gap:10px; align-items:flex-start; padding:10px 12px; margin-bottom:8px; border-radius:10px; background:var(--surface-2); border:1px solid var(--border);'>"
                     f"<div style='padding-top:2px;'>{ic}</div>"
                     f"<div style='flex:1; min-width:0;'>"
                     f"<div style='display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;'>"
@@ -267,7 +254,7 @@ def render_report_body(
             if skipped_chks:
                 with st.expander(f"Checks skipped / external info ({len(skipped_chks)})", expanded=False):
                     for chk in skipped_chks:
-                        ic = lucide_svg("minus-circle", 15, "#55665E")
+                        ic = lucide_svg("minus-circle", 15, "#60A5FA")
                         render_html(
                             f"<div style='display:flex; gap:10px; align-items:flex-start; padding:8px 10px; margin-bottom:6px; border-radius:8px; background:var(--surface-2); border:1px solid var(--border);'>"
                             f"<div style='padding-top:2px;'>{ic}</div>"
@@ -345,7 +332,7 @@ def render_report_body(
             if st.button("Re-scan", **STRETCH_KW, key=f"{key_prefix}_rescan_{out.document_id}"):
                 st.session_state["last_analysis"] = None
                 st.session_state["trigger_rescan"] = True
-                _go("Verify Document")
+                st.session_state["nav_page"] = "Verify Document"
                 st.rerun()
         with b4:
             if st.button("False Alarm", **STRETCH_KW, key=f"{key_prefix}_fa_{out.document_id}"):
@@ -406,11 +393,10 @@ def render(
     admin_configured: bool = False,
 ) -> None:
     """Render designed Reports center with live session & archived Firestore views."""
-    render_topbar("Forensic Reports", fb_connected=fb_service.is_connected, analyst_id=analyst_id, records=records, active_key="rp", admin_configured=admin_configured)
+    render_topbar("Reports", fb_service.is_connected, analyst_id, records, "rp", admin_configured)
 
     render_html(
-        "<div class='ds-eyebrow'>Evidence &amp; Explainability</div>"
-        "<h1 class='ds-page-title'>Forensic <span class='ds-accent-it'>Reports</span></h1>"
+        "<h1 class='ds-page-title'>Forensic Reports</h1>"
         "<p class='ds-subtitle'>Inspect score evidence, tamper overlays, and verified extracted attributes.</p>"
     )
     st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
@@ -443,12 +429,10 @@ def render(
 
     # Designed view for historical Firestore record (never raw top-level st.json!)
     rec = next((r for r in records if str(r.get("document_id")) == chosen_id), {})
-    user_obj = st.session_state.get("user") or {}
-    owner_uid = str(user_obj.get("uid") or user_obj.get("email") or analyst_id).strip()
     detail_cache = st.session_state.setdefault("_archived_detail_cache", {})
     if chosen_id not in detail_cache:
         detail_cache[chosen_id] = (
-            fb_service.fetch_analysis_detail(chosen_id, owner_uid=owner_uid)
+            fb_service.fetch_analysis_detail(chosen_id)
             if fb_service and fb_service.is_connected
             else None
         )
@@ -473,20 +457,10 @@ def render(
                 try:
                     import base64
 
-                    _prev_raw = base64.b64decode(preview_b64)
                     st.image(
-                        _prev_raw,
+                        base64.b64decode(preview_b64),
                         **STRETCH_KW,
                         caption=f"{fname} — Marked Visual Evidence",
-                    )
-                    st.download_button(
-                        "Download Marked Image (JPG)",
-                        data=_prev_raw,
-                        file_name=f"{chosen_id}_marked.jpg",
-                        mime="image/jpeg",
-                        type="primary",
-                        **STRETCH_KW,
-                        key=f"rp_hist_img_{chosen_id}",
                     )
                 except Exception:
                     preview_b64 = ""

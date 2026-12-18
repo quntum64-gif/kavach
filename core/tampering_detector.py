@@ -473,27 +473,22 @@ def _analyze_pdf_structure(doc: LoadedDocument, start_idx: int) -> List[Tamperin
             has_smask = int(meta_entry.get("smask") or 0) > 0
             box_area = float(iw * ih)
             is_watermark_seal = False
-            if gray_pg is not None and (has_smask or (len(covered) >= 4 and box_area >= page_area * 0.035)):
+            if gray_pg is not None and (has_smask or (len(covered) >= 4 and box_area >= page_area * 0.05)):
                 rx1, ry1 = max(0, int(ix1)), max(0, int(iy1))
                 rx2, ry2 = min(page.width, int(ix2)), min(page.height, int(iy2))
                 roi_g = gray_pg[ry1:ry2, rx1:rx2]
                 if roi_g.size > 0:
-                    dark_frac = float(np.mean(roi_g < 110))
+                    dark_frac = float(np.mean(roi_g < 120))
                     mean_lum = float(np.mean(roi_g))
-                    row_ys = sorted({int(round(sp["bbox"][1] / 12.0)) for sp in covered})
                     crisp_spans = 0
-                    for sp in covered[:24]:
+                    for sp in covered[:20]:
                         sx1, sy1, sx2, sy2 = sp["bbox"]
                         sp_patch = gray_pg[max(0, int(sy1)) : min(page.height, int(sy2)), max(0, int(sx1)) : min(page.width, int(sx2))]
-                        if sp_patch.size > 0 and float(np.min(sp_patch)) < 130.0 and float(np.max(sp_patch)) >= 175.0:
+                        if sp_patch.size > 0 and float(np.min(sp_patch)) < 125.0 and float(np.max(sp_patch)) >= 180.0:
                             crisp_spans += 1
-                    crisp_ratio = crisp_spans / float(min(len(covered), 24))
-                    # Genuine institutional seal/watermark: soft-mask, pale background, or crisp multi-row vector text on top
-                    if (
-                        has_smask
-                        or (len(row_ys) >= 3 and crisp_ratio >= 0.55 and mean_lum >= 165.0)
-                        or (mean_lum >= 180.0 and dark_frac < 0.18 and crisp_ratio >= 0.60)
-                    ):
+                    crisp_ratio = crisp_spans / float(min(len(covered), 20))
+                    # Background watermark: faint bright image with readable vector text printed cleanly on top
+                    if (has_smask or (mean_lum >= 185.0 and dark_frac < 0.14)) and crisp_ratio >= 0.70 and eof_count <= 1:
                         is_watermark_seal = True
 
             if is_watermark_seal:
@@ -776,39 +771,16 @@ def _analyze_copy_move_orb(page: LoadedPage, start_idx: int) -> List[TamperingIn
     counts = Counter((d[0], d[1]) for d in displacements)
     most_common_vec, freq = counts.most_common(1)[0]
     # Require a strong cluster of identical displacement vectors (not standard table lines)
-    if freq < 16:
+    if freq < 14:
         return []
 
     pts = [d[3] for d in displacements if (d[0], d[1]) == most_common_vec]
-    src_pts = [d[2] for d in displacements if (d[0], d[1]) == most_common_vec]
     xs = [int(p[0]) for p in pts]
     ys = [int(p[1]) for p in pts]
     bbox = (max(0, min(xs) - 12), max(0, min(ys) - 12), min(page.width, max(xs) + 12), min(page.height, max(ys) + 12))
     bw, bh = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    if bw < 20 or bh < 20 or bw > page.width * 0.42 or bh > page.height * 0.32 or (bw * bh) > page.width * page.height * 0.12:
+    if bw < 20 or bh < 20 or bw > page.width * 0.45 or bh > page.height * 0.35 or (bw * bh) > page.width * page.height * 0.14:
         return []
-    # Verify actual pixel patch similarity (stops false positives on repeating tabular marksheet text/grids)
-    try:
-        sxs = [int(p[0]) for p in src_pts]
-        sys_ = [int(p[1]) for p in src_pts]
-        sx1, sy1 = max(0, min(sxs) - 8), max(0, min(sys_) - 8)
-        sx2, sy2 = min(page.width, max(sxs) + 8), min(page.height, max(sys_) + 8)
-        tgt_roi = gray[bbox[1] : bbox[3], bbox[0] : bbox[2]]
-        src_roi = gray[sy1:sy2, sx1:sx2]
-        if tgt_roi.size >= 400 and src_roi.size >= 400:
-            if float(np.std(tgt_roi)) < 12.0 or float(np.std(src_roi)) < 12.0:
-                return []
-            tw, th = min(tgt_roi.shape[1], src_roi.shape[1]), min(tgt_roi.shape[0], src_roi.shape[0])
-            if tw >= 18 and th >= 18:
-                res_cc = cv2.matchTemplate(
-                    cv2.resize(tgt_roi, (tw, th)),
-                    cv2.resize(src_roi, (tw, th)),
-                    cv2.TM_CCOEFF_NORMED,
-                )
-                if float(res_cc[0, 0]) < 0.72:
-                    return []
-    except Exception:
-        pass
 
     return [
         TamperingIndicator(
@@ -1030,17 +1002,14 @@ def _analyze_numeric_token_forensics(
         if patch_g.size < 20 or _is_non_document_edge_region(tok.bbox, w_img, h_img):
             continue
 
-        # Darkest 18% represent ink strokes; neutral paper >=72nd percentile excluding watermark tint
-        patch_chroma = np.max(patch_rgb, axis=2) - np.min(patch_rgb, axis=2)
+        # Darkest 18% represent ink strokes; >=72nd percentile represents cell background under the digit
         ink_thresh = float(np.percentile(patch_g, 18))
         bg_thresh = float(np.percentile(patch_g, 72))
         ink_mask = patch_g <= ink_thresh
-        neutral_bg_mask = (patch_g >= bg_thresh) & (patch_chroma <= 10.0)
-        bg_mask = neutral_bg_mask if int(np.sum(neutral_bg_mask)) >= 4 else (patch_g >= bg_thresh)
+        bg_mask = patch_g >= bg_thresh
         ink_lum = float(np.median(patch_g[ink_mask])) if np.any(ink_mask) else float(np.min(patch_g))
         bg_in = float(np.median(patch_g[bg_mask])) if np.any(bg_mask) else float(np.max(patch_g))
         bg_in_std = float(np.std(patch_g[bg_mask])) if int(np.sum(bg_mask)) >= 4 else 0.0
-        stroke_density = float(np.mean(patch_g <= max(40.0, bg_in - 55.0)))
 
         ink_tint = 0.0
         if np.any(ink_mask):
@@ -1078,12 +1047,10 @@ def _analyze_numeric_token_forensics(
                 "tok": tok,
                 "ela": float(np.mean(patch_ela)),
                 "sharp": sharp_val,
-                "stroke_density": stroke_density,
                 "ink_lum": ink_lum,
                 "ink_tint": ink_tint,
                 "contrast": bg_in - ink_lum,
                 "bg_in": bg_in,
-                "bg_in_std": bg_in_std,
                 "bg_out": bg_out,
                 "bg_diff": (bg_in - bg_out) if valid_ring else 0.0,
                 "smooth_ratio": (bg_in_std / max(0.5, bg_out_std)) if valid_ring else 1.0,
@@ -1111,7 +1078,7 @@ def _analyze_numeric_token_forensics(
     tint_vals = np.array([s["ink_tint"] for s in stats if s["contrast"] >= 45.0])
     med_tint = float(np.median(tint_vals)) if tint_vals.size >= 4 else 0.0
 
-    # Group vertical columns for alignment, height, ELA & stroke uniformity checks
+    # Group vertical columns for alignment & height uniformity checks
     cols: List[List[Dict[str, Any]]] = []
     for s in sorted(stats, key=lambda item: item["cx"]):
         placed = False
@@ -1123,21 +1090,17 @@ def _analyze_numeric_token_forensics(
         if not placed:
             cols.append([s])
 
-    col_ref: Dict[int, Tuple[float, float, float, float, float]] = {}
+    col_ref: Dict[int, Tuple[float, float, float]] = {}
     for col in cols:
         if len(col) < 3:
             continue
         cxs = np.array([c["cx"] for c in col])
         hs = np.array([c["h"] for c in col])
-        c_elas = np.array([c["ela"] for c in col])
-        c_dens = np.array([c["stroke_density"] for c in col])
         med_cx = float(np.median(cxs))
         mad_cx = float(np.median(np.abs(cxs - med_cx)))
         med_ch = float(np.median(hs))
-        col_med_ela = float(np.median(c_elas))
-        col_med_den = float(np.median(c_dens))
         for c in col:
-            col_ref[id(c)] = (med_cx, mad_cx, med_ch, col_med_ela, col_med_den)
+            col_ref[id(c)] = (med_cx, mad_cx, med_ch)
 
     candidates: List[Tuple[float, TamperingIndicator]] = []
     for s in stats:
@@ -1151,8 +1114,7 @@ def _analyze_numeric_token_forensics(
             and abs(s["sharp"] - med_sharp) / mad_sharp >= 4.2
         )
 
-        # Detect both off-white cover-ups AND pure-white digital patch pastes (bg_in>=250, flat inside vs natural grain outside)
-        offwhite_patch = bool(
+        whiteout_hit = bool(
             s["valid_ring"]
             and s["bg_in"] >= 245.0
             and 205.0 <= s["bg_out"] <= 243.0
@@ -1161,14 +1123,6 @@ def _analyze_numeric_token_forensics(
                 or (s["bg_out_std"] >= 4.0 and s["smooth_ratio"] <= 0.28 and s["bg_diff"] >= 6.0)
             )
         )
-        purewhite_patch = bool(
-            s["valid_ring"]
-            and s["bg_in"] >= 250.0
-            and s["bg_in_std"] <= 0.45
-            and s["bg_out_std"] >= 2.2
-            and s["smooth_ratio"] <= 0.20
-        )
-        whiteout_hit = offwhite_patch or purewhite_patch
         ink_hit = bool(
             med_ink is not None
             and s["contrast"] >= 45.0
@@ -1176,22 +1130,17 @@ def _analyze_numeric_token_forensics(
         )
 
         align_hit = False
-        stroke_hit = False
         if id(s) in col_ref:
-            med_cx, mad_cx, med_ch, col_med_ela, col_med_den = col_ref[id(s)]
+            med_cx, mad_cx, med_ch = col_ref[id(s)]
             x_shift = abs(s["cx"] - med_cx) >= 7.5 and mad_cx <= 2.5
             h_shift = med_ch >= 9.0 and abs(s["h"] - med_ch) / med_ch >= 0.26
             align_hit = x_shift or h_shift
-            if s["ela"] >= max(9.0, col_med_ela * 2.5) and (s["ela"] - col_med_ela) >= 5.5:
-                ela_hit = True
-            if abs(s["stroke_density"] - col_med_den) >= 0.16 and s["contrast"] >= 50.0:
-                stroke_hit = True
 
         cues: List[str] = []
         if ela_hit:
             cues.append(f"ELA residual {s['ela']:.1f} vs median {med_ela:.1f}")
-        if sharp_hit or stroke_hit:
-            cues.append("stroke sharpness/width mismatch")
+        if sharp_hit:
+            cues.append("stroke sharpness/anti-aliasing mismatch")
         if whiteout_hit:
             cues.append("whiteout/smoothed background patch")
         if ink_hit:
@@ -1201,13 +1150,12 @@ def _analyze_numeric_token_forensics(
 
         # Require >=2 independent localized cues OR extreme ELA/noisy-grain whiteout contrast
         strong_whiteout_only = bool(
-            (offwhite_patch and s["bg_diff"] >= 15.0 and s["bg_out_std"] >= 3.2 and s["smooth_ratio"] <= 0.22)
-            or (purewhite_patch and s["bg_out_std"] >= 3.0)
+            whiteout_hit and s["bg_diff"] >= 15.0 and s["bg_out_std"] >= 3.2 and s["smooth_ratio"] <= 0.22
         )
         if (ela_hit and ela_z >= 5.2 and s["ela"] >= 13.0) or strong_whiteout_only or len(cues) >= 2:
-            score_w = (2.0 if ela_hit else 0.0) + (1.8 if whiteout_hit else 0.0) + (1.4 if (sharp_hit or stroke_hit) else 0.0) + (1.2 if ink_hit else 0.0) + (1.1 if align_hit else 0.0)
+            score_w = (2.0 if ela_hit else 0.0) + (1.8 if whiteout_hit else 0.0) + (1.4 if sharp_hit else 0.0) + (1.2 if ink_hit else 0.0) + (1.1 if align_hit else 0.0)
             sev = "High" if (len(cues) >= 2 or ela_z >= 5.2) else "Medium"
-            pts = 28 if sev == "High" else 18
+            pts = 26 if sev == "High" else 18
             candidates.append(
                 (
                     score_w,

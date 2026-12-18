@@ -9,7 +9,6 @@ from typing import Any, Dict, List, Tuple
 import streamlit as st
 
 from ui.components import (
-    _go,
     format_relative_time,
     render_empty_state,
     render_kpi_card,
@@ -19,7 +18,7 @@ from ui.components import (
 from ui.icons import doc_type_icon, lucide_svg
 from ui.theme import STRETCH_KW, get_plotly_theme, render_html
 
-_st_fragment = lambda fn: fn  # Keep full-app reruns active so every button navigates cleanly
+_st_fragment = getattr(st, "fragment", lambda fn: fn)
 
 
 def _parse_iso(ts: Any) -> datetime:
@@ -75,7 +74,7 @@ def _cached_activity_fig(compact_rows: Tuple[Tuple[str, int], ...], days: int, i
 
     pt = get_plotly_theme(is_dark)
     base_layout = _plotly_layout_base(is_dark)
-    fill_area = "rgba(29, 78, 216, 0.12)"
+    fill_area = "rgba(14,165,233,0.14)" if is_dark else "rgba(2,132,199,0.12)"
     x_labels, y_totals, y_susp = _cached_activity_series(compact_rows, days)
     fig_area = go.Figure()
     fig_area.add_trace(
@@ -125,7 +124,7 @@ def _cached_donut_fig(auth_c: int, rev_c: int, susp_c: int, total_cnt: int, is_d
                 sort=False,
                 marker={
                     "colors": [pt["success"], pt["warning"], pt["danger"]],
-                    "line": {"color": "#FFFFFF", "width": 2},
+                    "line": {"color": "#0D192B" if is_dark else "#FFFFFF", "width": 2},
                 },
                 textinfo="none",
                 hovertemplate="<b>%{label}</b><br>%{value} scans (%{percent})<extra></extra>",
@@ -278,7 +277,7 @@ def _render_recent_and_indicators(records: List[Dict[str, Any]]) -> None:
                     bordered=False,
                 )
                 def _ov_empty_scan_cb() -> None:
-                    _go("Verify Document")
+                    st.session_state["nav_page"] = "Verify Document"
 
                 st.button("Scan First Document", type="primary", key="ov_empty_scan", on_click=_ov_empty_scan_cb)
             else:
@@ -382,7 +381,7 @@ def _render_recent_and_indicators(records: List[Dict[str, Any]]) -> None:
                         picked_idx = selected_rows[0]
                         if 0 <= picked_idx < len(row_ids) and row_ids[picked_idx]:
                             st.session_state["selected_report_doc_id"] = row_ids[picked_idx]
-                            _go("Reports")
+                            st.session_state["nav_page"] = "Reports"
                             st.rerun()
 
                 if total_pages > 1:
@@ -513,83 +512,29 @@ def render(
     is_dark: bool,
     admin_configured: bool = False,
 ) -> None:
-    """Render clean Overview Dashboard with Latest Scan Result, KPIs, Charts & History."""
+    """Render Stripe/Linear-grade Overview dashboard."""
     render_topbar("Overview", fb_connected, analyst_id, records, "ov", admin_configured)
 
     # Row 1: Page Title + Subtitle | Primary CTA
     r1_l, r1_r = st.columns([3.4, 1.0], vertical_alignment="center")
     with r1_l:
         render_html(
-            "<div class='ds-eyebrow'>Dashboard · Overview</div>"
-            "<h1 class='ds-page-title'>Document <span class='ds-accent-it'>verification</span></h1>"
-            "<p class='ds-subtitle'>Track verification activity, inspect latest tampered highlights, and manage reports.</p>"
+            "<h1 class='ds-page-title'>Document verification</h1>"
+            "<p class='ds-subtitle'>Track scans, tampering alerts and risk scores in one place.</p>"
         )
     with r1_r:
         def _goto_verify_cb() -> None:
-            _go("Verify Document")
+            st.session_state["nav_page"] = "Verify Document"
 
         st.button(
-            "+ Verify Document",
+            "+ Scan document",
             type="primary",
             **STRETCH_KW,
             key="ov_top_cta",
             on_click=_goto_verify_cb,
         )
 
-    st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
-
-    # Latest Scan Result Highlight Card (with direct Open Report + Download Marked Image)
-    latest_out = st.session_state.get("last_analysis")
-    if latest_out is not None:
-        with st.container(border=True):
-            l_info, l_acts = st.columns([2.6, 1.4], vertical_alignment="center")
-            with l_info:
-                pill_html = render_verdict_pill(int(getattr(latest_out.risk, "score", 0) or 0))
-                render_html(
-                    "<div style='font-size:11px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--cobalt-700); margin-bottom:4px;'>Latest Scan Result</div>"
-                    f"<div style='display:flex; align-items:center; gap:10px; flex-wrap:wrap;'>"
-                    f"<span style='font-family:var(--font-display); font-size:20px; font-weight:700; color:var(--text);'>{html.escape(latest_out.validation.sanitized_filename)}</span>"
-                    f"{pill_html}"
-                    f"<span class='ds-pill'>Score {latest_out.risk.score}/100</span>"
-                    f"<span class='ds-pill'>{html.escape(latest_out.document_type)}</span>"
-                    "</div>"
-                    f"<div style='font-size:13px; color:var(--muted); margin-top:6px;'>{html.escape(latest_out.risk.summary)}</div>"
-                )
-            with l_acts:
-                def _open_latest_rep() -> None:
-                    st.session_state["selected_report_doc_id"] = latest_out.document_id
-                    _go("Forensic Reports")
-
-                st.button("Open Report", type="primary", key="ov_open_latest_rep", **STRETCH_KW, on_click=_open_latest_rep)
-                b_l, b_r = st.columns(2, gap="small")
-                if getattr(latest_out, "annotated_pages_rgb", None):
-                    import io
-                    from PIL import Image
-
-                    first_pg = latest_out.annotated_pages_rgb[sorted(latest_out.annotated_pages_rgb.keys())[0]]
-                    img_buf = io.BytesIO()
-                    Image.fromarray(first_pg).save(img_buf, format="PNG")
-                    b_l.download_button(
-                        "Marked PNG",
-                        data=img_buf.getvalue(),
-                        file_name=f"{latest_out.document_id}_marked.png",
-                        mime="image/png",
-                        **STRETCH_KW,
-                        key="ov_dl_latest_png",
-                    )
-                else:
-                    b_l.button("Verify New", key="ov_scan_another_btn", **STRETCH_KW, on_click=_go, args=("Verify Document",))
-                if getattr(latest_out, "pdf_report_bytes", b""):
-                    b_r.download_button(
-                        "PDF Report",
-                        data=latest_out.pdf_report_bytes,
-                        file_name=f"{latest_out.document_id}_report.pdf",
-                        mime="application/pdf",
-                        **STRETCH_KW,
-                        key="ov_dl_latest_pdf",
-                    )
-
-        st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height:16px;'></div>", unsafe_allow_html=True)
 
     # Row 2: 5 Mutually Exclusive KPI Cards
     total = len(records)
@@ -606,7 +551,7 @@ def render(
             f"{total} total" if total else "No scans",
             "info",
             "file-text",
-            "#1D4ED8",
+            "#22D3EE",
             [1, 2, 2, 3, max(1, total)],
         )
     with k2:
@@ -616,7 +561,7 @@ def render(
             f"{round((auth_cnt / total) * 100)}% · 0–30" if total else "Score 0–30",
             "success",
             "check-circle-2",
-            "#15803D",
+            "#22C55E",
             [1, 2, 1, 3, max(0, auth_cnt)],
         )
     with k3:
@@ -626,7 +571,7 @@ def render(
             f"{round((rev_cnt / total) * 100)}% · 31–65" if total else "Score 31–65",
             "warning",
             "alert-triangle",
-            "#B45309",
+            "#EAB308",
             [0, 1, 2, 1, max(0, rev_cnt)],
         )
     with k4:
@@ -636,7 +581,7 @@ def render(
             f"{round((susp_cnt / total) * 100)}% · 66–100" if total else "Score 66–100",
             "danger",
             "shield-alert",
-            "#B91C1C",
+            "#EF4444",
             [0, 0, 1, 0, max(0, susp_cnt)],
         )
     with k5:
@@ -646,7 +591,7 @@ def render(
             "Out of 100" if avg_score is not None else "No data",
             "primary" if (avg_score or 0) <= 30 else ("warning" if (avg_score or 0) <= 65 else "danger"),
             "activity",
-            "#182230",
+            "#0EA5E9",
             [20, 18, 25, int(avg_score or 12)],
         )
 

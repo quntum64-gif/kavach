@@ -47,16 +47,6 @@ _NOISY_PIXEL_CATEGORIES = frozenset(
     }
 )
 
-RISK_WEIGHT_TABLE: List[Dict[str, Any]] = [
-    {"signal": "Specimen / Invalid Watermark", "base_points": 65, "tier": "High"},
-    {"signal": "Near-Duplicate Altered Document Replay", "base_points": 44, "tier": "High"},
-    {"signal": "Cross-Page ID / Arithmetic Mismatch", "base_points": "22–45", "tier": "High"},
-    {"signal": "PDF Raster / Whiteout Overlay or Font Mismatch", "base_points": "18–24", "tier": "High"},
-    {"signal": "Incremental PDF Saves / Editing Software Metadata", "base_points": "16–28", "tier": "Medium/High"},
-    {"signal": "Numeric Token Multi-Cue Tamper (Whiteout/Ink/Sharpness)", "base_points": "18–26", "tier": "Medium/High"},
-    {"signal": "Localized ELA / Noise Anomaly (Uncorroborated Weak Signal)", "base_points": "4–8", "tier": "Low"},
-]
-
 
 def compute_risk_score(
     indicators: List[TamperingIndicator],

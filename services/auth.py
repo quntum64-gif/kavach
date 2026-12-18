@@ -23,49 +23,6 @@ _LOG = logging.getLogger("docushield.auth")
 _EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
 _MAX_FAILED_ATTEMPTS = 5
 _LOCKOUT_SECONDS = 60
-_MAX_UPLOAD_PER_MINUTE = 25
-_REVOKED_JTIS: set[str] = set()
-_COMMON_PASSWORDS = frozenset(
-    {
-        "12345678",
-        "123456789",
-        "1234567890",
-        "password",
-        "password123",
-        "password1234",
-        "qwerty1234",
-        "qwertyuiop",
-        "admin12345",
-        "welcome123",
-        "letmein123",
-        "iloveyou12",
-        "abc1234567",
-        "doclocker123",
-        "0000000000",
-        "1111111111",
-    }
-)
-
-
-def validate_password_strength(password: str) -> Tuple[bool, str, Dict[str, bool]]:
-    """Enforce strong password policy: >=10 chars, mixed case, digit/symbol, and non-common value."""
-    pw = password or ""
-    low = pw.strip().lower()
-    checks = {
-        "min_len": len(pw) >= 10,
-        "mixed_case": bool(re.search(r"[A-Z]", pw) and re.search(r"[a-z]", pw)),
-        "digit_or_symbol": bool(re.search(r"\d", pw) or re.search(r"[^A-Za-z0-9]", pw)),
-        "not_common": bool(low and low not in _COMMON_PASSWORDS and len(set(low)) >= 4),
-    }
-    if not checks["min_len"]:
-        return False, "Password must be at least 10 characters long.", checks
-    if not checks["mixed_case"]:
-        return False, "Password must include both uppercase and lowercase letters.", checks
-    if not checks["digit_or_symbol"]:
-        return False, "Password must include at least one number or symbol.", checks
-    if not checks["not_common"]:
-        return False, "Please choose a less common password.", checks
-    return True, "Strong password policy satisfied.", checks
 
 
 @dataclass
@@ -119,28 +76,20 @@ def _get_session_signing_key() -> Optional[bytes]:
     return hashlib.sha256(f"{secret}|doclocker-sid-v1".encode("utf-8")).digest()
 
 
-def issue_session_token(
-    user: Dict[str, Any],
-    token_type: str = "session",
-    ttl_seconds: Optional[int] = None,
-) -> Optional[str]:
-    """Return a short-lived HMAC-signed token so container swaps preserve active auth safely."""
+def issue_session_token(user: Dict[str, Any]) -> Optional[str]:
+    """Return a short-lived HMAC-signed session token so container swaps don't reset active logins."""
     import base64
 
     key = _get_session_signing_key()
     if not key or not isinstance(user, dict):
         return None
-    ttl = int(ttl_seconds) if ttl_seconds is not None else get_session_timeout_seconds()
-    jti = secrets.token_hex(12)
     payload = {
         "uid": str(user.get("uid") or ""),
         "email": str(user.get("email") or ""),
         "display_name": str(user.get("display_name") or "Analyst"),
         "provider": str(user.get("provider") or "session"),
         "is_demo": bool(user.get("is_demo", False)),
-        "typ": token_type,
-        "jti": jti,
-        "exp": int(time.time()) + max(60, ttl),
+        "exp": int(time.time()) + get_session_timeout_seconds(),
     }
     raw = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
     b64 = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
@@ -148,8 +97,8 @@ def issue_session_token(
     return f"{b64}.{sig}"
 
 
-def verify_session_token(token: str, expected_type: Optional[str] = None) -> Optional[Dict[str, Any]]:
-    """Verify HMAC signature, expiry, revocation status, and optional token type."""
+def verify_session_token(token: str) -> Optional[Dict[str, Any]]:
+    """Verify HMAC signature and expiry of a persisted session token."""
     import base64
 
     key = _get_session_signing_key()
@@ -164,11 +113,6 @@ def verify_session_token(token: str, expected_type: Optional[str] = None) -> Opt
         payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
         if int(payload.get("exp") or 0) <= int(time.time()):
             return None
-        jti = str(payload.get("jti") or "")
-        if jti and jti in _REVOKED_JTIS:
-            return None
-        if expected_type and str(payload.get("typ") or "") != expected_type:
-            return None
         return {
             "uid": str(payload.get("uid") or ""),
             "email": str(payload.get("email") or ""),
@@ -178,45 +122,6 @@ def verify_session_token(token: str, expected_type: Optional[str] = None) -> Opt
         }
     except Exception:
         return None
-
-
-def issue_token_pair(user: Dict[str, Any]) -> Optional[Dict[str, str]]:
-    """Issue a short-lived access token (15m) paired with a session-scoped refresh token."""
-    access = issue_session_token(user, token_type="access", ttl_seconds=900)
-    refresh = issue_session_token(user, token_type="refresh", ttl_seconds=get_session_timeout_seconds())
-    if not access or not refresh:
-        return None
-    return {"access_token": access, "refresh_token": refresh}
-
-
-def refresh_access_token(refresh_token: str) -> Optional[Dict[str, Any]]:
-    """Exchange a valid non-revoked refresh token for a fresh short-lived access token."""
-    user = verify_session_token(refresh_token, expected_type="refresh")
-    if not user:
-        return None
-    new_access = issue_session_token(user, token_type="access", ttl_seconds=900)
-    if not new_access:
-        return None
-    return {"user": user, "access_token": new_access}
-
-
-def revoke_token(token: str) -> None:
-    """Revoke a session/refresh token by recording its JTI in memory."""
-    import base64
-
-    if not token or "." not in token:
-        return
-    try:
-        b64, _sig = token.split(".", 1)
-        padded = b64 + "=" * (-len(b64) % 4)
-        payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
-        jti = str(payload.get("jti") or "")
-        if jti:
-            _REVOKED_JTIS.add(jti)
-            if len(_REVOKED_JTIS) > 2000:
-                _REVOKED_JTIS.clear()
-    except Exception:
-        pass
 
 
 def persist_session_token(user: Dict[str, Any]) -> None:
@@ -260,13 +165,7 @@ def restore_session_from_token() -> bool:
 
 
 def clear_user_session_state() -> None:
-    """Clear authenticated session keys and revoke active session token on Logout / Sign Out."""
-    try:
-        tok = st.query_params.get("_sid", "")
-        if tok:
-            revoke_token(str(tok))
-    except Exception:
-        pass
+    """Clear authenticated session keys cleanly on Logout / Sign Out."""
     clear_persisted_session_token()
     for _k in (
         "user",
@@ -345,59 +244,26 @@ def get_auth_provider_mode() -> str:
     return "unconfigured"
 
 
-def check_rate_limit(scope: str = "auth") -> Tuple[bool, int]:
+def check_rate_limit() -> Tuple[bool, int]:
     now = time.time()
-    key = "_upload_hits" if scope == "upload" else "_auth_failures"
-    limit = _MAX_UPLOAD_PER_MINUTE if scope == "upload" else _MAX_FAILED_ATTEMPTS
-    streak = int(st.session_state.get(f"{key}_streak", 0) or 0)
-    window = _LOCKOUT_SECONDS if scope == "upload" else min(240, _LOCKOUT_SECONDS * (2 ** min(2, streak)))
-    try:
-        hits: List[float] = [
-            ts for ts in st.session_state.get(key, []) if (now - ts) <= window
-        ]
-        st.session_state[key] = hits
-    except Exception:
-        hits = []
-    if len(hits) >= limit:
-        remaining = max(1, int(window - (now - hits[0])))
+    failures: List[float] = [
+        ts for ts in st.session_state.get("_auth_failures", []) if (now - ts) <= _LOCKOUT_SECONDS
+    ]
+    st.session_state["_auth_failures"] = failures
+    if len(failures) >= _MAX_FAILED_ATTEMPTS:
+        remaining = max(1, int(_LOCKOUT_SECONDS - (now - failures[0])))
         return True, remaining
     return False, 0
 
 
-def record_failed_attempt(scope: str = "auth") -> None:
-    key = "_upload_hits" if scope == "upload" else "_auth_failures"
-    try:
-        hits: List[float] = list(st.session_state.get(key, []))
-        hits.append(time.time())
-        st.session_state[key] = hits[-30:]
-        if scope == "auth" and len(hits) >= _MAX_FAILED_ATTEMPTS:
-            st.session_state[f"{key}_streak"] = min(3, int(st.session_state.get(f"{key}_streak", 0) or 0) + 1)
-    except Exception:
-        pass
-
-
-def record_upload_hit() -> None:
-    """Record an upload timestamp inside the sliding rate-limit window without affecting auth lockout."""
-    record_failed_attempt(scope="upload")
+def record_failed_attempt() -> None:
+    failures: List[float] = st.session_state.get("_auth_failures", [])
+    failures.append(time.time())
+    st.session_state["_auth_failures"] = failures[-10:]
 
 
 def clear_failed_attempts() -> None:
-    try:
-        st.session_state["_auth_failures"] = []
-        st.session_state["_auth_failures_streak"] = 0
-    except Exception:
-        pass
-
-
-def _hash_password_bcrypt(password: str) -> Tuple[str, str]:
-    """Hash password with bcrypt (salt embedded in hash) or fallback to 200k PBKDF2-SHA256."""
-    try:
-        import bcrypt
-
-        hashed = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt(rounds=12)).decode("utf-8")
-        return "", hashed
-    except Exception:
-        return _hash_password_pbkdf2(password)
+    st.session_state["_auth_failures"] = []
 
 
 def _hash_password_pbkdf2(password: str, salt_hex: Optional[str] = None) -> Tuple[str, str]:
@@ -405,20 +271,6 @@ def _hash_password_pbkdf2(password: str, salt_hex: Optional[str] = None) -> Tupl
     salt = bytes.fromhex(salt_hex) if salt_hex else secrets.token_bytes(16)
     dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 200_000)
     return salt.hex(), dk.hex()
-
-
-def _verify_password_stored(password: str, salt_hex: str, digest_hex: str) -> bool:
-    """Verify either bcrypt ($2a$/$2b$/$2y$) or legacy PBKDF2-HMAC-SHA256 stored hashes."""
-    if not digest_hex:
-        return False
-    if digest_hex.startswith(("$2a$", "$2b$", "$2y$")):
-        try:
-            import bcrypt
-
-            return bcrypt.checkpw(password.encode("utf-8"), digest_hex.encode("utf-8"))
-        except Exception:
-            return False
-    return _verify_password_pbkdf2(password, salt_hex, digest_hex)
 
 
 def _verify_password_pbkdf2(password: str, salt_hex: str, digest_hex: str) -> bool:
@@ -432,17 +284,17 @@ def _verify_password_pbkdf2(password: str, salt_hex: str, digest_hex: str) -> bo
 def _map_firebase_error(raw_msg: str) -> str:
     code = (raw_msg or "").split(":")[0].strip().upper()
     mapping = {
-        "EMAIL_EXISTS": "Unable to complete registration with those details. Please sign in or reset your password.",
+        "EMAIL_EXISTS": "An account with this email already exists.",
         "INVALID_LOGIN_CREDENTIALS": "Incorrect email or password.",
         "EMAIL_NOT_FOUND": "Incorrect email or password.",
         "INVALID_PASSWORD": "Incorrect email or password.",
         "INVALID_EMAIL": "Please enter a valid email address.",
-        "WEAK_PASSWORD": "Password does not meet security requirements (minimum 10 characters with mixed case and number/symbol).",
+        "WEAK_PASSWORD": "Password is too weak. Use at least 8 characters.",
         "TOO_MANY_ATTEMPTS_TRY_LATER": "Too many failed attempts. Please wait a few minutes and try again.",
-        "USER_DISABLED": "Incorrect email or password.",
+        "USER_DISABLED": "This account has been disabled. Contact your administrator.",
         "OPERATION_NOT_ALLOWED": "Email/Password sign-in is disabled for this project.",
     }
-    return mapping.get(code, "Unable to complete authentication right now. Please try again.")
+    return mapping.get(code, "Unable to complete sign-in right now. Please try again.")
 
 
 def _firebase_rest_post(endpoint: str, api_key: str, payload: Dict[str, Any]) -> Tuple[bool, Dict[str, Any], str]:
@@ -558,7 +410,7 @@ def sign_in_email_password(email: str, password: str) -> AuthOutcome:
                 doc_ref = acct_ref.get()
             if doc_ref.exists:
                 data = doc_ref.to_dict() or {}
-                if _verify_password_stored(password, str(data.get("salt", "")), str(data.get("password_hash", ""))):
+                if _verify_password_pbkdf2(password, str(data.get("salt", "")), str(data.get("password_hash", ""))):
                     clear_failed_attempts()
                     return AuthOutcome(
                         success=True,
@@ -594,9 +446,8 @@ def create_account_email_password(email: str, password: str, display_name: str =
     clean_email = (email or "").strip().lower()
     if not validate_email_format(clean_email):
         return AuthOutcome(False, message="Please enter a valid email address.")
-    pw_ok, pw_msg, _ = validate_password_strength(password or "")
-    if not pw_ok:
-        return AuthOutcome(False, message=pw_msg)
+    if len(password or "") < 8:
+        return AuthOutcome(False, message="Password must be at least 8 characters long.")
 
     final_name = (display_name or "").strip() or clean_email.split("@")[0].title()
     api_key = get_firebase_web_api_key()
@@ -641,8 +492,7 @@ def create_account_email_password(email: str, password: str, display_name: str =
             except TypeError:
                 acct_snap = acct_ref.get()
             if acct_snap.exists:
-                record_failed_attempt()
-                return AuthOutcome(False, message="Unable to complete registration with those details. Please sign in or reset your password.")
+                return AuthOutcome(False, message="An account with this email already exists. Try signing in.")
 
             uid = doc_key
             # Run Firebase Admin user sync under a tight 4s cap so cold identitytoolkit latency never stalls signup
@@ -669,12 +519,11 @@ def create_account_email_password(email: str, password: str, display_name: str =
             adm_t.start()
             adm_t.join(timeout=4.0)
             if adm_err_holder:
-                record_failed_attempt()
-                return AuthOutcome(False, message="Unable to complete registration with those details. Please sign in or reset your password.")
+                return AuthOutcome(False, message="An account with this email already exists. Try signing in.")
             if adm_uid_holder:
                 uid = adm_uid_holder[0]
 
-            salt_hex, hash_hex = _hash_password_bcrypt(password)
+            salt_hex, hash_hex = _hash_password_pbkdf2(password)
             now_iso = datetime.now(timezone.utc).isoformat()
             acct_payload = {
                 "uid": uid,
@@ -682,7 +531,6 @@ def create_account_email_password(email: str, password: str, display_name: str =
                 "display_name": final_name,
                 "salt": salt_hex,
                 "password_hash": hash_hex,
-                "hash_algo": "bcrypt" if not salt_hex else "pbkdf2_sha256",
                 "created_at": now_iso,
             }
             try:
@@ -729,12 +577,14 @@ def send_password_reset(email: str) -> Tuple[bool, str]:
 
     api_key = get_firebase_web_api_key()
     if api_key:
-        _firebase_rest_post(
+        ok, _data, err = _firebase_rest_post(
             "accounts:sendOobCode",
             api_key,
             {"requestType": "PASSWORD_RESET", "email": clean_email},
         )
-        return True, "If an account matches that email, password reset instructions have been sent."
+        if ok:
+            return True, f"Password reset email sent to {clean_email}."
+        return False, err
 
     return (
         False,
