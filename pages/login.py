@@ -107,7 +107,8 @@ def render_login() -> None:
 
     mode_type = get_auth_provider_mode()
     auth_configured = mode_type != "unconfigured"
-    demo_enabled = is_demo_mode_enabled()
+    raw_demo = read_config_secret("ALLOW_DEMO_USER", "")
+    demo_enabled = raw_demo.lower() in ("1", "true", "yes", "on") if raw_demo else (not auth_configured)
     google_enabled = bool(read_config_secret("GOOGLE_OAUTH_CLIENT_ID", ""))
 
     feedback: Dict[str, Any] = st.session_state.get("_login_feedback") or {}

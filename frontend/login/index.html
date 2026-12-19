@@ -646,6 +646,33 @@ html,body{
   var slowHintTimer=0;
   var deepHintTimer=0;
   var healthPollTimer=0;
+  var lastWakeTs=0;
+
+  function restorePendingDraft(){
+    try{
+      var raw=sessionStorage.getItem("doclocker_reconn_draft");
+      if(!raw)return;
+      var obj=JSON.parse(raw);
+      if(!obj||!obj.ts||(Date.now()-obj.ts)>90000){
+        sessionStorage.removeItem("doclocker_reconn_draft");
+        return;
+      }
+      sessionStorage.removeItem("doclocker_reconn_draft");
+      if(obj.mode==="signup"||obj.mode==="signin")setTimeout(function(){setMode(obj.mode);},20);
+      if(obj.name)nameInput.value=obj.name;
+      if(obj.email)emailInput.value=obj.email;
+      if(typeof obj.remember==="boolean")rememberChk.checked=obj.remember;
+      setTimeout(function(){showFeedback("info","Session reconnected cleanly. Please submit once more to enter your workspace.");},50);
+    }catch(_){}
+  }
+
+  function prewakeServer(force){
+    var now=Date.now();
+    if(!force&&(now-lastWakeTs)<55000)return;
+    if(typeof fetch!=="function")return;
+    lastWakeTs=now;
+    try{fetch(window.location.origin+"/_stcore/health",{method:"GET",cache:"no-store"}).catch(function(){});}catch(_){}
+  }
 
   var reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var isTouch=window.matchMedia&&window.matchMedia("(hover: none), (pointer: coarse)").matches;
@@ -885,20 +912,49 @@ html,body{
     if(healthPollTimer){clearInterval(healthPollTimer);healthPollTimer=0;}
   }
 
+  function tryReconnectReload(){
+    if(!pendingAuth)return false;
+    try{
+      var lastR=Number(sessionStorage.getItem("doclocker_reloaded_ts")||"0");
+      if(Date.now()-lastR<45000)return false;
+      sessionStorage.setItem("doclocker_reloaded_ts",String(Date.now()));
+      sessionStorage.setItem("doclocker_reconn_draft",JSON.stringify({
+        mode:mode,name:nameInput.value.trim(),email:emailInput.value.trim(),
+        remember:!!rememberChk.checked,ts:Date.now()
+      }));
+      showFeedback("info","Reconnecting fresh workspace session...");
+      setTimeout(function(){
+        try{
+          if(window.parent&&window.parent!==window){window.parent.location.reload();}
+          else{window.location.reload();}
+        }catch(_){
+          try{window.location.reload();}catch(__){}
+        }
+      },350);
+      return true;
+    }catch(_){return false;}
+  }
+
   function pingServerWakeup(){
     if(!pendingAuth||typeof fetch!=="function")return;
     var t0=Date.now();
     try{
       fetch(window.location.origin+"/_stcore/health",{method:"GET",cache:"no-store"})
         .then(function(resp){
+          if(!pendingAuth)return;
           var elapsed=Date.now()-t0;
-          if(elapsed>2500&&pendingAuth)pendingAuth.sawSlowHealth=true;
-          if(resp&&resp.ok&&pendingAuth&&!pendingAuth.retried&&(Date.now()-pendingAuth.startedAt)>7500&&(pendingAuth.sawSlowHealth||(Date.now()-pendingAuth.startedAt)>16000)){
-            pendingAuth.retried=true;
-            reqSeq++;
-            pendingAuth.payload.nonce="retry_"+Date.now()+"_"+reqSeq;
-            postMsg("streamlit:componentReady",{apiVersion:1});
-            sendVal(pendingAuth.payload);
+          var waited=Date.now()-pendingAuth.startedAt;
+          if(elapsed>2000)pendingAuth.sawSlowHealth=true;
+          if(resp&&resp.ok){
+            pendingAuth.okCount=(pendingAuth.okCount||0)+1;
+            if(pendingAuth.retries<3&&(waited>7000)&&(pendingAuth.sawSlowHealth||waited>13000)){
+              pendingAuth.retries++;
+              pendingAuth.payload._attempt=pendingAuth.retries;
+              postMsg("streamlit:componentReady",{apiVersion:1});
+              sendVal(pendingAuth.payload);
+            }else if(pendingAuth.okCount>=3&&pendingAuth.retries>=2&&waited>24000){
+              if(tryReconnectReload())return;
+            }
           }
         })
         .catch(function(){if(pendingAuth)pendingAuth.sawSlowHealth=true;});
@@ -910,26 +966,30 @@ html,body{
     submitBtn.disabled=on;
     submitBtn.classList.toggle("is-loading",on);
     if(on){
+      prewakeServer(true);
       slowHintTimer=setTimeout(function(){
         if(submitBtn.classList.contains("is-loading")){
           showFeedback("info","Waking up server & connecting to workspace...");
           pingServerWakeup();
         }
-      },8000);
+      },6500);
       deepHintTimer=setTimeout(function(){
         if(submitBtn.classList.contains("is-loading")){
           showFeedback("info","Server is finishing startup (~35-50s on free tier). Holding your sign-in...");
         }
-      },22000);
+      },20000);
       healthPollTimer=setInterval(function(){
         if(submitBtn.classList.contains("is-loading"))pingServerWakeup();
-      },5000);
+      },4500);
       loadingTimer=setTimeout(function(){
+        var reloaded=tryReconnectReload();
         pendingAuth=null;
         clearLoadingTimers();
         submitBtn.disabled=false;
         submitBtn.classList.remove("is-loading");
-        showFeedback("error","Server did not respond in time (still waking up or disconnected). Please refresh the page once and try again.");
+        if(!reloaded){
+          showFeedback("error","Server did not respond in time (still waking up or disconnected). Please refresh the page once and try again.");
+        }
       },55000);
     }else{
       pendingAuth=null;
@@ -952,17 +1012,17 @@ html,body{
     reqSeq++;
     var payload={
       mode:mode,name:nameInput.value.trim(),email:em,password:pw,
-      remember:!!rememberChk.checked,theme:getTheme(),nonce:"auth_"+Date.now()+"_"+reqSeq
+      remember:!!rememberChk.checked,theme:getTheme(),nonce:"auth_"+Date.now()+"_"+reqSeq,_attempt:0
     };
-    pendingAuth={payload:payload,startedAt:Date.now(),retried:false,sawSlowHealth:false};
+    pendingAuth={payload:payload,startedAt:Date.now(),retries:0,okCount:0,sawSlowHealth:false};
     setLoading(true);
     sendVal(payload);
   });
 
   demoBtn.addEventListener("click",function(){
     reqSeq++;
-    var payload={mode:"demo",theme:getTheme(),nonce:"demo_"+Date.now()+"_"+reqSeq};
-    pendingAuth={payload:payload,startedAt:Date.now(),retried:false,sawSlowHealth:false};
+    var payload={mode:"demo",theme:getTheme(),nonce:"demo_"+Date.now()+"_"+reqSeq,_attempt:0};
+    pendingAuth={payload:payload,startedAt:Date.now(),retries:0,okCount:0,sawSlowHealth:false};
     setLoading(true);
     sendVal(payload);
   });
@@ -996,6 +1056,10 @@ html,body{
       reqSeq++;
       sendVal({mode:"complete_transition",theme:getTheme(),nonce:"ok_retry_"+Date.now()+"_"+reqSeq});
     },2600);
+    setTimeout(function(){
+      reqSeq++;
+      sendVal({mode:"complete_transition",theme:getTheme(),nonce:"ok_retry2_"+Date.now()+"_"+reqSeq});
+    },5500);
   }
 
   /* Streamlit Component Render Event */
@@ -1031,23 +1095,29 @@ html,body{
       }else if(a.result_status==="info"){
         showFeedback("info",a.result_message||"");
       }
-    }else if(pendingAuth&&!a.result_nonce&&!pendingAuth.retried&&(Date.now()-pendingAuth.startedAt)>1500){
-      pendingAuth.retried=true;
-      reqSeq++;
-      pendingAuth.payload.nonce="reconn_"+Date.now()+"_"+reqSeq;
+    }else if(pendingAuth&&!a.result_nonce&&pendingAuth.retries<3&&(Date.now()-pendingAuth.startedAt)>1500){
+      pendingAuth.retries++;
+      pendingAuth.payload._attempt=pendingAuth.retries;
       sendVal(pendingAuth.payload);
     }
     sendHeight();
   });
   window.addEventListener("resize",sendHeight);
+  window.addEventListener("focus",function(){prewakeServer(false);});
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)prewakeServer(false);});
+  [nameInput,emailInput,passwordInput].forEach(function(el){
+    if(el)el.addEventListener("focus",function(){prewakeServer(false);},{passive:true});
+  });
+  restorePendingDraft();
+  setInterval(function(){if(!document.hidden&&!pendingAuth)prewakeServer(true);},240000);
   /* Signal componentReady ONLY after message listener is registered, and retry briefly until streamlit:render arrives */
   postMsg("streamlit:componentReady",{apiVersion:1});
   var readyRetries=0;
   var readyTimer=setInterval(function(){
     readyRetries++;
-    if(hasRendered||readyRetries>=8){clearInterval(readyTimer);return;}
+    if(hasRendered||readyRetries>=20){clearInterval(readyTimer);return;}
     postMsg("streamlit:componentReady",{apiVersion:1});
-  },350);
+  },500);
   setTimeout(sendHeight,60);
 })();
 </script>

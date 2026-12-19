@@ -485,7 +485,7 @@ def sign_in_email_password(email: str, password: str) -> AuthOutcome:
             return outcome
 
     record_failed_attempt()
-    if get_auth_provider_mode() == "unconfigured":
+    if db is None and get_auth_provider_mode() == "unconfigured":
         return AuthOutcome(False, message="Sign-in is being set up. Please contact the administrator.")
     return AuthOutcome(False, message="Incorrect email or password.")
 
@@ -545,34 +545,6 @@ def create_account_email_password(email: str, password: str, display_name: str =
                 return AuthOutcome(False, message="An account with this email already exists. Try signing in.")
 
             uid = doc_key
-            # Run Firebase Admin user sync under a tight 3.5s cap so cold identitytoolkit latency never stalls signup
-            adm_err_holder: List[str] = []
-            adm_uid_holder: List[str] = []
-
-            def _sync_fb_admin_user() -> None:
-                try:
-                    from firebase_admin import auth as fb_admin_auth
-
-                    fb_user = fb_admin_auth.create_user(
-                        email=clean_email,
-                        password=password,
-                        display_name=final_name,
-                    )
-                    adm_uid_holder.append(fb_user.uid)
-                except Exception as adm_exc:
-                    if "EMAIL_EXISTS" in str(adm_exc).upper() or "already exists" in str(adm_exc).lower():
-                        adm_err_holder.append("EXISTS")
-                    else:
-                        _LOG.info("Firebase Admin Auth sync skipped, using Firestore credential vault: %s", adm_exc)
-
-            adm_t = threading.Thread(target=_sync_fb_admin_user, daemon=True)
-            adm_t.start()
-            adm_t.join(timeout=3.5)
-            if adm_err_holder:
-                return AuthOutcome(False, message="An account with this email already exists. Try signing in.")
-            if adm_uid_holder:
-                uid = adm_uid_holder[0]
-
             salt_hex, hash_hex = _hash_password_pbkdf2(password)
             now_iso = datetime.now(timezone.utc).isoformat()
             acct_payload = {
@@ -587,13 +559,24 @@ def create_account_email_password(email: str, password: str, display_name: str =
             users_ref = db.collection("users").document(uid)
             users_payload = {"analyst_id": final_name, "email": clean_email, "created_at": now_iso}
 
-            def _write_user_profile() -> None:
+            def _post_signup_sync() -> None:
                 try:
                     _fs_set_doc(users_ref, users_payload, merge=True, timeout_sec=6.0)
                 except Exception as prof_exc:
                     _LOG.info("Background user profile sync skipped: %s", prof_exc)
+                try:
+                    from firebase_admin import auth as fb_admin_auth
 
-            threading.Thread(target=_write_user_profile, daemon=True).start()
+                    fb_admin_auth.create_user(
+                        uid=uid,
+                        email=clean_email,
+                        password=password,
+                        display_name=final_name,
+                    )
+                except Exception as adm_exc:
+                    _LOG.info("Background Firebase Admin Auth sync skipped: %s", adm_exc)
+
+            threading.Thread(target=_post_signup_sync, daemon=True).start()
             clear_failed_attempts()
             return AuthOutcome(
                 success=True,
