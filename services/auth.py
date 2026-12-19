@@ -326,6 +326,58 @@ def _firestore_doc_id(email: str) -> str:
     return hashlib.sha256(email.strip().lower().encode("utf-8")).hexdigest()[:28]
 
 
+def _run_bounded(fn, timeout_sec: float = 7.0):
+    """Execute a blocking SDK call on a daemon thread with a strict wall-clock cap."""
+    result_box: List[Any] = []
+    err_box: List[BaseException] = []
+
+    def _target() -> None:
+        try:
+            result_box.append(fn())
+        except BaseException as exc:
+            err_box.append(exc)
+
+    th = threading.Thread(target=_target, daemon=True)
+    th.start()
+    th.join(timeout=timeout_sec)
+    if th.is_alive():
+        raise TimeoutError(f"Operation timed out after {timeout_sec:.1f}s")
+    if err_box:
+        raise err_box[0]
+    return result_box[0] if result_box else None
+
+
+def _fs_get_doc(doc_ref, timeout_sec: float = 6.0):
+    """Read a Firestore DocumentSnapshot without waiting for multi-minute gRPC retries."""
+    def _call():
+        try:
+            return doc_ref.get(retry=None, timeout=timeout_sec)
+        except TypeError:
+            try:
+                return doc_ref.get(timeout=timeout_sec)
+            except TypeError:
+                return doc_ref.get()
+
+    return _run_bounded(_call, timeout_sec=timeout_sec + 1.5)
+
+
+def _fs_set_doc(doc_ref, payload: Dict[str, Any], merge: bool = False, timeout_sec: float = 6.0) -> None:
+    """Write a Firestore document with a strict wall-clock cap."""
+    def _call():
+        kw: Dict[str, Any] = {}
+        if merge:
+            kw["merge"] = True
+        try:
+            return doc_ref.set(payload, retry=None, timeout=timeout_sec, **kw)
+        except TypeError:
+            try:
+                return doc_ref.set(payload, timeout=timeout_sec, **kw)
+            except TypeError:
+                return doc_ref.set(payload, **kw)
+
+    _run_bounded(_call, timeout_sec=timeout_sec + 1.5)
+
+
 def _verify_local_secret_fallback(email: str, password: str) -> AuthOutcome:
     raw_users = read_config_secret("AUTH_USERS_JSON", "")
     if raw_users:
@@ -404,11 +456,8 @@ def sign_in_email_password(email: str, password: str) -> AuthOutcome:
     if db is not None:
         try:
             acct_ref = db.collection("auth_accounts").document(_firestore_doc_id(clean_email))
-            try:
-                doc_ref = acct_ref.get(timeout=5.0)
-            except TypeError:
-                doc_ref = acct_ref.get()
-            if doc_ref.exists:
+            doc_ref = _fs_get_doc(acct_ref, timeout_sec=6.0)
+            if doc_ref and doc_ref.exists:
                 data = doc_ref.to_dict() or {}
                 if _verify_password_pbkdf2(password, str(data.get("salt", "")), str(data.get("password_hash", ""))):
                     clear_failed_attempts()
@@ -422,6 +471,10 @@ def sign_in_email_password(email: str, password: str) -> AuthOutcome:
                             "is_demo": False,
                         },
                     )
+        except TimeoutError:
+            _LOG.warning("Firestore account lookup timed out.")
+            if not (read_config_secret("AUTH_USERS_JSON") or read_config_secret("ADMIN_PASSWORD")):
+                return AuthOutcome(False, message="Authentication database timed out. Please try again in a moment.")
         except Exception as exc:
             _LOG.warning("Firestore account lookup failed: %s", exc)
 
@@ -487,15 +540,12 @@ def create_account_email_password(email: str, password: str, display_name: str =
         doc_key = _firestore_doc_id(clean_email)
         try:
             acct_ref = db.collection("auth_accounts").document(doc_key)
-            try:
-                acct_snap = acct_ref.get(timeout=5.0)
-            except TypeError:
-                acct_snap = acct_ref.get()
-            if acct_snap.exists:
+            acct_snap = _fs_get_doc(acct_ref, timeout_sec=6.0)
+            if acct_snap and acct_snap.exists:
                 return AuthOutcome(False, message="An account with this email already exists. Try signing in.")
 
             uid = doc_key
-            # Run Firebase Admin user sync under a tight 4s cap so cold identitytoolkit latency never stalls signup
+            # Run Firebase Admin user sync under a tight 3.5s cap so cold identitytoolkit latency never stalls signup
             adm_err_holder: List[str] = []
             adm_uid_holder: List[str] = []
 
@@ -517,7 +567,7 @@ def create_account_email_password(email: str, password: str, display_name: str =
 
             adm_t = threading.Thread(target=_sync_fb_admin_user, daemon=True)
             adm_t.start()
-            adm_t.join(timeout=4.0)
+            adm_t.join(timeout=3.5)
             if adm_err_holder:
                 return AuthOutcome(False, message="An account with this email already exists. Try signing in.")
             if adm_uid_holder:
@@ -533,19 +583,13 @@ def create_account_email_password(email: str, password: str, display_name: str =
                 "password_hash": hash_hex,
                 "created_at": now_iso,
             }
-            try:
-                acct_ref.set(acct_payload, timeout=5.0)
-            except TypeError:
-                acct_ref.set(acct_payload)
+            _fs_set_doc(acct_ref, acct_payload, timeout_sec=6.0)
             users_ref = db.collection("users").document(uid)
             users_payload = {"analyst_id": final_name, "email": clean_email, "created_at": now_iso}
 
             def _write_user_profile() -> None:
                 try:
-                    try:
-                        users_ref.set(users_payload, merge=True, timeout=5.0)
-                    except TypeError:
-                        users_ref.set(users_payload, merge=True)
+                    _fs_set_doc(users_ref, users_payload, merge=True, timeout_sec=6.0)
                 except Exception as prof_exc:
                     _LOG.info("Background user profile sync skipped: %s", prof_exc)
 
@@ -562,6 +606,9 @@ def create_account_email_password(email: str, password: str, display_name: str =
                 },
                 message="Account created successfully.",
             )
+        except TimeoutError:
+            _LOG.error("Firestore sign-up timed out.")
+            return AuthOutcome(False, message="Database connection timed out. Please try again.")
         except Exception as exc:
             _LOG.error("Firestore sign-up failed cleanly: %s", exc)
             return AuthOutcome(False, message="Unable to create account right now. Please try again.")

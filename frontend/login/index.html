@@ -642,6 +642,10 @@ html,body{
   var hasRendered=false;
   var reqSeq=0;
   var loadingTimer=0;
+  var pendingAuth=null;
+  var slowHintTimer=0;
+  var deepHintTimer=0;
+  var healthPollTimer=0;
 
   var reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var isTouch=window.matchMedia&&window.matchMedia("(hover: none), (pointer: coarse)").matches;
@@ -874,22 +878,61 @@ html,body{
     sendHeight();
   }
 
-  function setLoading(on){
+  function clearLoadingTimers(){
     if(loadingTimer){clearTimeout(loadingTimer);loadingTimer=0;}
-    if(window._slowHintTimer){clearTimeout(window._slowHintTimer);window._slowHintTimer=0;}
+    if(slowHintTimer){clearTimeout(slowHintTimer);slowHintTimer=0;}
+    if(deepHintTimer){clearTimeout(deepHintTimer);deepHintTimer=0;}
+    if(healthPollTimer){clearInterval(healthPollTimer);healthPollTimer=0;}
+  }
+
+  function pingServerWakeup(){
+    if(!pendingAuth||typeof fetch!=="function")return;
+    var t0=Date.now();
+    try{
+      fetch(window.location.origin+"/_stcore/health",{method:"GET",cache:"no-store"})
+        .then(function(resp){
+          var elapsed=Date.now()-t0;
+          if(elapsed>2500&&pendingAuth)pendingAuth.sawSlowHealth=true;
+          if(resp&&resp.ok&&pendingAuth&&!pendingAuth.retried&&(Date.now()-pendingAuth.startedAt)>7500&&(pendingAuth.sawSlowHealth||(Date.now()-pendingAuth.startedAt)>16000)){
+            pendingAuth.retried=true;
+            reqSeq++;
+            pendingAuth.payload.nonce="retry_"+Date.now()+"_"+reqSeq;
+            postMsg("streamlit:componentReady",{apiVersion:1});
+            sendVal(pendingAuth.payload);
+          }
+        })
+        .catch(function(){if(pendingAuth)pendingAuth.sawSlowHealth=true;});
+    }catch(_){}
+  }
+
+  function setLoading(on){
+    clearLoadingTimers();
     submitBtn.disabled=on;
     submitBtn.classList.toggle("is-loading",on);
     if(on){
-      window._slowHintTimer=setTimeout(function(){
+      slowHintTimer=setTimeout(function(){
         if(submitBtn.classList.contains("is-loading")){
           showFeedback("info","Waking up server & connecting to workspace...");
+          pingServerWakeup();
         }
-      },9000);
+      },8000);
+      deepHintTimer=setTimeout(function(){
+        if(submitBtn.classList.contains("is-loading")){
+          showFeedback("info","Server is finishing startup (~35-50s on free tier). Holding your sign-in...");
+        }
+      },22000);
+      healthPollTimer=setInterval(function(){
+        if(submitBtn.classList.contains("is-loading"))pingServerWakeup();
+      },5000);
       loadingTimer=setTimeout(function(){
+        pendingAuth=null;
+        clearLoadingTimers();
         submitBtn.disabled=false;
         submitBtn.classList.remove("is-loading");
-        showFeedback("error","Server took too long to respond (waking up or redeploying). Refresh the page once if needed and try again.");
-      },26000);
+        showFeedback("error","Server did not respond in time (still waking up or disconnected). Please refresh the page once and try again.");
+      },55000);
+    }else{
+      pendingAuth=null;
     }
   }
 
@@ -906,18 +949,22 @@ html,body{
       pwErr.classList.add("show");ok=false;
     }else pwErr.classList.remove("show");
     if(!ok){triggerErrorEffects();return;}
-    setLoading(true);
     reqSeq++;
-    sendVal({
+    var payload={
       mode:mode,name:nameInput.value.trim(),email:em,password:pw,
       remember:!!rememberChk.checked,theme:getTheme(),nonce:"auth_"+Date.now()+"_"+reqSeq
-    });
+    };
+    pendingAuth={payload:payload,startedAt:Date.now(),retried:false,sawSlowHealth:false};
+    setLoading(true);
+    sendVal(payload);
   });
 
   demoBtn.addEventListener("click",function(){
-    setLoading(true);
     reqSeq++;
-    sendVal({mode:"demo",theme:getTheme(),nonce:"demo_"+Date.now()+"_"+reqSeq});
+    var payload={mode:"demo",theme:getTheme(),nonce:"demo_"+Date.now()+"_"+reqSeq};
+    pendingAuth={payload:payload,startedAt:Date.now(),retried:false,sawSlowHealth:false};
+    setLoading(true);
+    sendVal(payload);
   });
   googleBtn.addEventListener("click",function(){
     setLoading(true);
@@ -984,6 +1031,11 @@ html,body{
       }else if(a.result_status==="info"){
         showFeedback("info",a.result_message||"");
       }
+    }else if(pendingAuth&&!a.result_nonce&&!pendingAuth.retried&&(Date.now()-pendingAuth.startedAt)>1500){
+      pendingAuth.retried=true;
+      reqSeq++;
+      pendingAuth.payload.nonce="reconn_"+Date.now()+"_"+reqSeq;
+      sendVal(pendingAuth.payload);
     }
     sendHeight();
   });

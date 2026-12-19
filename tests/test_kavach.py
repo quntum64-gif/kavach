@@ -710,3 +710,12 @@ def test_vtu_pdf_with_embedded_watermark_and_edited_overlay_accuracy():
     assert ss_out.risk.level == "Low Risk"
     assert ss_out.risk.score <= 20
     assert [i for i in ss_out.tampering.indicators if i.bbox is not None and i.severity in ("High", "Medium")] == []
+
+
+def test_auth_bounded_firestore_timeout():
+    import time
+    from services import auth
+
+    assert auth._run_bounded(lambda: "ok", timeout_sec=1.0) == "ok"
+    with pytest.raises(TimeoutError):
+        auth._run_bounded(lambda: time.sleep(0.5), timeout_sec=0.05)

@@ -42,12 +42,12 @@ _WARMUP_START_TS = 0.0
 
 
 def _background_warmup_worker() -> None:
-    """Quietly warm lightweight Firestore summary records while user types credentials."""
+    """Quietly warm the Firestore client connection while user types credentials (no bulky query)."""
     global _WARMUP_DONE
     try:
-        from services.firestore import prewarm_recent_analyses
+        from services.firestore import get_firestore_service
 
-        prewarm_recent_analyses(limit=50)
+        get_firestore_service()
     except Exception:
         pass
     _WARMUP_DONE = True
